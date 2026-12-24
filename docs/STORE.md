@@ -3,6 +3,9 @@
 - **Discover** shows three featured mods, then the most downloaded, the new ones and those updated lately. The featured ones
   are taken from the fifteen most downloaded that have a picture, and change every day.
 - **Categories** shows the categories of the list, and each opens its mods.
+- **Search** looks for all the words in the names, authors, summaries and descriptions, whatever the case or accents. Mods
+  with the word in their name come first. It can be narrowed to a category, to mods that need no other, or to hide 18+ ones.
+  With a controller, A on the search box opens keys on the screen. X or Ctrl+F opens Search from anywhere.
 - A mod's page has its pictures, what it does, how to use it, what changed, and the facts: version, size, hotkeys, needs.
 
 Mods marked 18+ are left off Discover. They are still in their category.

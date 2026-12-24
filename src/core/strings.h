@@ -51,7 +51,19 @@ Lang systemLang();
     T(Conflicts, "Conflicts with", "Conflita com") \
     T(Homepage, "Page", "Página") \
     T(GoneTitle, "This mod is no longer in the list", "Este mod não está mais na lista") \
-    T(GoneBody, "It may have been taken out by its author.", "O autor pode ter retirado o mod.")
+    T(GoneBody, "It may have been taken out by its author.", "O autor pode ter retirado o mod.") \
+    T(Search, "Search", "Buscar") \
+    T(SearchHint, "Type a name, an author or what it does", "Digite um nome, um autor ou o que o mod faz") \
+    T(SearchPad, "Press A to type", "Aperte A para digitar") \
+    T(NothingFound, "No mods found. Try another word or fewer filters.", "Nenhum mod encontrado. Tente outra palavra ou menos filtros.") \
+    T(All, "All", "Todos") \
+    T(AllMods, "All mods", "Todos os mods") \
+    T(UpdatedShort, "Updated", "Atualizados") \
+    T(Alone, "Needs no other mod", "Não precisa de outro mod") \
+    T(NoAdult, "Hide 18+", "Ocultar 18+") \
+    T(Space, "Space", "Espaço") \
+    T(Clear, "Clear", "Limpar") \
+    T(Done, "Done", "Pronto")
 
 enum class S {
 #define T(name, en, pt) name,

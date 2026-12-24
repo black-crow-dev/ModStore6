@@ -47,7 +47,7 @@ void hint(Ui& ui, float& right, float y, const char* key, const char* what) {   
 }
 
 struct Tab { PageKind kind; S name; };
-constexpr Tab kTabs[] = {{PageKind::Discover, S::Discover}, {PageKind::Categories, S::Categories}};
+constexpr Tab kTabs[] = {{PageKind::Discover, S::Discover}, {PageKind::Categories, S::Categories}, {PageKind::Search, S::Search}};
 
 void header(Screens& s, Ui& ui, float x, float w, bool& stay) {
     Canvas& c = ui.c;
@@ -96,7 +96,12 @@ bool draw(Screens& s, Ui& ui) {
         s.shelves = s.mods ? arrange(*s.mods, today()) : Shelves{};
     }
     bool stay = true;
-    if (ui.in.back && !s.back(ui)) stay = false;
+    const bool searching = s.page().kind == PageKind::Search;
+    if (ui.in.back) {
+        if (searching && s.search.keys) { s.search.keys = false; ui.focus(id("field")); ui.redraw(); }
+        else if (!s.back(ui)) stay = false;
+    }
+    if (ui.in.extra && s.mods) { s.tab(ui, PageKind::Search); ui.focus(id("field")); }
 
     const float w = std::min(c.width() - 2 * kMargin, kMaxWidth), x = (c.width() - w) / 2;
     c.fill({0, 0, c.width(), c.height()}, kBack);
@@ -116,6 +121,7 @@ bool draw(Screens& s, Ui& ui) {
         switch (s.page().kind) {
         case PageKind::Discover: discover(s, ui, area); break;
         case PageKind::Categories: categories(s, ui, area); break;
+        case PageKind::Search: search(s, ui, area); break;
         case PageKind::Grid: grid(s, ui, area); break;
         case PageKind::Details: details(s, ui, area); break;
         }
@@ -129,6 +135,7 @@ bool draw(Screens& s, Ui& ui) {
     hint(ui, right, y, pad ? "B" : "Esc", tr(s.pages.size() > 1 ? S::Back : S::Close));
     hint(ui, right, y, pad ? "A" : "Enter", tr(S::Select));
     hint(ui, right, y, pad ? "LB / RB" : "Tab", tr(S::SwitchTab));
+    if (s.mods && !searching) hint(ui, right, y, pad ? "X" : "Ctrl F", tr(S::Search));
     return stay;
 }
 }  // namespace ms::store

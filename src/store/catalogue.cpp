@@ -131,6 +131,7 @@ bool readMod(const json& j, Mod& m) {
     if (m.versions.empty()) return false;
     const std::string said = lower(m.name + " " + m.summary + " " + m.description);
     for (const char* word : {"18+", "nude", "nudity", "nsfw", "naked"}) m.adult = m.adult || said.find(word) != std::string::npos;
+    m.sortName = lower(m.name);
     m.search = lower(m.name + "\n" + m.author + "\n" + m.summary + "\n" + m.id);
     for (const std::string& c : m.categories) m.search += "\n" + c;
     return true;

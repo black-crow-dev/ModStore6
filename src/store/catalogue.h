@@ -29,6 +29,7 @@ struct Mod {
     std::vector<Need> needs;
     std::vector<Version> versions;               // the newest first
     int64_t downloads = 0, stars = 0;
+    std::string sortName;                        // the name without case and accents
     std::string search;                          // name, author, summary and categories, without case and accents
     const Version& newest() const { return versions.front(); }
 };

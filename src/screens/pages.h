@@ -11,7 +11,7 @@
 #include "ui/ui.h"
 
 namespace ms::store {
-enum class PageKind { Discover, Categories, Grid, Details };
+enum class PageKind { Discover, Categories, Search, Grid, Details };
 enum class Order { Popular, Newest, Updated, Name };
 struct Page {
     PageKind kind = PageKind::Discover;
@@ -19,6 +19,13 @@ struct Page {
     Order order = Order::Popular;
     ui::Id focus = 0;                // where the focus was when another page was opened on top
     int picture = 0;
+};
+
+struct SearchState {
+    std::string text, category;      // category "": all
+    Order order = Order::Popular;
+    bool alone = false, noAdult = false;   // only mods that need no other; none marked 18+
+    bool keys = false;               // the on-screen keyboard is up
 };
 
 struct Shelves {                     // what is worked out once from a list
@@ -30,6 +37,7 @@ struct Screens {
     std::shared_ptr<const Catalogue> mods;
     list::State state;
     Shelves shelves;
+    SearchState search;
     std::vector<Page> pages{Page{}};
     Page& page() { return pages.back(); }
     void go(ui::Ui& ui, Page to);    // a page on top of this one
@@ -41,11 +49,19 @@ struct Area { float x, w, top, bottom; };   // where a page may draw
 
 void discover(Screens& s, ui::Ui& ui, const Area& a);
 void categories(Screens& s, ui::Ui& ui, const Area& a);
+void search(Screens& s, ui::Ui& ui, const Area& a);
 void grid(Screens& s, ui::Ui& ui, const Area& a);
 void details(Screens& s, ui::Ui& ui, const Area& a);
 
 Shelves arrange(const Catalogue& mods, int day);
 std::vector<const Mod*> choose(const Catalogue& mods, const std::string& category, Order order);
+std::vector<const Mod*> find(const Catalogue& mods, const SearchState& what);
+void type(std::string& text, const std::wstring& typed);   // \b takes the last letter away
+void cards(Screens& s, ui::Ui& ui, const std::vector<const Mod*>& mods, float x, float y, float width, size_t most, uint64_t shelf);
+
+// search.cpp
+bool toggle(ui::Ui& ui, ui::Id id, float& x, float y, const std::string& label, bool on, const char* icon = nullptr);
+void orders(ui::Ui& ui, float& x, float y, Order& order);
 
 // parts.cpp
 constexpr int kColumns = 5;

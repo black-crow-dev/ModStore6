@@ -15,15 +15,7 @@ bool before(const Mod* a, const Mod* b, Order order) {
     case Order::Updated: if (a->newest().released != b->newest().released) return a->newest().released > b->newest().released; break;
     case Order::Name: break;
     }
-    return lower(a->name) < lower(b->name);
-}
-
-void cards(Screens& s, Ui& ui, const std::vector<const Mod*>& mods, float x, float y, float width, size_t most, uint64_t shelf) {
-    const float w = cardWidth(width);
-    for (size_t i = 0; i < mods.size() && i < most; i++) {
-        const Rect r{x + (i % kColumns) * (w + kGap), y + (i / kColumns) * (kCardHeight + kGap), w, kCardHeight};
-        if (card(ui, *mods[i], r, shelf)) s.go(ui, {PageKind::Details, mods[i]->id});
-    }
+    return a->sortName < b->sortName;
 }
 
 // The words beside the picture, never over it: most pictures are screenshots full of text.
@@ -58,6 +50,14 @@ bool hero(Ui& ui, const Mod& m, const Rect& r, bool large) {
     return chosen;
 }
 }  // namespace
+
+void cards(Screens& s, Ui& ui, const std::vector<const Mod*>& mods, float x, float y, float width, size_t most, uint64_t shelf) {
+    const float w = cardWidth(width);
+    for (size_t i = 0; i < mods.size() && i < most; i++) {
+        const Rect r{x + (i % kColumns) * (w + kGap), y + (i / kColumns) * (kCardHeight + kGap), w, kCardHeight};
+        if (card(ui, *mods[i], r, shelf)) s.go(ui, {PageKind::Details, mods[i]->id});
+    }
+}
 
 std::vector<const Mod*> choose(const Catalogue& mods, const std::string& category, Order order) {
     std::vector<const Mod*> out;
@@ -143,14 +143,15 @@ void categories(Screens& s, Ui& ui, const Area& a) {
 }
 
 void grid(Screens& s, Ui& ui, const Area& a) {
-    const Page& p = s.page();
-    const std::vector<const Mod*> mods = choose(*s.mods, p.id, p.order);
-    const S orders[] = {S::Popular, S::New, S::Updated, S::ByName};
-    const std::string title = p.id.empty() ? tr(orders[static_cast<int>(p.order)]) : categoryName(p.id);
-    const float w = ui.c.text({a.x, a.top + 6, a.w * 0.6f, 46}, title, {.size = 32, .color = kText, .weight = 700}).w;
-    ui.c.text({a.x + w + 18, a.top + 18, 300, 30}, tr(S::ModCount, {std::to_string(mods.size())}), {.size = 19, .color = kFaint});
-    const Rect view{a.x - 12, a.top + 62, a.w + 24, a.bottom - a.top - 62};
-    const float y = view.y + 12 + ui.scroll(id("grid" + p.id), view, 24 + ((mods.size() + kColumns - 1) / kColumns) * (kCardHeight + kGap));
+    Page& p = s.page();
+    const std::string category = p.id;
+    float x = a.x;
+    x += ui.c.text({x, a.top + 8, a.w * 0.5f, 46}, category.empty() ? tr(S::AllMods) : categoryName(category), {.size = 32, .color = kText, .weight = 700}).w + 18;
+    const std::vector<const Mod*> mods = choose(*s.mods, category, p.order);
+    x += ui.c.text({x, a.top + 20, 200, 30}, tr(S::ModCount, {std::to_string(mods.size())}), {.size = 19, .color = kFaint}).w + 34;
+    orders(ui, x, a.top + 14, p.order);
+    const Rect view{a.x - 12, a.top + 66, a.w + 24, a.bottom - a.top - 66};
+    const float y = view.y + 12 + ui.scroll(id("grid" + category), view, 24 + static_cast<float>((mods.size() + kColumns - 1) / kColumns) * (kCardHeight + kGap));
     if (!mods.empty()) ui.firstFocus(id(mods.front()->id, 10));
     cards(s, ui, mods, a.x, y, a.w, mods.size(), 10);
     ui.endScroll();

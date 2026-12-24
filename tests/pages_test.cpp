@@ -29,6 +29,7 @@ TEST("orders, categories and featured mods") {
         Mod m;
         m.id = "m" + std::to_string(i);
         m.name = std::string(1, static_cast<char>('T' - i));
+        m.sortName = lower(m.name);
         m.downloads = i;
         m.created = "2026-12-" + std::to_string(10 + i);
         m.categories = {i % 2 ? "camera" : "music"};
@@ -56,4 +57,45 @@ TEST("a picture is cut to measure, and junk is no picture") {
     CHECK(p && p->w == 40 && p->h == 40 && (p->data[0] & 0xFFFFFF) == 0xFF0000 && (p->data[39] & 0xFFFFFF) == 0x0000FF);
     CHECK(!pictures::decode("not a picture", 10, 10) && !pictures::decode("", 10, 10));
     CHECK(pictures::allowed("https://raw.githubusercontent.com/a/b.png") && !pictures::allowed("https://example.com/a.png") && !pictures::allowed("http://github.com/a.png"));
+}
+
+TEST("search finds all the words anywhere, names first, within the filters") {
+    Catalogue l;
+    const auto add = [&](const char* name, const char* more, int64_t downloads, const char* category, bool needs = false, bool adult = false) {
+        Mod m;
+        m.id = m.sortName = lower(name);
+        m.name = name;
+        m.search = lower(std::string(name) + "\n" + more);
+        m.downloads = downloads;
+        m.categories = {category};
+        m.adult = adult;
+        if (needs) m.needs.push_back({"x", ""});
+        m.versions.push_back({"1", "2026-12-01"});
+        l.mods.push_back(m);
+    };
+    add("Photo Mode", "better camera", 900, "camera");
+    add("Câmera Livre", "voe pelo mapa", 10, "camera", true);
+    add("Free Camera", "fly", 50, "camera");
+    add("Bikes", "camera shake", 999, "vehicles", false, true);
+    SearchState q;
+    CHECK(find(l, q).size() == 4 && find(l, q)[0]->name == "Bikes");
+    q.text = "camera";
+    CHECK(find(l, q).size() == 4 && find(l, q)[0]->name == "Câmera Livre" && find(l, q)[1]->name == "Free Camera" && find(l, q)[2]->name == "Bikes");
+    q.text = "  CÂMERA  fly ";
+    CHECK(find(l, q).size() == 1);
+    q.text = "camera";
+    q.alone = q.noAdult = true;
+    CHECK(find(l, q).size() == 2);
+    q.category = "vehicles";
+    CHECK(find(l, q).empty());
+    std::string text;
+    type(text, L"a\u00e7\u00e3o\b");
+    CHECK(text == "açã");
+    type(text, L"\xD83C\xDFAE");
+    type(text, L"\b");
+    CHECK(text == "açã");
+    type(text, L"\b\b\b\b\b");
+    CHECK(text.empty());
+    type(text, std::wstring(500, L'x'));
+    CHECK(text.size() == 60);
 }
