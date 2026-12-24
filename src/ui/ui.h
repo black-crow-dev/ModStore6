@@ -37,7 +37,7 @@ public:
     bool item(Id id, const Rect& r);
     bool lit(Id id) const;         // the focus is on it, or the pointer over it
     void ring(Id id, const Rect& r, float radius);   // the mark of the focus, for keyboard and controller
-    void focus(Id id) { m_focus = id; m_reveal = true; }
+    void focus(Id id) { m_focus = id; m_reveal = true; m_given = false; }
     Id focused() const { return m_focus; }
     void firstFocus(Id id) { m_first = id; }          // where the focus goes when it has no place
     void enable(bool on) { m_enabled = on; }          // off: items are drawn but can't be chosen (behind a dialog)
@@ -63,5 +63,6 @@ private:
     std::unordered_map<Id, Scroll> m_scrolls;
     Id m_focus = 0, m_first = 0, m_hover = 0, m_down = 0, m_scroll = 0;
     bool m_again = false, m_enabled = true, m_reveal = false;
+    bool m_given = false;   // the focus was placed by us and the player hasn't moved it yet
 };
 }  // namespace ms::ui

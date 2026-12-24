@@ -1,6 +1,7 @@
 #include "ui/ui.h"
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 #include "ui/theme.h"
 
 namespace ms::ui {
@@ -90,23 +91,44 @@ void Ui::moveFocus() {
     const Rect a = place(*now);
     const Item* best = nullptr;
     float least = 1e9f;
+    const bool sideways = in.move == Move::Left || in.move == Move::Right;
+    if (now->scroll && !sideways) {   // going back up through a long text, up to the item it hangs under
+        Scroll& s = m_scrolls[now->scroll];
+        if (in.move == Move::Up && a.bottom() < s.view.y) {
+            s.target = std::max(0.f, s.target - 260);
+            m_again = true;
+            return;
+        }
+    }
+    for (const bool strict : {true, false}) {
     for (const Item& i : m_items) {
-        if (i.id == m_focus) continue;
+        if (i.id == m_focus || (!strict && i.scroll == now->scroll)) continue;
         const Rect b = place(i);
         float along = 0, aside = 0;
-        const bool sideways = in.move == Move::Left || in.move == Move::Right;
         if (in.move == Move::Up) along = a.y - b.bottom();
         if (in.move == Move::Down) along = b.y - a.bottom();
         if (in.move == Move::Left) along = a.x - b.right();
         if (in.move == Move::Right) along = b.x - a.right();
         if (along < -4) continue;
+        if (in.move == Move::Down && now->scroll && i.scroll != now->scroll && (b.x > a.right() || a.x > b.right())) continue;   // beside, not below
         if (sideways) aside = std::max({0.f, b.y - a.bottom(), a.y - b.bottom()}) * 3 + (b.midY() < a.y || b.midY() > a.bottom() ? 20 : 0);
         else aside = std::max({0.f, b.x - a.right(), a.x - b.right()}) + std::abs(b.x - a.x) * 0.05f;
-        if (sideways && std::max(0.f, std::max(b.y - a.bottom(), a.y - b.bottom())) > 0) continue;   // left and right stay in the row
+        if (strict && sideways && std::max(b.y - a.bottom(), a.y - b.bottom()) > 0) continue;   // left and right stay in the row...
         const float score = std::max(0.f, along) + aside + (i.scroll == now->scroll ? 0 : 5000);   // first within the same list
         if (score < least) {
             least = score;
             best = &i;
+        }
+    }
+    if (best || !sideways) break;   // ...unless there is only something beside the list
+    }
+    if (now->scroll && in.move == Move::Down && (!best || best->scroll != now->scroll)) {   // nothing more to choose, but more to read
+        Scroll& s = m_scrolls[now->scroll];
+        const float most = std::max(0.f, s.height - s.view.h);
+        if (s.target < most) {
+            s.target = std::min(most, s.target + 260);
+            m_again = true;
+            return;
         }
     }
     if (best) {
@@ -119,7 +141,10 @@ void Ui::moveFocus() {
 void Ui::end() {
     const auto find = [this] { return std::find_if(m_items.begin(), m_items.end(), [this](const Item& i) { return i.id == m_focus; }); };
     auto now = find();
+    if (in.move != Move::None || in.accept || (in.device == Device::Mouse && m_hover)) m_given = false;
+    if (m_given && m_first && m_focus != m_first) now = m_items.end();   // the page has got its content now
     if (now == m_items.end() && !m_items.empty()) {
+        m_given = true;
         m_focus = m_first ? m_first : m_items.front().id;
         now = find();
         if (now == m_items.end()) m_focus = m_items.front().id;

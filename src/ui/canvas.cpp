@@ -170,7 +170,9 @@ void Canvas::picture(const Rect& r, const std::shared_ptr<const Pixels>& pixels,
     Com<ID2D1BitmapBrush> made;
     D2D1_MATRIX_3X2_F place = D2D1::Matrix3x2F::Scale(zoom, zoom) *
                               D2D1::Matrix3x2F::Translation(p.left + (w - pixels->w * zoom) / 2, p.top + (h - pixels->h * zoom) / 2);
-    if (FAILED(m_target->CreateBitmapBrush(kept.bitmap.Get(), D2D1::BitmapBrushProperties(), D2D1::BrushProperties(1, place), &made))) return;
+    const bool exact = std::abs(w - pixels->w) < 0.5f && std::abs(h - pixels->h) < 0.5f;   // pictures are made to measure: no need to blend
+    const auto how = D2D1::BitmapBrushProperties(D2D1_EXTEND_MODE_CLAMP, D2D1_EXTEND_MODE_CLAMP, exact ? D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR : D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+    if (FAILED(m_target->CreateBitmapBrush(kept.bitmap.Get(), how, D2D1::BrushProperties(1, place), &made))) return;
     if (radius <= 0) m_target->FillRectangle(p, made.Get());
     else m_target->FillRoundedRectangle({p, radius * m_scale, radius * m_scale}, made.Get());
 }

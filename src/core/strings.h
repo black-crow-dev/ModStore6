@@ -18,7 +18,40 @@ Lang systemLang();
     T(NoListBody, "Check your internet connection and try again.", "Verifique sua conexão com a internet e tente de novo.") \
     T(TryAgain, "Try again", "Tentar de novo") \
     T(Offline, "Offline: this is the last list that was saved", "Sem conexão: esta é a última lista salva") \
-    T(ModCount, "{0} mods", "{0} mods")
+    T(ModCount, "{0} mods", "{0} mods") \
+    T(Source, "Mod list by aVIary. Descriptions are written by its team and the authors.", "Lista de mods do aVIary. As descrições são da equipe dele e dos autores.") \
+    T(SwitchTab, "Switch tab", "Mudar de aba") \
+    T(Discover, "Discover", "Descobrir") \
+    T(Categories, "Categories", "Categorias") \
+    T(Featured, "Featured", "Destaque") \
+    T(Popular, "Popular", "Populares") \
+    T(New, "New", "Novos") \
+    T(Updated, "Recently updated", "Atualizados recentemente") \
+    T(ByName, "A to Z", "A a Z") \
+    T(SeeAll, "See all", "Ver todos") \
+    T(Gameplay, "Gameplay", "Jogabilidade") \
+    T(Vehicles, "Vehicles", "Veículos") \
+    T(Menus, "Menus", "Menus") \
+    T(Tools, "Tools", "Ferramentas") \
+    T(Camera, "Camera", "Câmera") \
+    T(Music, "Music", "Música") \
+    T(Characters, "Characters", "Personagens") \
+    T(Other, "Other", "Outros") \
+    T(About, "About", "Sobre") \
+    T(HowTo, "How to use it", "Como usar") \
+    T(Changes, "What's new in {0}", "Novidades da versão {0}") \
+    T(Works, "Works on Vodka", "Funciona no Vodka") \
+    T(VersionWord, "Version", "Versão") \
+    T(Released, "Released", "Lançada em") \
+    T(Size, "Download size", "Tamanho") \
+    T(Downloads, "Downloads", "Downloads") \
+    T(Licence, "License", "Licença") \
+    T(Hotkeys, "Hotkeys", "Atalhos") \
+    T(Needs, "Needs", "Precisa de") \
+    T(Conflicts, "Conflicts with", "Conflita com") \
+    T(Homepage, "Page", "Página") \
+    T(GoneTitle, "This mod is no longer in the list", "Este mod não está mais na lista") \
+    T(GoneBody, "It may have been taken out by its author.", "O autor pode ter retirado o mod.")
 
 enum class S {
 #define T(name, en, pt) name,

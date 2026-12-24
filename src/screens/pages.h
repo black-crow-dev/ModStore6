@@ -1,0 +1,69 @@
+// What the store's pages share. Each page is a function that draws itself (see ui/ui.h).
+#pragma once
+#include <memory>
+#include <string>
+#include <vector>
+#include "core/strings.h"
+#include "core/text.h"
+#include "store/catalogue.h"
+#include "store/list.h"
+#include "ui/theme.h"
+#include "ui/ui.h"
+
+namespace ms::store {
+enum class PageKind { Discover, Categories, Grid, Details };
+enum class Order { Popular, Newest, Updated, Name };
+struct Page {
+    PageKind kind = PageKind::Discover;
+    std::string id;                  // a category, or a mod
+    Order order = Order::Popular;
+    ui::Id focus = 0;                // where the focus was when another page was opened on top
+    int picture = 0;
+};
+
+struct Shelves {                     // what is worked out once from a list
+    std::vector<const Mod*> featured, popular, fresh, updated;
+    std::vector<std::pair<std::string, int>> categories;
+};
+
+struct Screens {
+    std::shared_ptr<const Catalogue> mods;
+    list::State state;
+    Shelves shelves;
+    std::vector<Page> pages{Page{}};
+    Page& page() { return pages.back(); }
+    void go(ui::Ui& ui, Page to);    // a page on top of this one
+    bool back(ui::Ui& ui);           // false: this was the first
+    void tab(ui::Ui& ui, PageKind kind);
+};
+
+struct Area { float x, w, top, bottom; };   // where a page may draw
+
+void discover(Screens& s, ui::Ui& ui, const Area& a);
+void categories(Screens& s, ui::Ui& ui, const Area& a);
+void grid(Screens& s, ui::Ui& ui, const Area& a);
+void details(Screens& s, ui::Ui& ui, const Area& a);
+
+Shelves arrange(const Catalogue& mods, int day);
+std::vector<const Mod*> choose(const Catalogue& mods, const std::string& category, Order order);
+
+// parts.cpp
+constexpr int kColumns = 5;
+constexpr float kGap = 22, kCardHeight = 330;
+float cardWidth(float width);
+bool card(ui::Ui& ui, const Mod& m, const ui::Rect& r, uint64_t shelf);   // true: chosen
+bool link(ui::Ui& ui, ui::Id id, float right, float y, const std::string& label);
+void picture(ui::Ui& ui, const Mod& m, size_t which, const ui::Rect& r, float radius);
+float chip(ui::Ui& ui, float x, float y, const std::string& text, ui::Color ink, const char* icon = nullptr);   // its width
+void message(ui::Ui& ui, const Area& a, const std::string& title, const std::string& body);
+
+struct Look { const char* icon; ui::Color from, to; S name; };
+Look lookOf(const std::string& category);
+std::string categoryName(const std::string& category);
+
+// words.cpp
+std::string shortNumber(int64_t n);          // 559K, 559 mil
+std::string dateText(const std::string& iso);   // Dec 22, 2026
+std::string sizeText(uint64_t bytes);
+std::string plainText(const std::string& markdown);
+}  // namespace ms::store

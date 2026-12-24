@@ -17,7 +17,7 @@ file(GLOB CORE_SOURCES CONFIGURE_DEPENDS src/app.cpp src/core/*.cpp src/game/*.c
 add_library(modstore_core STATIC ${CORE_SOURCES} third_party/monocypher/monocypher.c third_party/monocypher/monocypher-ed25519.c)
 target_include_directories(modstore_core PUBLIC src)
 target_include_directories(modstore_core SYSTEM PUBLIC third_party third_party/monocypher)
-target_link_libraries(modstore_core PUBLIC user32 gdi32 d2d1 dwrite winhttp bcrypt)
+target_link_libraries(modstore_core PUBLIC user32 gdi32 d2d1 dwrite winhttp bcrypt ole32 windowscodecs)
 
 add_library(ModStore SHARED src/main.cpp)
 target_link_libraries(ModStore PRIVATE modstore_core)

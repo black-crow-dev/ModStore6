@@ -14,6 +14,7 @@
 #include "net/http.h"
 #include "screens/store.h"
 #include "store/list.h"
+#include "store/pictures.h"
 #include "ui/ui.h"
 #include "ui/window.h"
 
@@ -54,6 +55,7 @@ int shot(const std::wstring& file, int w, int h, const std::string& keys, int wa
     if (!canvas.start() || !canvas.resize(w, h)) return 1;
     ui::Ui ui(canvas);
     store::Screens* screens = store::makeScreens();
+    store::pictures::open(nullptr);
     store::list::open(nullptr);
     LARGE_INTEGER rate, from, to;
     QueryPerformanceFrequency(&rate);

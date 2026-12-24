@@ -22,6 +22,7 @@ struct Version {
 struct Need { std::string id, least; };
 struct Mod {
     std::string id, name, author, homepage, licence, summary, description, howTo, created;
+    bool adult = false;                          // 18+: not on the front page
     bool framework = false;                      // made for other mods rather than for the player
     std::vector<std::string> categories, images, hotkeys, conflicts;
     std::vector<std::string> claims;             // files in mods this mod is known by, lowercase

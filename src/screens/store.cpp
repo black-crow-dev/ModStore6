@@ -2,6 +2,7 @@
 #include "core/log.h"
 #include "game/pad.h"
 #include "store/list.h"
+#include "store/pictures.h"
 #include "ui/window.h"
 
 namespace ms::store {
@@ -25,6 +26,7 @@ void run(HWND game, void (*tick)(), int width, int height) {
     ui::Ui ui(canvas);
     Screens* screens = makeScreens();
     pad::reset();
+    pictures::open(wake);
     list::open(wake);
     const HANDLE woken = wakeEvent();
     ui::Device device = ui::Device::Mouse;
@@ -64,6 +66,7 @@ void run(HWND game, void (*tick)(), int width, int height) {
     }
     freeScreens(screens);
     window.close();
+    pictures::close();
     list::close();
     log("store: closed (slowest drawing: %d ms)", slowest);
 }

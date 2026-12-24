@@ -98,3 +98,36 @@ TEST("the focus moves to the nearest item and scrolls it into view") {
     for (int i = 0; i < 12; i++) frame(ui::Move::Up);
     CHECK(ui.focused() == ui::id("top"));
 }
+
+TEST("long texts scroll with the controller, and what stands beside a list can be reached") {
+    ui::Canvas canvas;
+    CHECK(canvas.start() && canvas.resize(1920, 1080));
+    ui::Ui ui(canvas);
+    float dy = 0;
+    const auto frame = [&](ui::Move move) {
+        for (int i = 0; i < 30; i++) {
+            ui::Input in;
+            in.device = ui::Device::Pad;
+            in.move = i ? ui::Move::None : move;
+            canvas.begin();
+            ui.begin(in);
+            dy = ui.scroll(ui::id("text"), {0, 100, 1000, 500}, 1500);
+            ui.item(ui::id("picture"), {0, 100 + dy, 900, 300});
+            ui.item(ui::id("next picture"), {0, 420 + dy, 100, 60});
+            ui.endScroll();
+            ui.item(ui::id("install"), {1100, 200, 200, 50});
+            ui.end();
+            canvas.end();
+        }
+    };
+    frame(ui::Move::None);
+    frame(ui::Move::Down);
+    CHECK(ui.focused() == ui::id("next picture") && dy == 0);
+    for (int i = 0; i < 6; i++) frame(ui::Move::Down);
+    CHECK(ui.focused() == ui::id("next picture") && dy == -1000);
+    for (int i = 0; i < 4; i++) frame(ui::Move::Up);
+    CHECK(dy == 0);
+    frame(ui::Move::Down);
+    frame(ui::Move::Right);   // not beside this one, but the only thing there is
+    CHECK(ui.focused() == ui::id("install"));
+}
