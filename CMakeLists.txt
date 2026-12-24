@@ -1,0 +1,26 @@
+cmake_minimum_required(VERSION 3.21)
+project(ModStore LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+# The C runtime goes inside the DLL, so a player has nothing else to install.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
+add_compile_definitions(UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS)
+# /Brepro: the same source gives the same file. /EHsc with __try blocks kept in functions without C++ objects.
+add_compile_options(/utf-8 /Brepro "$<$<COMPILE_LANGUAGE:CXX>:/W4;/EHsc;/permissive->")
+add_link_options(/Brepro)
+
+# Everything except DllMain, so the tests can use it without the game.
+file(GLOB CORE_SOURCES CONFIGURE_DEPENDS src/core/*.cpp src/game/*.cpp)
+add_library(modstore_core STATIC ${CORE_SOURCES})
+target_include_directories(modstore_core PUBLIC src)
+target_link_libraries(modstore_core PUBLIC user32)
+
+add_library(ModStore SHARED src/main.cpp)
+target_link_libraries(ModStore PRIVATE modstore_core)
+
+file(GLOB TEST_SOURCES CONFIGURE_DEPENDS tests/*.cpp)
+add_executable(modstore_tests ${TEST_SOURCES})
+target_link_libraries(modstore_tests PRIVATE modstore_core)

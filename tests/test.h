@@ -1,0 +1,22 @@
+// A few lines instead of a test framework.
+#pragma once
+#include <cstdio>
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace test {
+struct Case { const char* name; std::function<void()> run; };
+std::vector<Case>& cases();
+int& failures();
+extern std::wstring gamePath;   // --game: the player's own game file, "" when not given
+struct Add { Add(const char* name, std::function<void()> run) { cases().push_back({name, std::move(run)}); } };
+}
+
+#define TEST_JOIN2(a, b) a##b
+#define TEST_JOIN(a, b) TEST_JOIN2(a, b)
+#define TEST(name) \
+    static void TEST_JOIN(test_, __LINE__)(); \
+    static test::Add TEST_JOIN(add_, __LINE__)(name, TEST_JOIN(test_, __LINE__)); \
+    static void TEST_JOIN(test_, __LINE__)()
+#define CHECK(x) do { if (!(x)) { printf("  FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); test::failures()++; } } while (0)
