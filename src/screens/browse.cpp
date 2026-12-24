@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <map>
 #include "screens/pages.h"
+#include "store/plan.h"
 
 namespace ms::store {
 using namespace ui;
@@ -89,6 +90,10 @@ Shelves arrange(const Catalogue& mods, int day) {
         for (const std::string& c : m.categories) counts[c]++;
     s.categories.assign(counts.begin(), counts.end());
     std::stable_sort(s.categories.begin(), s.categories.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
+    for (const Mod& m : mods.mods)
+        for (const Rule& r : m.newest().rules)
+            if (isPlugin(r.from) && r.from.find_first_of("*?[{") == std::string::npos && (r.to.empty() || !r.to.ends_with('/')))
+                s.files.emplace(placeKey(r.to.empty() ? r.from.substr(r.from.rfind('/') + 1) : r.to), &m);
     return s;
 }
 

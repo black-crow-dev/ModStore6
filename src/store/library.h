@@ -27,7 +27,7 @@ struct Library {
 namespace library {
 void start();                        // at the start of the game: undo what was cut short, delete what was removed
 std::shared_ptr<const Library> now();
-bool waits(std::string_view id);     // changed since the game started
+bool waits(std::string_view id);     // changed since the game started; an id, or the name of a file put in by hand
 int waiting();                       // how many are
 std::string fileNow(const Installed& mod, const PlacedFile& file);   // its place now, with .disabled if so
 
@@ -43,6 +43,14 @@ struct Result {
 };
 Result place(Installed mod, const Placing& how);
 Result remove(std::string_view id);
+Result enable(const std::vector<std::string>& ids, bool on);   // ids, or names of files put in by hand
+
+// A .dll or .asi in the mods folder that the store didn't put there.
+struct ByHand {
+    std::string file;                // without .disabled
+    bool disabled = false;
+};
+std::vector<ByHand> byHand();
 std::vector<std::string> keptBy(std::string_view id);   // settings the player changed, which stay when it is removed
 }
 }

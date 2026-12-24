@@ -1,0 +1,91 @@
+// The mods that are there: those from the store, and those put in by hand.
+#include <algorithm>
+#include "screens/pages.h"
+#include "store/installer.h"
+#include "store/library.h"
+#include "store/plan.h"
+
+namespace ms::store {
+using namespace ui;
+using namespace ui::theme;
+
+namespace {
+const std::string kDot = "  \xC2\xB7  ";
+constexpr float kRow = 92, kStep = kRow + 12;
+
+struct Row {
+    std::string id, name, line;
+    const Mod* mod = nullptr;
+    bool disabled = false, hand = false;
+};
+
+void draw(Screens& s, Ui& ui, const Row& row, const Rect& r) {
+    Canvas& c = ui.c;
+    const std::string sw = tr(row.disabled ? S::Enable : S::Disable), remove = tr(S::Remove);
+    const float sww = std::max(ui.buttonWidth(tr(S::Enable)), ui.buttonWidth(tr(S::Disable))), rw = ui.buttonWidth(remove, true);
+    const float buttons = row.hand ? sww : sww + 12 + rw;
+    const Id me = id(row.id, 300);
+    const Rect open{r.x, r.y, r.w - buttons - 40, r.h};
+    c.fill(r, row.mod && ui.lit(me) ? kCardHover : kCard, kRadius);
+    if (ui.item(me, open) && row.mod) s.go(ui, {PageKind::Details, row.mod->id});
+    ui.ring(me, r, kRadius);
+    const Rect image{r.x + 10, r.y + 10, 128, 72};
+    if (row.mod) picture(ui, *row.mod, 0, image, 8);
+    else {
+        c.fill(image, kLine, 8);
+        c.text(image, "\uE8F1", {.size = 28, .color = kFaint, .align = Align::Center, .middle = true, .icon = true});
+    }
+    const float x = image.right() + 22, w = open.right() - x - 330;
+    c.text({x, r.y + 16, w, 32}, row.name, {.size = 22, .color = row.disabled ? kSoft : kText, .weight = 600});
+    c.text({x, r.y + 50, w, 26}, row.line, {.size = 17, .color = kFaint});
+
+    const installer::Progress p = installer::of(row.id);
+    std::string state;
+    Color ink = kSoft;
+    if (p.phase == installer::Phase::Failed) { state = p.error; ink = kBad; }
+    else if (p.phase != installer::Phase::None) state = tr(S::Waiting);
+    else if (library::waits(row.id)) { state = tr(S::RestartApplies); ink = kAccent; }
+    else if (row.disabled) { state = tr(S::DisabledWord); ink = kWarn; }
+    if (!state.empty()) {
+        const Style style{.size = 17, .color = ink, .weight = 600, .align = Align::Right, .lines = 3};
+        const float tall = c.measure(state, style, 310).h;
+        c.text({open.right() - 310, r.midY() - tall / 2, 310, tall}, state, style);
+    }
+    const float bx = r.right() - 20 - buttons, by = r.y + (kRow - 50) / 2;
+    if (ui.button(id(row.id, 301), {bx, by, sww, 50}, sw)) toggle(s, ui, row.id, row.disabled);
+    if (!row.hand && ui.button(id(row.id, 302), {bx + sww + 12, by, rw, 50}, remove, false, "\uE74D")) ask(s, ui, Dialog::Remove, row.id);
+}
+}  // namespace
+
+void installed(Screens& s, Ui& ui, const Area& a) {
+    const auto have = library::now();
+    std::vector<Row> store, hand;
+    for (const Installed& m : have->mods) {
+        Row r{m.id, m.name, m.author + kDot + m.version, s.find(m.id), m.disabled, false};
+        if (s.mods && !r.mod) r.line += kDot + tr(S::NotListed);
+        else if (!m.asked) r.line += kDot + tr(S::CameAlong);
+        store.push_back(std::move(r));
+    }
+    std::sort(store.begin(), store.end(), [](const Row& x, const Row& y) { return lower(x.name) < lower(y.name); });
+    for (const library::ByHand& h : library::byHand()) {
+        const auto known = s.shelves.files.find(placeKey(h.file));
+        const Mod* m = known == s.shelves.files.end() ? nullptr : known->second;
+        hand.push_back({h.file, h.file, m ? tr(S::MaybeIs, {m->name}) : "", m, h.disabled, true});
+    }
+    if (store.empty() && hand.empty()) { message(ui, a, tr(S::NothingInstalled), tr(S::NothingInstalledBody)); return; }
+
+    const Rect view{a.x - 12, a.top, a.w + 24, a.bottom - a.top};
+    const float tall = 12 + store.size() * kStep + (hand.empty() ? 0 : 96 + hand.size() * kStep) + 20;
+    float y = view.y + 12 + ui.scroll(id("installed"), view, tall);
+    ui.firstFocus(id(store.empty() ? hand[0].id : store[0].id, 300));
+    for (const Row& r : store) { draw(s, ui, r, {a.x, y, a.w, kRow}); y += kStep; }
+    if (!hand.empty()) {
+        y += 14;
+        ui.c.text({a.x, y, a.w, 36}, tr(S::ByHandTitle), {.size = 25, .color = kText, .weight = 700});
+        ui.c.text({a.x, y + 38, a.w, 28}, tr(S::ByHandBody), {.size = 18, .color = kFaint});
+        y += 82;
+        for (const Row& r : hand) { draw(s, ui, r, {a.x, y, a.w, kRow}); y += kStep; }
+    }
+    ui.endScroll();
+}
+}  // namespace ms::store

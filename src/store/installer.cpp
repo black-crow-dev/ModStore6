@@ -26,7 +26,9 @@ namespace fs = std::filesystem;
 struct Task {
     std::string id;
     std::vector<Mod> mods;
-    bool replace = false, removal = false;
+    enum { Install, Remove, Switch } kind = Install;
+    bool replace = false, on = true;
+    std::vector<std::string> wake;      // mods to switch: those needed, and for Switch the mod itself
     uint64_t total = 0, before = 0;     // before: bytes of the mods that are done
     std::atomic<bool> cancelled{false};
 };
@@ -70,8 +72,8 @@ fs::path download(Task& t, const Mod& m, const Version& v) {
     fs::path part = file;
     part += L".part";
     std::string why;
-    for (int attempt = 0; attempt < 2; attempt++) {
-        if (attempt) Sleep(1000);
+    for (int attempt = 0; attempt < 4; attempt++) {
+        for (int i = 0; i < attempt * 20 && !t.cancelled; i++) Sleep(100);   // 2, 4 and 6 seconds: a hiccup of the internet passes
         FILE* f = _wfopen(part.c_str(), L"wb");
         if (!f) throw Problem{tr(S::ErrorWrite), {}};
         hash::Sha256 sum;
@@ -173,13 +175,19 @@ void work() {
         Problem problem;
         bool done = false;
         try {
-            if (t->removal) {
+            if (t->kind == Task::Switch) {
+                const library::Result r = library::enable(t->wake, t->on);
+                done = r.ok;
+                problem.text = r.error;
+            } else if (t->kind == Task::Remove) {
                 const library::Result r = library::remove(t->id);
                 done = r.ok;
                 problem.text = r.error;
             } else {
                 for (const Mod& m : t->mods) one(*t, m);
-                done = true;
+                const library::Result r = t->wake.empty() ? library::Result{true, {}, {}} : library::enable(t->wake, true);
+                done = r.ok;
+                problem.text = r.error;
             }
         } catch (const Problem& p) {
             problem = p;
@@ -247,6 +255,21 @@ bool isByHand(const Mod& mod) {
     return any;
 }
 
+std::vector<std::string> asleep(const Catalogue* list, const std::string& id) {
+    std::vector<std::string> out;
+    const auto have = library::now();
+    std::set<std::string> seen;
+    const std::function<void(const std::string&)> visit = [&](const std::string& one) {
+        const Installed* is = have->find(one);
+        if (!is || !seen.insert(one).second) return;
+        if (const Mod* m = list ? list->find(one) : nullptr)
+            for (const Need& n : m->needs) visit(n.id);
+        if (is->disabled) out.push_back(one);
+    };
+    visit(id);
+    return out;
+}
+
 Outline outline(const Catalogue& list, const Mod& mod) {
     Outline o;
     const auto have = library::now();
@@ -255,7 +278,12 @@ Outline outline(const Catalogue& list, const Mod& mod) {
         if (!seen.insert(m.id).second) return;
         if (&m != &mod) {
             const Installed* is = have->find(m.id);
-            if (is && (least.empty() || compareVersions(is->version, least) >= 0)) return;
+            if (is && is->disabled) o.asleep.push_back(m.id);
+            if (is && (least.empty() || compareVersions(is->version, least) >= 0)) {
+                for (const std::string& id : asleep(&list, m.id))
+                    if (id != m.id && std::find(o.asleep.begin(), o.asleep.end(), id) == o.asleep.end()) o.asleep.push_back(id);
+                return;
+            }
             if (!is && isByHand(m)) { o.byHand.push_back(least.empty() ? m.name : m.name + " " + least); return; }
         }
         for (const Need& n : m.needs)
@@ -281,13 +309,23 @@ void install(const Catalogue& list, const Mod& mod, bool replace) {
     t->id = mod.id;
     t->replace = replace;
     t->total = o.size;
+    t->wake = o.asleep;
     for (const Mod* m : o.mods) t->mods.push_back(*m);
     add(std::move(t));
 }
 void remove(const std::string& id) {
     auto t = std::make_shared<Task>();
     t->id = id;
-    t->removal = true;
+    t->kind = Task::Remove;
+    add(std::move(t));
+}
+void enable(const Catalogue* list, const std::string& id, bool on) {
+    auto t = std::make_shared<Task>();
+    t->id = id;
+    t->kind = Task::Switch;
+    t->on = on;
+    if (on) t->wake = asleep(list, id);
+    if (std::find(t->wake.begin(), t->wake.end(), id) == t->wake.end()) t->wake.push_back(id);
     add(std::move(t));
 }
 void cancel(std::string_view id) {

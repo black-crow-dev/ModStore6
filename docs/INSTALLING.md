@@ -18,3 +18,9 @@ isn't installed. Then it is unpacked in `ModStore\staging`, and only when every 
 
 `modstore_tests` covers all of this without the internet. `modstore_preview --mods <empty folder> --install 1/4` installs a
 quarter of the list for real, removes it again, and reports anything left behind.
+
+## The Installed tab
+
+It lists what the store installed and, apart from that, the `.dll` and `.asi` files that were put in by hand. Disabling a mod
+adds `.disabled` to the names of its `.dll` and `.asi` files, which is how Vodka and other managers do it too. A file put in by
+hand can be disabled as well, after a question; the store does nothing else with it.

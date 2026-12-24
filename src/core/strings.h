@@ -98,6 +98,23 @@ Lang systemLang();
     T(ErrorUnpack, "The download couldn't be unpacked.", "Não foi possível descompactar o arquivo baixado.") \
     T(ErrorPlace, "There is a folder where this file should go: {0}", "Existe uma pasta onde este arquivo deveria ficar: {0}") \
     T(ErrorShared, "{0} already uses a different version of {1}.", "{0} já usa uma versão diferente de {1}.") \
+    T(InstalledTab, "Installed", "Instalados") \
+    T(Enable, "Enable", "Ativar") \
+    T(Disable, "Disable", "Desativar") \
+    T(DisabledWord, "Disabled", "Desativado") \
+    T(RestartApplies, "Restart the game to apply this", "Reinicie o jogo para aplicar") \
+    T(NothingInstalled, "No mods yet", "Nenhum mod ainda") \
+    T(NothingInstalledBody, "The mods you install show up here.", "Os mods que você instalar aparecem aqui.") \
+    T(ByHandTitle, "Installed by hand", "Instalados à mão") \
+    T(ByHandBody, "These were in your mods folder already. The store never changes them unless you ask.", "Estes já estavam na sua pasta mods. A loja nunca mexe neles sem você pedir.") \
+    T(MaybeIs, "Looks like {0}", "Parece ser {0}") \
+    T(CameAlong, "Installed because another mod needs it", "Instalado porque outro mod precisa") \
+    T(NotListed, "No longer in the list", "Não está mais na lista") \
+    T(AskDisable, "Disable {0}?", "Desativar {0}?") \
+    T(DisableByHand, "The store didn't install this file. It is renamed to {0}.disabled, and you can enable it again here.", "A loja não instalou este arquivo. Ele será renomeado para {0}.disabled, e você pode ativá-lo de novo aqui.") \
+    T(AlsoEnables, "These mods it needs are disabled and will be enabled: {0}.", "Estes mods de que ele precisa estão desativados e serão ativados: {0}.") \
+    T(ErrorBoth, "There are two different files, {0} and {1}. Delete the one you don't want.", "Existem dois arquivos diferentes, {0} e {1}. Apague o que você não quer.") \
+    T(ErrorSharedOff, "It shares a file with {0}, so it can't be disabled on its own.", "Ele usa um arquivo em comum com {0}, então não pode ser desativado sozinho.") \
     T(ErrorInUse, "{0} is in use. Close other programs that may use it, or try again after restarting the game.", "{0} está em uso. Feche outros programas que possam estar usando o arquivo, ou tente de novo depois de reiniciar o jogo.")
 
 enum class S {

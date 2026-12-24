@@ -48,7 +48,7 @@ void hint(Ui& ui, float& right, float y, const char* key, const char* what) {   
 }
 
 struct Tab { PageKind kind; S name; };
-constexpr Tab kTabs[] = {{PageKind::Discover, S::Discover}, {PageKind::Categories, S::Categories}, {PageKind::Search, S::Search}};
+constexpr Tab kTabs[] = {{PageKind::Discover, S::Discover}, {PageKind::Categories, S::Categories}, {PageKind::Search, S::Search}, {PageKind::Installed, S::InstalledTab}};
 
 void header(Screens& s, Ui& ui, float x, float w, bool& stay) {
     Canvas& c = ui.c;
@@ -98,7 +98,7 @@ bool draw(Screens& s, Ui& ui) {
     }
     bool stay = true;
     const bool searching = s.page().kind == PageKind::Search;
-    const bool asking = s.dialog.kind != Dialog::None && s.mods;
+    const bool asking = s.dialog.kind != Dialog::None;
     if (asking) {   // the page stays behind the question, and answers to nothing
         ui.enable(false);
         ui.in.extra = ui.in.nextTab = ui.in.previousTab = false;
@@ -115,7 +115,9 @@ bool draw(Screens& s, Ui& ui) {
     header(s, ui, x, w, stay);
     const Area area{x, w, 104, c.height() - 72};
 
-    if (!s.mods) {
+    if (s.page().kind == PageKind::Installed) {
+        installed(s, ui, area);
+    } else if (!s.mods) {
         if (s.state.loading) {
             c.text({x, c.height() / 2 - 40, w, 60}, tr(S::Loading), {.size = 28, .color = kSoft, .align = Align::Center});
         } else {
@@ -129,6 +131,7 @@ bool draw(Screens& s, Ui& ui) {
         case PageKind::Discover: discover(s, ui, area); break;
         case PageKind::Categories: categories(s, ui, area); break;
         case PageKind::Search: search(s, ui, area); break;
+        case PageKind::Installed: break;
         case PageKind::Grid: grid(s, ui, area); break;
         case PageKind::Details: details(s, ui, area); break;
         }

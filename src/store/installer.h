@@ -24,6 +24,7 @@ bool finish(unsigned ms);               // waits until there is nothing to do
 struct Outline {
     std::vector<const Mod*> mods;       // in the order they are installed; the mod itself is the last
     std::vector<std::string> byHand;    // needed, there already, put there by hand: their version isn't known
+    std::vector<std::string> asleep;    // ids of needed mods that are disabled: they are enabled again
     std::vector<std::string> conflicts; // installed mods that don't go with one of these
     uint64_t size = 0;
 };
@@ -32,6 +33,8 @@ bool isByHand(const Mod& mod);          // its main files are there, but not fro
 
 void install(const Catalogue& list, const Mod& mod, bool replace = false);
 void remove(const std::string& id);
+void enable(const Catalogue* list, const std::string& id, bool on);   // with the disabled mods it needs, when on
+std::vector<std::string> asleep(const Catalogue* list, const std::string& id);   // those
 void cancel(std::string_view id);       // also clears a failure or a question
 void open(void (*changed)());
 void close();

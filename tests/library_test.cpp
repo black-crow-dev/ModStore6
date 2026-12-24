@@ -219,3 +219,44 @@ TEST("what a mod needs comes first; what is there by hand is left alone") {
     CHECK(put(m, "hook", "2.0", {{"Hook.dll", "2"}}).ok);
     CHECK(ids(installer::outline(l, *l.find("cam"))) == "menu cam ");
 }
+
+TEST("mods are disabled and enabled by the names of their files") {
+    Mods m;
+    m.put("Hand.asi", "h");   // the folder is read again: installing changes the library
+    m.put("notes.txt", "n");
+    m.put("ModStore.dll", "the store");
+    CHECK(put(m, "a", "1", {{"A.dll", "one"}, {"A/extra.asi", "e"}, {"A/x.ini", "x"}}).ok);
+    library::start();
+    CHECK(library::byHand().size() == 1 && library::byHand()[0].file == "Hand.asi" && library::waiting() == 0);
+    CHECK(library::enable({"a", "Hand.asi"}, false).ok && !m.has("A.dll") && m.get("A.dll.disabled") == "one" && m.has("A/extra.asi.disabled") && m.has("A/x.ini"));
+    CHECK(m.get("Hand.asi.disabled") == "h" && library::byHand().size() == 1 && library::byHand()[0].disabled && library::waiting() == 2 && library::waits("Hand.asi"));
+    CHECK(put(m, "a", "2", {{"A.dll", "two"}, {"A/x.ini", "x"}}).ok && m.get("A.dll.disabled") == "two" && !m.has("A.dll") && !m.has("A/extra.asi.disabled"));   // an update leaves it off
+    CHECK(library::enable({"a", "Hand.asi"}, true).ok && m.get("A.dll") == "two" && m.get("Hand.asi") == "h" && !library::waits("Hand.asi") && library::waits("a"));
+    CHECK(library::enable({"a"}, false).ok);
+    m.put("A.dll", "someone else's");
+    CHECK(!library::enable({"a"}, true).ok && m.get("A.dll.disabled") == "two" && m.get("A.dll") == "someone else's");
+    CHECK(library::remove("a").ok && !m.has("A.dll.disabled") && m.get("A.dll") == "someone else's");
+    CHECK(!library::enable({"ModStore.dll"}, false).ok && !library::enable({"..\\x.dll"}, false).ok && !library::enable({"notes.txt"}, false).ok);
+    CHECK(put(m, "b", "1", {{"S.dll", "s"}}).ok && put(m, "c", "1", {{"S.dll", "s"}}).ok && !library::enable({"b"}, false).ok);   // shared
+    CHECK(library::enable({"b", "c"}, true).ok);
+}
+
+TEST("enabling a mod wakes the ones it needs") {
+    Mods m;
+    Catalogue l;
+    for (const auto& [name, need] : std::vector<std::pair<std::string, std::string>>{{"hook", ""}, {"menu", "hook"}, {"cam", "menu"}}) {
+        Mod mod;
+        mod.id = mod.name = name;
+        if (!need.empty()) mod.needs = {{need, ""}};
+        mod.versions.push_back({"1", ""});
+        l.index.emplace(name, l.mods.size());
+        l.mods.push_back(mod);
+        if (name != "cam") CHECK(put(m, name.c_str(), "1", {{name + ".dll", name}}).ok);
+    }
+    CHECK(library::enable({"hook", "menu"}, false).ok);
+    CHECK((installer::asleep(&l, "menu") == std::vector<std::string>{"hook", "menu"}) && installer::asleep(nullptr, "menu").size() == 1);
+    const installer::Outline o = installer::outline(l, *l.find("cam"));
+    CHECK(o.mods.size() == 1 && o.asleep.size() == 2);
+    installer::enable(&l, "menu", true);
+    CHECK(installer::finish(5000) && m.has("hook.dll") && m.has("menu.dll") && installer::of("menu").phase == installer::Phase::None);
+}

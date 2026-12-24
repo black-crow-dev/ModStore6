@@ -2,6 +2,7 @@
 #pragma once
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 #include "core/strings.h"
 #include "core/text.h"
@@ -11,7 +12,7 @@
 #include "ui/ui.h"
 
 namespace ms::store {
-enum class PageKind { Discover, Categories, Search, Grid, Details };
+enum class PageKind { Discover, Categories, Search, Installed, Grid, Details };
 enum class Order { Popular, Newest, Updated, Name };
 struct Page {
     PageKind kind = PageKind::Discover;
@@ -31,10 +32,11 @@ struct SearchState {
 struct Shelves {                     // what is worked out once from a list
     std::vector<const Mod*> featured, popular, fresh, updated;
     std::vector<std::pair<std::string, int>> categories;
+    std::unordered_map<std::string, const Mod*> files;   // main files -> the mod they belong to, to recognise those put in by hand
 };
 
 struct Dialog {                      // a question over the page
-    enum Kind { None, Install, Replace, Remove } kind = None;
+    enum Kind { None, Install, Replace, Remove, Disable } kind = None;
     std::string id;                  // of the mod
     ui::Id focus = 0;                // where the focus was
 };
@@ -46,6 +48,7 @@ struct Screens {
     SearchState search;
     Dialog dialog;
     std::vector<Page> pages{Page{}};
+    const Mod* find(std::string_view id) const { return mods ? mods->find(id) : nullptr; }
     Page& page() { return pages.back(); }
     void go(ui::Ui& ui, Page to);    // a page on top of this one
     bool back(ui::Ui& ui);           // false: this was the first
@@ -57,6 +60,7 @@ struct Area { float x, w, top, bottom; };   // where a page may draw
 void discover(Screens& s, ui::Ui& ui, const Area& a);
 void categories(Screens& s, ui::Ui& ui, const Area& a);
 void search(Screens& s, ui::Ui& ui, const Area& a);
+void installed(Screens& s, ui::Ui& ui, const Area& a);   // also without a list
 void grid(Screens& s, ui::Ui& ui, const Area& a);
 void details(Screens& s, ui::Ui& ui, const Area& a);
 
@@ -72,6 +76,7 @@ void orders(ui::Ui& ui, float& x, float y, Order& order);
 
 // actions.cpp
 float actions(Screens& s, ui::Ui& ui, const Mod& m, float x, float y, float width);   // Install, Remove, how far it is; the height
+void toggle(Screens& s, ui::Ui& ui, const std::string& id, bool on);   // enables or disables, asking first where it matters
 void ask(Screens& s, ui::Ui& ui, Dialog::Kind kind, const std::string& id);
 void answer(Screens& s, ui::Ui& ui);            // draws the question that is open
 

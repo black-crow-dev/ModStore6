@@ -34,6 +34,7 @@ std::map<std::string, std::string, std::less<>> g_atStart;   // id -> version an
 std::vector<std::string> g_later;             // files of removed mods that were in use
 std::string g_last;                           // the last change that was finished
 int g_count;
+std::map<std::string, bool, std::less<>> g_handAtStart;     // files put in by hand -> disabled
 
 fs::path at(std::string_view place) { return (paths::mods() / wide(place)).make_preferred(); }
 fs::path record() { return paths::data() / L"installed.json"; }
@@ -190,11 +191,12 @@ void dropFolders(const std::vector<std::string>& folders) {   // only empty ones
     for (const std::string& f : deepest) RemoveDirectoryW(at(f).c_str());
 }
 
-const Installed* ownerOf(const Library& l, const std::string& key, std::string_view but) {
+const Installed* ownerOf(const Library& l, std::string_view place, std::string_view but) {   // whose file is there now
+    const std::string key = placeKey(place);
     for (const Installed& m : l.mods)
         if (m.id != but)
             for (const PlacedFile& f : m.files)
-                if (placeKey(f.path) == key) return &m;
+                if (placeKey(fileNow(m, f)) == key) return &m;
     return nullptr;
 }
 std::string said(const fs::path& file) { return narrow(file.filename().wstring()); }
@@ -210,11 +212,13 @@ void start() {
     recover();
     std::error_code e;
     for (const wchar_t* folder : {L"trash", L"staging", L"downloads"}) fs::remove_all(paths::data() / folder, e);
-    std::erase_if(g_later, [&](const std::string& f) { return ownerOf(*l, placeKey(f), "") || !there(at(f)) || DeleteFileW(at(f).c_str()); });
+    std::erase_if(g_later, [&](const std::string& f) { return ownerOf(*l, f, "") || !there(at(f)) || DeleteFileW(at(f).c_str()); });
     g_atStart.clear();
     for (const Installed& m : l->mods) g_atStart.emplace(m.id, state(m));
-    if (!l->mods.empty()) log("library: %zu mods installed by the store", l->mods.size());
     show(l);
+    g_handAtStart.clear();
+    for (const ByHand& h : byHand()) g_handAtStart.emplace(placeKey(h.file), h.disabled);
+    log("library: %zu mods installed by the store, %zu files put in by hand", l->mods.size(), g_handAtStart.size());
 }
 
 std::shared_ptr<const Library> now() {
@@ -224,6 +228,12 @@ std::shared_ptr<const Library> now() {
 bool waits(std::string_view id) {
     const auto l = now();
     const Installed* m = l->find(id);
+    if (!m && isPlugin(id)) {
+        const std::string key = placeKey(id);
+        const auto was = g_handAtStart.find(key);
+        const bool is = there(at(id)), off = !is && there(at(std::string(id) + ".disabled"));
+        return was == g_handAtStart.end() ? is : !(is || off) || was->second != off;
+    }
     const auto then = g_atStart.find(id);
     return m ? then == g_atStart.end() || then->second != state(*m) : then != g_atStart.end();
 }
@@ -232,6 +242,7 @@ int waiting() {
     int n = 0;
     for (const Installed& m : l->mods) n += waits(m.id);
     for (const auto& [id, version] : g_atStart) n += !l->find(id);
+    for (const ByHand& h : byHand()) n += waits(h.file);
     return n;
 }
 
@@ -268,7 +279,7 @@ Result place(Installed mod, const Placing& how) {
             const std::string is = hash::sha256(target);
             if (is == f.sha256) continue;   // already there
             const auto mine = old.find(key);
-            if (const Installed* other = ownerOf(*before, key, mod.id)) { r.error = tr(S::ErrorShared, {other->name, f.path}); return r; }
+            if (const Installed* other = ownerOf(*before, place, mod.id)) { r.error = tr(S::ErrorShared, {other->name, f.path}); return r; }
             if (mine == old.end()) {
                 if (!how.replace) { r.byHand.push_back(place); continue; }
                 change.move(target, at(change.backup(place)));
@@ -289,7 +300,7 @@ Result place(Installed mod, const Placing& how) {
     if (had)
         for (const PlacedFile& f : had->files) {   // what the new version no longer has
             const std::string place = fileNow(*had, f);
-            if (stays.contains(placeKey(f.path)) || !there(at(place)) || ownerOf(*before, placeKey(f.path), mod.id)) continue;
+            if (stays.contains(placeKey(f.path)) || !there(at(place)) || ownerOf(*before, place, mod.id)) continue;
             const bool touched = changed(*had, f);
             if (!(touched && isSettings(f.path))) change.move(at(place), at(touched ? change.backup(place) : change.trash(place)));
         }
@@ -305,6 +316,74 @@ Result place(Installed mod, const Placing& how) {
     return r;
 }
 
+std::vector<ByHand> byHand() {
+    // Asked for with every drawing, so the folder is read once a second, or when the store has changed something.
+    static std::mutex lock;
+    static std::vector<ByHand> known;
+    static std::shared_ptr<const Library> with;
+    static fs::path where;
+    static ULONGLONG read;
+    std::lock_guard hold(lock);
+    const auto l = now();
+    if (with == l && where == paths::mods() && GetTickCount64() - read < 1000) return known;
+    std::vector<ByHand> out;
+    std::error_code e;
+    for (fs::directory_iterator i(paths::mods(), e), end; !e && i != end; i.increment(e)) {
+        std::error_code ignored;
+        if (i->is_directory(ignored)) continue;
+        std::string name = narrow(i->path().filename().wstring());
+        const bool off = placeKey(name).ends_with(".disabled");
+        if (ownerOf(*l, name, "") || ours(name)) continue;
+        if (off) name.resize(name.size() - 9);
+        if (isPlugin(name)) out.push_back({name, off});
+    }
+    std::sort(out.begin(), out.end(), [](const ByHand& a, const ByHand& b) { return placeKey(a.file) < placeKey(b.file); });
+    known = out;
+    with = l;
+    where = paths::mods();
+    read = GetTickCount64();
+    return out;
+}
+
+Result enable(const std::vector<std::string>& ids, bool on) {
+    std::lock_guard one(g_change);
+    const auto before = now();
+    auto after = std::make_shared<Library>(*before);
+    Result r;
+    Change change;
+    // A file changes places by its name only. When it is already there under the new name, that one stays if it is the same.
+    const auto turn = [&](const std::string& from, const std::string& to) {
+        if (!there(at(from))) return true;
+        if (!there(at(to))) { change.move(at(from), at(to)); return true; }
+        if (hash::sha256(at(from)) == hash::sha256(at(to))) { change.move(at(from), at(change.trash(from))); return true; }
+        r.error = tr(S::ErrorBoth, {from, to});
+        return false;
+    };
+    for (const std::string& id : ids) {
+        const auto m = std::find_if(after->mods.begin(), after->mods.end(), [&](const Installed& x) { return x.id == id; });
+        if (m == after->mods.end()) {
+            if (!isPlugin(id) || !safePath(id) || ours(id)) { r.error = tr(S::ErrorWrite); return r; }
+            if (!turn(on ? id + ".disabled" : id, on ? id : id + ".disabled")) return r;
+            continue;
+        }
+        if (m->disabled != on) continue;
+        Installed next = *m;
+        next.disabled = !on;
+        for (const PlacedFile& f : m->files) {
+            if (!isPlugin(f.path)) continue;
+            if (const Installed* other = on ? nullptr : ownerOf(*before, f.path, id)) { r.error = tr(S::ErrorSharedOff, {other->name}); return r; }
+            if (!turn(fileNow(*m, f), fileNow(next, f))) return r;
+        }
+        *m = next;
+    }
+    fs::path blocked;
+    if (!change.make(*after, blocked)) { r.error = tr(S::ErrorInUse, {said(blocked)}); return r; }
+    for (const std::string& id : ids) log("library: %s is %s", id.c_str(), on ? "on" : "off");
+    show(after);
+    r.ok = true;
+    return r;
+}
+
 Result remove(std::string_view id) {
     std::lock_guard one(g_change);
     const auto before = now();
@@ -314,7 +393,7 @@ Result remove(std::string_view id) {
     Change change;
     for (const PlacedFile& f : m->files) {
         const std::string place = fileNow(*m, f);
-        if (!there(at(place)) || ownerOf(*before, placeKey(f.path), id)) continue;
+        if (!there(at(place)) || ownerOf(*before, place, id)) continue;
         if (isSettings(f.path) && changed(*m, f)) continue;   // the player's settings stay
         // What loads the mod has to go now. Something it holds open can go at the next start.
         change.move(at(place), at(change.trash(place)), !isPlugin(f.path));

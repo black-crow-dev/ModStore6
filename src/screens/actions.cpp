@@ -20,6 +20,19 @@ void ask(Screens& s, Ui& ui, Dialog::Kind kind, const std::string& id) {
     ui.redraw();
 }
 
+void toggle(Screens& s, Ui& ui, const std::string& id, bool on) {
+    const auto have = library::now();
+    const Installed* is = have->find(id);
+    bool doubt = !is && !on;   // a file put in by hand
+    if (on) doubt = installer::asleep(s.mods.get(), id).size() > 1;
+    else if (s.mods)
+        for (const Installed& other : have->mods)
+            if (const Mod* o = other.disabled ? nullptr : s.find(other.id))
+                doubt = doubt || std::any_of(o->needs.begin(), o->needs.end(), [&](const Need& n) { return n.id == id; });
+    if (doubt && !on) ask(s, ui, Dialog::Disable, id);
+    else installer::enable(s.mods.get(), id, on);
+}
+
 float actions(Screens& s, Ui& ui, const Mod& m, float x, float y, float w) {
     constexpr float tall = 54;
     const installer::Progress p = installer::of(m.id);
@@ -64,16 +77,21 @@ float actions(Screens& s, Ui& ui, const Mod& m, float x, float y, float w) {
     if (is) {
         const std::string remove = tr(S::Remove);
         const float rw = ui.buttonWidth(remove, true);
-        ui.c.text({x, at, 30, tall}, "\uE73E", {.size = 20, .color = kGood, .middle = true, .icon = true});
-        ui.c.text({x + 32, at, w - rw - 40, tall}, tr(S::InstalledWord), {.size = 21, .color = kGood, .weight = 600, .middle = true});
-        if (ui.button(main, {x + w - rw, at, rw, tall}, remove, false, "\uE74D")) ask(s, ui, Dialog::Remove, m.id);
+        const Color ink = is->disabled ? kWarn : kGood;
+        ui.c.text({x, at, 30, 34}, is->disabled ? "\uE769" : "\uE73E", {.size = 20, .color = ink, .middle = true, .icon = true});
+        ui.c.text({x + 32, at, w - 32, 34}, tr(is->disabled ? S::DisabledWord : S::InstalledWord), {.size = 21, .color = ink, .weight = 600, .middle = true});
+        at += 46;
+        const std::string sw = tr(is->disabled ? S::Enable : S::Disable);
+        const float sww = ui.buttonWidth(sw);
+        if (ui.button(main, {x, at, sww, tall}, sw, is->disabled)) toggle(s, ui, m.id, is->disabled);
+        if (ui.button(second, {x + sww + 12, at, rw, tall}, remove, false, "\uE74D")) ask(s, ui, Dialog::Remove, m.id);
         at += tall;
-        if (library::waits(m.id)) at += 10 + note(ui, x, at + 10, w, tr(S::RestartToUse), kAccent);
+        if (library::waits(m.id)) at += 10 + note(ui, x, at + 10, w, tr(is->disabled ? S::RestartApplies : S::RestartToUse), kAccent);
         return at - y;
     }
     if (ui.button(main, {x, at, w, tall}, tr(S::InstallSize, {sizeText(m.newest().size)}), true, "\uE896")) {
         const installer::Outline o = installer::outline(*s.mods, m);
-        if (o.mods.size() > 1 || !o.byHand.empty() || !o.conflicts.empty()) ask(s, ui, Dialog::Install, m.id);
+        if (o.mods.size() > 1 || !o.byHand.empty() || !o.conflicts.empty() || !o.asleep.empty()) ask(s, ui, Dialog::Install, m.id);
         else installer::install(*s.mods, m);
     }
     at += tall;
@@ -84,7 +102,7 @@ float actions(Screens& s, Ui& ui, const Mod& m, float x, float y, float w) {
 
 void answer(Screens& s, Ui& ui) {
     const Dialog d = s.dialog;
-    const Mod* m = s.mods->find(d.id);
+    const Mod* m = s.find(d.id);
     const auto have = library::now();
     const Installed* is = have->find(d.id);
     const std::string name = m ? m->name : is ? is->name : d.id;
@@ -100,6 +118,9 @@ void answer(Screens& s, Ui& ui) {
         for (const Mod* one : o.mods)
             if (one != m) also.push_back(one->name + " " + one->newest().name);
         if (!also.empty()) lines.push_back({tr(S::AlsoInstalls, {listed(also)}), kSoft});
+        std::vector<std::string> wakes;
+        for (const std::string& one : o.asleep) wakes.push_back(have->find(one)->name);
+        if (!wakes.empty()) lines.push_back({tr(S::AlsoEnables, {listed(wakes)}), kSoft});
         if (!o.byHand.empty()) lines.push_back({tr(S::NeedsByHand, {listed(o.byHand)}), kWarn});
         if (!o.conflicts.empty()) lines.push_back({tr(S::ClashesWith, {listed(o.conflicts)}), kWarn});
     } else if (d.kind == Dialog::Replace) {
@@ -107,16 +128,18 @@ void answer(Screens& s, Ui& ui) {
         yes = tr(S::Replace);
         lines.push_back({tr(S::ReplaceBody, {listed(installer::of(d.id).files)}), kSoft});
     } else {
-        title = tr(S::AskRemove, {name});
-        yes = tr(S::Remove);
+        const bool off = d.kind == Dialog::Disable;
+        title = tr(off ? S::AskDisable : S::AskRemove, {name});
+        yes = tr(off ? S::Disable : S::Remove);
         std::vector<std::string> users;
         for (const Installed& other : have->mods)
-            if (const Mod* o = s.mods->find(other.id))
+            if (const Mod* o = other.disabled ? nullptr : s.find(other.id))
                 for (const Need& n : o->needs)
                     if (n.id == d.id) users.push_back(other.name);
         if (!users.empty()) lines.push_back({tr(S::NeededBy, {listed(users)}), kWarn});
-        lines.push_back({tr(S::RemoveBody), kSoft});
-        if (!library::keptBy(d.id).empty()) lines.push_back({tr(S::KeepsSettings), kSoft});
+        if (off && !is) lines.push_back({tr(S::DisableByHand, {d.id}), kSoft});
+        if (!off) lines.push_back({tr(S::RemoveBody), kSoft});
+        if (!off && !library::keptBy(d.id).empty()) lines.push_back({tr(S::KeepsSettings), kSoft});
     }
 
     Canvas& c = ui.c;
@@ -139,6 +162,7 @@ void answer(Screens& s, Ui& ui) {
     if (!agreed && !no) return;
     if (d.kind == Dialog::Replace) installer::cancel(d.id);   // the question is answered
     if (agreed && d.kind == Dialog::Remove) installer::remove(d.id);
+    else if (agreed && d.kind == Dialog::Disable) installer::enable(s.mods.get(), d.id, false);
     else if (agreed && m) installer::install(*s.mods, *m, d.kind == Dialog::Replace);
     s.dialog = {};
     ui.focus(d.focus);
