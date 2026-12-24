@@ -24,3 +24,16 @@ its addresses to the Vodka project, and the method for the row to VISE.
 > WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
 > COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
 > ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## aVIary
+
+The list of mods is the one of [aVIary](https://github.com/CrumbleCode/aVIary), downloaded from
+[its registry](https://github.com/CrumbleCode/aVIary-registry). Its makers check, describe and sign it. Mod Store doesn't
+change it and has no part in it. MIT License, Copyright (c) 2026 CrumbleCode (the terms are those printed above). The mods and
+their pictures belong to their authors, under their own licences; they are always fetched from where the authors put them.
+
+## Libraries
+
+- [JSON for Modern C++](https://github.com/nlohmann/json) 3.11.3. MIT License, Copyright (c) 2013-2022 Niels Lohmann (the
+  terms are those printed above).
+- [Monocypher](https://monocypher.org) 4.0.2 by Loup Vaillant, used under CC-0 (public domain).

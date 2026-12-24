@@ -1,0 +1,93 @@
+#include "core/files.h"
+#include "core/hash.h"
+#include "core/jobs.h"
+#include "core/paths.h"
+#include "net/http.h"
+#include "store/catalogue.h"
+#include "test.h"
+#include <windows.h>
+#include <atomic>
+
+using namespace ms;
+using namespace ms::store;
+
+namespace {
+std::string version(const char* name, const char* released, const char* more = "", const char* to = "{mods}/", const char* url = "https://github.com/a/b/releases/download/v1/x.zip") {
+    return std::string(R"({"version":")") + name + R"(","released":")" + released + R"(","asset":{"url":")" + url + R"(","sha256":")" + std::string(64, 'a') +
+           R"(","size":10},"builds":{"vodka":"untested"},"install":[{"from":"x.dll","to":")" + to + R"("}],"keep_on_update":["{mods}/X.ini"])" + more + "}";
+}
+std::string mod(const char* id, const std::string& versions, const char* more = "") {
+    return std::string(R"({"id":")") + id + R"(","name":"Câmera )" + id + R"(","author":"someone","kind":"mod","category":["camera"],"summary":{"en":"Text"},"versions":[)" + versions + "]" + more + "}";
+}
+std::shared_ptr<const Catalogue> list(std::initializer_list<std::string> mods) {
+    std::string all, error;
+    for (const auto& m : mods) all += (all.empty() ? "" : ",") + m;
+    return parse(R"({"schema":1,"generated":"2026-12-23T00:00:00Z","mods":[)" + all + "]}", error);
+}
+}  // namespace
+
+TEST("SHA-256, base64 and signatures") {
+    CHECK(hash::sha256(std::string_view("abc")) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    CHECK(hash::base64("aGk=") && hash::base64("aGk=")->size() == 2 && !hash::base64("a*b"));
+    // The first test of RFC 8032: an empty message.
+    const char* key = "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=";
+    const char* signature = "5VZDAMNgrHKQhuLMgG6CioSHfx64KYEVxZgJJBl/bkdS1UePijiEHrFbXFsXhxRM6CNzYcSUMbUIIZtlnzsnCw==";
+    CHECK(!hash::ed25519("x", signature, key));
+    CHECK(!hash::ed25519("", "AAAA", key));
+    CHECK(!signedByAviary("{}", signature));
+}
+
+TEST("versions compare as people read them") {
+    CHECK(compareVersions("1.10", "1.9") > 0 && compareVersions("v1.2", "1.2.0") == 0 && compareVersions("0.14.5-alpha", "0.14.5") < 0);
+    CHECK(compareVersions("0.10.1-alpha", "0.14.5-alpha") < 0 && compareVersions("1.0-rc2", "1.0-rc10") < 0 && compareVersions("build-3.1", "build-3") > 0);
+}
+
+TEST("only plain paths inside the mods folder are accepted") {
+    for (const char* good : {"a.dll", "Folder/file.ini", "a b/c-d_e.1.txt", ".hidden"}) CHECK(safePath(good));
+    for (const char* bad : {"", "/a", "a/", "../a", "a/../b", "a//b", "a\\b", "C:/x", "a:b", "nul", "CON.txt", "com1.dll", "a.", "a ", "x/lpt9", "a*"}) CHECK(!safePath(bad));
+}
+
+TEST("the list keeps what the store can install, the newest version first") {
+    const auto l = list({mod("one", version("1.0", "2026-12-01") + "," + version("1.10", "2026-12-05") + "," + version("1.9", "2026-12-05")),
+                         mod("outside", version("1", "2026-12-01", "", "{exe}/")), mod("up", version("1", "2026-12-01", "", "{mods}/../")),
+                         mod("setup", version("1", "2026-12-01", R"(,"installer":{"file":"a.exe"})")),
+                         mod("elsewhere", version("1", "2026-12-01", "", "{mods}/", "https://example.com/x.zip")),
+                         mod("needs-gone", version("1", "2026-12-01"), R"(,"requires":[{"id":"missing"}])"),
+                         mod("needs-needs-gone", version("1", "2026-12-01"), R"(,"requires":[{"id":"needs-gone"}])"),
+                         mod("needs-one", version("1", "2026-12-01"), R"(,"requires":[{"id":"one","min":"1.5"}],"claims":{"files":["{mods}/Known.dll","{exe}/no.dll"],"hotkeys":["F4"]})"),
+                         mod("../bad", version("1", "2026-12-01"))});
+    CHECK(l && l->mods.size() == 2 && l->listed == 9);
+    if (!l || l->mods.size() != 2) return;
+    const Mod* one = l->find("one");
+    CHECK(one && one->versions.size() == 3 && one->newest().name == "1.10" && one->versions[2].name == "1.0");
+    CHECK(one && one->newest().keep.size() == 1 && one->newest().keep[0] == "x.ini" && one->newest().rules[0].to.empty());
+    CHECK(one && one->search.find("camera one") != std::string::npos);
+    const Mod* needs = l->find("needs-one");
+    CHECK(needs && needs->needs[0].least == "1.5" && needs->claims == std::vector<std::string>{"known.dll"} && needs->hotkeys.size() == 1);
+    CHECK(!l->find("setup"));
+    // A newest version that can't be installed hides the mod; an unavailable one is skipped.
+    CHECK(!list({mod("moved", version("2", "2026-12-05", "", "{exe}/") + "," + version("1", "2026-12-01"))}));
+    const auto gone = list({mod("gone", version("2", "2026-12-05", R"(,"available":false)") + "," + version("1", "2026-12-01"))});
+    CHECK(gone && gone->mods[0].newest().name == "1");
+}
+
+TEST("a broken or newer list is refused") {
+    std::string error;
+    CHECK(!parse("", error) && !parse("[]", error) && !parse("{\"mods\":1}", error) && !parse("{\"schema\":2,\"mods\":[]}", error));
+    CHECK(!parse(R"({"schema":1,"mods":[1,"x",null,{"id":5},{"id":"a","name":"b","versions":{}}]})", error));
+}
+
+TEST("only https addresses are followed") {
+    CHECK(net::hostOf("https://GitHub.com/a") == "github.com" && net::hostOf("http://github.com/").empty() && net::hostOf("https://github.com@evil.example/").empty());
+    CHECK(!net::get({.url = "http://example.com/"}).ok() && !net::get({.url = "file:///c:/x"}).ok());
+}
+
+TEST("files are replaced whole, and jobs run") {
+    const auto file = paths::data() / L"sub" / L"a.txt";
+    CHECK(files::write(file, "one") && files::write(file, "two") && files::read(file) == "two" && !files::read(paths::data() / L"none"));
+    CHECK(hash::sha256(file) == hash::sha256(std::string_view("two")));
+    std::atomic<int> n = 0;
+    for (int i = 0; i < 50; i++) jobs::post([&] { n++; if (n == 7) throw std::runtime_error("a job that fails"); });
+    for (int i = 0; i < 300 && !jobs::idle(); i++) Sleep(10);
+    CHECK(n == 50);
+}

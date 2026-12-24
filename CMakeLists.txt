@@ -13,10 +13,11 @@ add_compile_options(/utf-8 /Brepro "$<$<COMPILE_LANGUAGE:CXX>:/W4;/EHsc;/permiss
 add_link_options(/Brepro)
 
 # Everything except DllMain, so the tests can use it without the game.
-file(GLOB CORE_SOURCES CONFIGURE_DEPENDS src/app.cpp src/core/*.cpp src/game/*.cpp src/ui/*.cpp src/screens/*.cpp)
-add_library(modstore_core STATIC ${CORE_SOURCES})
+file(GLOB CORE_SOURCES CONFIGURE_DEPENDS src/app.cpp src/core/*.cpp src/game/*.cpp src/ui/*.cpp src/screens/*.cpp src/net/*.cpp src/store/*.cpp)
+add_library(modstore_core STATIC ${CORE_SOURCES} third_party/monocypher/monocypher.c third_party/monocypher/monocypher-ed25519.c)
 target_include_directories(modstore_core PUBLIC src)
-target_link_libraries(modstore_core PUBLIC user32 gdi32 d2d1 dwrite)
+target_include_directories(modstore_core SYSTEM PUBLIC third_party third_party/monocypher)
+target_link_libraries(modstore_core PUBLIC user32 gdi32 d2d1 dwrite winhttp bcrypt)
 
 add_library(ModStore SHARED src/main.cpp)
 target_link_libraries(ModStore PRIVATE modstore_core)

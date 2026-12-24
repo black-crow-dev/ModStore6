@@ -13,8 +13,12 @@ Lang systemLang();
     T(Close, "Close", "Fechar") \
     T(Select, "Select", "Selecionar") \
     T(Back, "Back", "Voltar") \
-    T(EmptyTitle, "The store opens here", "A loja abre aqui") \
-    T(EmptyBody, "The list of mods arrives with the next version.", "A lista de mods chega na próxima versão.")
+    T(Loading, "Getting the list of mods...", "Buscando a lista de mods...") \
+    T(NoList, "The list of mods could not be loaded", "Não foi possível carregar a lista de mods") \
+    T(NoListBody, "Check your internet connection and try again.", "Verifique sua conexão com a internet e tente de novo.") \
+    T(TryAgain, "Try again", "Tentar de novo") \
+    T(Offline, "Offline: this is the last list that was saved", "Sem conexão: esta é a última lista salva") \
+    T(ModCount, "{0} mods", "{0} mods")
 
 enum class S {
 #define T(name, en, pt) name,

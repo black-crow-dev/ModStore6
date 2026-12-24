@@ -1,5 +1,5 @@
 // The store without the game.
-//   modstore_preview [--mods <folder>] [--size 1920x1080] [--lang en|pt]
+//   modstore_preview [--mods <folder>] [--size 1920x1080] [--lang en|pt] [--offline yes]
 //   modstore_preview --over 1280x720     over a window that stands in for the game's, then closes by itself: a check of the focus
 //   modstore_preview --shot <file.bmp> [--keys "down down enter"]     draws once into a picture, then ends
 #include <windows.h>
@@ -11,7 +11,9 @@
 #include "core/paths.h"
 #include "core/strings.h"
 #include "core/text.h"
+#include "net/http.h"
 #include "screens/store.h"
+#include "store/list.h"
 #include "ui/ui.h"
 #include "ui/window.h"
 
@@ -52,6 +54,7 @@ int shot(const std::wstring& file, int w, int h, const std::string& keys, int wa
     if (!canvas.start() || !canvas.resize(w, h)) return 1;
     ui::Ui ui(canvas);
     store::Screens* screens = store::makeScreens();
+    store::list::open(nullptr);
     LARGE_INTEGER rate, from, to;
     QueryPerformanceFrequency(&rate);
     double worst = 0, last = 0;
@@ -149,6 +152,7 @@ int wmain(int count, wchar_t** args) {
         if (name == L"--lang") language = value == L"pt" ? Lang::Portuguese : Lang::English;
         if (name == L"--shot") picture = value;
         if (name == L"--keys") keys = narrow(value);
+        if (name == L"--offline") net::pretendOffline(value == L"yes");
         if (name == L"--wait") waitMs = _wtoi(value.c_str());
     }
     paths::initTo(mods);
