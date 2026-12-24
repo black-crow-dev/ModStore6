@@ -33,11 +33,18 @@ struct Shelves {                     // what is worked out once from a list
     std::vector<std::pair<std::string, int>> categories;
 };
 
+struct Dialog {                      // a question over the page
+    enum Kind { None, Install, Replace, Remove } kind = None;
+    std::string id;                  // of the mod
+    ui::Id focus = 0;                // where the focus was
+};
+
 struct Screens {
     std::shared_ptr<const Catalogue> mods;
     list::State state;
     Shelves shelves;
     SearchState search;
+    Dialog dialog;
     std::vector<Page> pages{Page{}};
     Page& page() { return pages.back(); }
     void go(ui::Ui& ui, Page to);    // a page on top of this one
@@ -63,6 +70,11 @@ void cards(Screens& s, ui::Ui& ui, const std::vector<const Mod*>& mods, float x,
 bool toggle(ui::Ui& ui, ui::Id id, float& x, float y, const std::string& label, bool on, const char* icon = nullptr);
 void orders(ui::Ui& ui, float& x, float y, Order& order);
 
+// actions.cpp
+float actions(Screens& s, ui::Ui& ui, const Mod& m, float x, float y, float width);   // Install, Remove, how far it is; the height
+void ask(Screens& s, ui::Ui& ui, Dialog::Kind kind, const std::string& id);
+void answer(Screens& s, ui::Ui& ui);            // draws the question that is open
+
 // parts.cpp
 constexpr int kColumns = 5;
 constexpr float kGap = 22, kCardHeight = 330;
@@ -71,6 +83,7 @@ bool card(ui::Ui& ui, const Mod& m, const ui::Rect& r, uint64_t shelf);   // tru
 bool link(ui::Ui& ui, ui::Id id, float right, float y, const std::string& label);
 void picture(ui::Ui& ui, const Mod& m, size_t which, const ui::Rect& r, float radius);
 float chip(ui::Ui& ui, float x, float y, const std::string& text, ui::Color ink, const char* icon = nullptr);   // its width
+std::string listed(const std::vector<std::string>& names, size_t most = 6);   // a, b, c and 4 more
 void message(ui::Ui& ui, const Area& a, const std::string& title, const std::string& body);
 
 struct Look { const char* icon; ui::Color from, to; S name; };

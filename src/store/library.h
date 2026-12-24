@@ -1,0 +1,48 @@
+// The mods the store has put in the mods folder. Every change is written down before it is made, so one that is cut short, by
+// a crash or a power cut, is undone at the next start.
+#pragma once
+#include <filesystem>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace ms::store {
+struct PlacedFile {
+    std::string path, sha256;        // in mods; as it was installed
+    uint64_t size = 0;
+};
+struct Installed {
+    std::string id, name, author, version, released;
+    bool asked = true;               // false: it came along because another mod needs it
+    bool disabled = false;           // its .dll and .asi files are named .disabled, so nothing loads them
+    std::vector<PlacedFile> files;
+    std::vector<std::string> folders;   // made for it; they go when they are empty
+};
+struct Library {
+    std::vector<Installed> mods;
+    const Installed* find(std::string_view id) const;
+};
+
+namespace library {
+void start();                        // at the start of the game: undo what was cut short, delete what was removed
+std::shared_ptr<const Library> now();
+bool waits(std::string_view id);     // changed since the game started
+int waiting();                       // how many are
+std::string fileNow(const Installed& mod, const PlacedFile& file);   // its place now, with .disabled if so
+
+struct Placing {
+    std::filesystem::path from;      // a folder with the new files, each at its place
+    std::vector<std::string> keep;   // patterns of settings an update leaves alone
+    bool replace = false;            // the player agreed to replace files they put there themselves
+};
+struct Result {
+    bool ok = false;
+    std::vector<std::string> byHand;   // not ok, because these files are there and didn't come from the store
+    std::string error;                 // for the player
+};
+Result place(Installed mod, const Placing& how);
+Result remove(std::string_view id);
+std::vector<std::string> keptBy(std::string_view id);   // settings the player changed, which stay when it is removed
+}
+}

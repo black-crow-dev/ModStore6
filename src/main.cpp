@@ -5,12 +5,14 @@
 #include "core/paths.h"
 #include "core/version.h"
 #include "game/game.h"
+#include "store/library.h"
 
 namespace {
 DWORD WINAPI run(void* module) {
     ms::paths::init(module);
     ms::openLog();
     ms::log("Mod Store " MODSTORE_VERSION " started");
+    ms::store::library::start();
 
     // The game is mapped a moment after the mods load. Look often at first, then rarely.
     const ULONGLONG started = GetTickCount64();

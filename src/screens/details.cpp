@@ -43,7 +43,6 @@ void details(Screens& s, Ui& ui, const Area& a) {
     p.picture = std::clamp(p.picture, 0, std::max(0, count - 1));
     const Rect large{x, y, w, tall};
     const Id frame = id("picture");
-    ui.firstFocus(frame);
     if (ui.item(frame, large) && count > 1) { p.picture = (p.picture + 1) % count; ui.redraw(); }
     picture(ui, m, p.picture, large, kRadius);
     ui.ring(frame, large, kRadius);
@@ -81,7 +80,8 @@ void details(Screens& s, Ui& ui, const Area& a) {
     float cx = rx;
     for (const std::string& k : m.categories) cx += chip(ui, cx, ry, categoryName(k), kSoft, lookOf(k).icon) + 10;
     if (v.works) chip(ui, cx, ry, tr(S::Works), kGood, "\uE73E");
-    ry += 60;
+    ry += 56;
+    ry += actions(s, ui, m, rx, ry, side) + 24;
     c.fill({rx, ry, side, 1}, kLine);
     ry += 22;
     fact(ui, rx, ry, side, tr(S::VersionWord), v.name);

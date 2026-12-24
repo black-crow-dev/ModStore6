@@ -1,6 +1,7 @@
 #include "screens/store.h"
 #include "core/log.h"
 #include "game/pad.h"
+#include "store/installer.h"
 #include "store/list.h"
 #include "store/pictures.h"
 #include "ui/window.h"
@@ -27,6 +28,7 @@ void run(HWND game, void (*tick)(), int width, int height) {
     Screens* screens = makeScreens();
     pad::reset();
     pictures::open(wake);
+    installer::open(wake);
     list::open(wake);
     const HANDLE woken = wakeEvent();
     ui::Device device = ui::Device::Mouse;
@@ -67,6 +69,7 @@ void run(HWND game, void (*tick)(), int width, int height) {
     freeScreens(screens);
     window.close();
     pictures::close();
+    installer::close();   // what is being installed goes on
     list::close();
     log("store: closed (slowest drawing: %d ms)", slowest);
 }

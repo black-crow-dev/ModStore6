@@ -1,0 +1,147 @@
+// Installing and removing: the buttons on a mod's page, and the questions they ask first.
+#include <algorithm>
+#include "screens/pages.h"
+#include "store/installer.h"
+#include "store/library.h"
+
+namespace ms::store {
+using namespace ui;
+using namespace ui::theme;
+
+namespace {
+float note(Ui& ui, float x, float y, float w, const std::string& text, Color ink) {
+    return ui.c.text({x, y, w, 0}, text, {.size = 17, .color = ink, .weight = 600, .lines = 5}).h;
+}
+}  // namespace
+
+void ask(Screens& s, Ui& ui, Dialog::Kind kind, const std::string& id) {
+    s.dialog = {kind, id, ui.focused()};
+    ui.focus(0);
+    ui.redraw();
+}
+
+float actions(Screens& s, Ui& ui, const Mod& m, float x, float y, float w) {
+    constexpr float tall = 54;
+    const installer::Progress p = installer::of(m.id);
+    const Installed* is = nullptr;
+    const auto have = library::now();
+    is = have->find(m.id);
+    const Id main = id("main"), second = id("second");
+    ui.firstFocus(main);
+    float at = y;
+    switch (p.phase) {
+    case installer::Phase::Waiting:
+    case installer::Phase::Downloading:
+    case installer::Phase::Installing: {
+        const float part = p.total ? std::min(1.f, static_cast<float>(static_cast<double>(p.done) / p.total)) : 0;
+        const std::string what = p.phase == installer::Phase::Waiting ? tr(S::Waiting) : tr(p.phase == installer::Phase::Downloading ? S::DownloadingNow : S::InstallingNow, {p.mod});
+        ui.c.text({x, at, w - 80, 28}, what, {.size = 18, .color = kText, .weight = 600});
+        ui.c.text({x, at, w, 28}, std::to_string(static_cast<int>(part * 100)) + "%", {.size = 18, .color = kSoft, .align = Align::Right});
+        ui.c.fill({x, at + 36, w, 10}, kCard, 5);
+        if (part > 0.02f) ui.c.fill({x, at + 36, w * part, 10}, kAccent, 5);
+        at += 62;
+        const std::string cancel = tr(S::Cancel);
+        if (ui.button(main, {x, at, ui.buttonWidth(cancel), 48}, cancel)) installer::cancel(m.id);
+        return at + 48 - y;
+    }
+    case installer::Phase::Asks:
+        if (s.dialog.kind == Dialog::None) ask(s, ui, Dialog::Replace, m.id);
+        break;
+    case installer::Phase::Failed: {
+        at += note(ui, x, at, w, tr(S::ErrorTitle), kBad) + 4;
+        at += ui.c.text({x, at, w, 0}, p.error, {.size = 17, .color = kSoft, .lines = 6}).h + 14;
+        const float retry = ui.buttonWidth(tr(S::Retry)), cancel = ui.buttonWidth(tr(S::Cancel));
+        if (ui.button(main, {x, at, retry, tall}, tr(S::Retry), true)) {
+            installer::cancel(m.id);
+            if (is && compareVersions(is->version, m.newest().name) >= 0) installer::remove(m.id);
+            else installer::install(*s.mods, m);
+        }
+        if (ui.button(second, {x + retry + 12, at, cancel, tall}, tr(S::Cancel))) installer::cancel(m.id);
+        return at + tall - y;
+    }
+    case installer::Phase::None: break;
+    }
+    if (is) {
+        const std::string remove = tr(S::Remove);
+        const float rw = ui.buttonWidth(remove, true);
+        ui.c.text({x, at, 30, tall}, "\uE73E", {.size = 20, .color = kGood, .middle = true, .icon = true});
+        ui.c.text({x + 32, at, w - rw - 40, tall}, tr(S::InstalledWord), {.size = 21, .color = kGood, .weight = 600, .middle = true});
+        if (ui.button(main, {x + w - rw, at, rw, tall}, remove, false, "\uE74D")) ask(s, ui, Dialog::Remove, m.id);
+        at += tall;
+        if (library::waits(m.id)) at += 10 + note(ui, x, at + 10, w, tr(S::RestartToUse), kAccent);
+        return at - y;
+    }
+    if (ui.button(main, {x, at, w, tall}, tr(S::InstallSize, {sizeText(m.newest().size)}), true, "\uE896")) {
+        const installer::Outline o = installer::outline(*s.mods, m);
+        if (o.mods.size() > 1 || !o.byHand.empty() || !o.conflicts.empty()) ask(s, ui, Dialog::Install, m.id);
+        else installer::install(*s.mods, m);
+    }
+    at += tall;
+    if (library::waits(m.id)) at += 10 + note(ui, x, at + 10, w, tr(S::RestartToDrop), kAccent);
+    else if (installer::isByHand(m)) at += 10 + note(ui, x, at + 10, w, tr(S::IsByHand), kWarn);
+    return at - y;
+}
+
+void answer(Screens& s, Ui& ui) {
+    const Dialog d = s.dialog;
+    const Mod* m = s.mods->find(d.id);
+    const auto have = library::now();
+    const Installed* is = have->find(d.id);
+    const std::string name = m ? m->name : is ? is->name : d.id;
+
+    struct Line { std::string text; Color ink; };
+    std::vector<Line> lines;
+    std::string title, yes;
+    if (d.kind == Dialog::Install && m) {
+        const installer::Outline o = installer::outline(*s.mods, *m);
+        title = tr(S::AskInstall, {name});
+        yes = tr(S::InstallSize, {sizeText(o.size)});
+        std::vector<std::string> also;
+        for (const Mod* one : o.mods)
+            if (one != m) also.push_back(one->name + " " + one->newest().name);
+        if (!also.empty()) lines.push_back({tr(S::AlsoInstalls, {listed(also)}), kSoft});
+        if (!o.byHand.empty()) lines.push_back({tr(S::NeedsByHand, {listed(o.byHand)}), kWarn});
+        if (!o.conflicts.empty()) lines.push_back({tr(S::ClashesWith, {listed(o.conflicts)}), kWarn});
+    } else if (d.kind == Dialog::Replace) {
+        title = tr(S::AskReplace);
+        yes = tr(S::Replace);
+        lines.push_back({tr(S::ReplaceBody, {listed(installer::of(d.id).files)}), kSoft});
+    } else {
+        title = tr(S::AskRemove, {name});
+        yes = tr(S::Remove);
+        std::vector<std::string> users;
+        for (const Installed& other : have->mods)
+            if (const Mod* o = s.mods->find(other.id))
+                for (const Need& n : o->needs)
+                    if (n.id == d.id) users.push_back(other.name);
+        if (!users.empty()) lines.push_back({tr(S::NeededBy, {listed(users)}), kWarn});
+        lines.push_back({tr(S::RemoveBody), kSoft});
+        if (!library::keptBy(d.id).empty()) lines.push_back({tr(S::KeepsSettings), kSoft});
+    }
+
+    Canvas& c = ui.c;
+    const float w = 760, inner = w - 80;
+    float h = 40 + 50 + 30 + 56 + 36;
+    for (const Line& l : lines) h += c.measure(l.text, {.size = 20, .lines = 7}, inner).h + 14;
+    c.fill({0, 0, c.width(), c.height()}, Color(0x05060A, 0.72f));
+    const Rect box{(c.width() - w) / 2, (c.height() - h) / 2, w, h};
+    c.fill(box, kBackTop, 18);
+    c.outline(box, kLine, 1, 18);
+    float y = box.y + 36;
+    c.text({box.x + 40, y, inner, 44}, title, {.size = 29, .color = kText, .weight = 700});
+    y += 58;
+    for (const Line& l : lines) y += c.text({box.x + 40, y, inner, 0}, l.text, {.size = 20, .color = l.ink, .lines = 7}).h + 14;
+    y = box.bottom() - 36 - 54;
+    const float a = ui.buttonWidth(yes), b = ui.buttonWidth(tr(S::Cancel));
+    ui.firstFocus(d.kind == Dialog::Install ? id("yes") : id("no"));   // one press too many must not cost anything
+    const bool agreed = ui.button(id("yes"), {box.right() - 40 - a, y, a, 54}, yes, true);
+    const bool no = ui.button(id("no"), {box.right() - 40 - a - 14 - b, y, b, 54}, tr(S::Cancel)) || ui.in.back;
+    if (!agreed && !no) return;
+    if (d.kind == Dialog::Replace) installer::cancel(d.id);   // the question is answered
+    if (agreed && d.kind == Dialog::Remove) installer::remove(d.id);
+    else if (agreed && m) installer::install(*s.mods, *m, d.kind == Dialog::Replace);
+    s.dialog = {};
+    ui.focus(d.focus);
+    ui.redraw();
+}
+}  // namespace ms::store

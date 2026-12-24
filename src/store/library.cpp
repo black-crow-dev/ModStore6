@@ -1,0 +1,335 @@
+#include "store/library.h"
+#include <windows.h>
+#include <algorithm>
+#include <map>
+#include <mutex>
+#include <set>
+#include <unordered_map>
+#include "core/files.h"
+#include "core/hash.h"
+#include "core/log.h"
+#include "core/paths.h"
+#include "core/strings.h"
+#include "core/text.h"
+#include "nlohmann/json.hpp"
+#include "store/catalogue.h"
+#include "store/plan.h"
+
+namespace ms::store {
+const Installed* Library::find(std::string_view id) const {
+    for (const Installed& m : mods)
+        if (m.id == id) return &m;
+    return nullptr;
+}
+
+namespace library {
+namespace {
+using json = nlohmann::json;
+namespace fs = std::filesystem;
+
+std::mutex g_lock;                            // the pointer below
+std::mutex g_change;                          // one change at a time
+std::shared_ptr<const Library> g_now = std::make_shared<Library>();
+std::map<std::string, std::string, std::less<>> g_atStart;   // id -> version and state when the game started
+std::vector<std::string> g_later;             // files of removed mods that were in use
+std::string g_last;                           // the last change that was finished
+int g_count;
+
+fs::path at(std::string_view place) { return (paths::mods() / wide(place)).make_preferred(); }
+fs::path record() { return paths::data() / L"installed.json"; }
+fs::path journal() { return paths::data() / L"journal.json"; }
+bool there(const fs::path& p) { return GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES; }
+std::string state(const Installed& m) { return m.version + (m.disabled ? " off" : ""); }
+bool isSettings(std::string_view path) {
+    const std::string s = placeKey(path);
+    for (const char* e : {".ini", ".json", ".cfg", ".conf", ".toml", ".yaml", ".yml", ".xml"})
+        if (s.ends_with(e)) return true;
+    return false;
+}
+bool changed(const Installed& m, const PlacedFile& f) { return hash::sha256(at(fileNow(m, f))) != f.sha256; }
+
+std::string text(const json& j, const char* key) { const auto i = j.find(key); return i != j.end() && i->is_string() ? i->get<std::string>() : ""; }
+bool yes(const json& j, const char* key, bool otherwise) { const auto i = j.find(key); return i != j.end() && i->is_boolean() ? i->get<bool>() : otherwise; }
+
+bool save(const Library& l, const std::string& last) {
+    json mods = json::array();
+    for (const Installed& m : l.mods) {
+        json files = json::array();
+        for (const PlacedFile& f : m.files) files.push_back({{"path", f.path}, {"sha256", f.sha256}, {"size", f.size}});
+        mods.push_back({{"id", m.id}, {"name", m.name}, {"author", m.author}, {"version", m.version}, {"released", m.released}, {"asked", m.asked},
+                        {"disabled", m.disabled}, {"files", files}, {"folders", m.folders}});
+    }
+    const json all = {{"format", 1}, {"last", last}, {"later", g_later}, {"mods", mods}};
+    return files::write(record(), all.dump(1, ' ', false, json::error_handler_t::replace));
+}
+
+std::shared_ptr<Library> load() {
+    auto l = std::make_shared<Library>();
+    const auto data = files::read(record());
+    if (!data) return l;
+    const json j = json::parse(*data, nullptr, false);
+    if (!j.is_object() || !j.contains("mods") || !j["mods"].is_array()) {
+        auto aside = record();
+        aside += L".damaged";
+        MoveFileExW(record().c_str(), aside.c_str(), MOVEFILE_REPLACE_EXISTING);
+        log("library: installed.json can't be read; it is now installed.json.damaged, and its mods count as put in by hand");
+        return l;
+    }
+    g_last = text(j, "last");
+    if (const auto later = j.find("later"); later != j.end() && later->is_array())
+        for (const json& f : *later)
+            if (f.is_string() && safePath(f.get<std::string>()) && !ours(f.get<std::string>())) g_later.push_back(f);
+    for (const json& o : j["mods"]) {
+        if (!o.is_object()) continue;
+        Installed m{text(o, "id"), text(o, "name"), text(o, "author"), text(o, "version"), text(o, "released"), yes(o, "asked", true), yes(o, "disabled", false), {}, {}};
+        if (const auto files = o.find("files"); files != o.end() && files->is_array())
+            for (const json& f : *files)
+                if (f.is_object() && safePath(text(f, "path")) && !ours(text(f, "path"))) m.files.push_back({text(f, "path"), text(f, "sha256"), f.value("size", uint64_t{0})});
+        if (const auto folders = o.find("folders"); folders != o.end() && folders->is_array())
+            for (const json& f : *folders)
+                if (f.is_string() && safePath(f.get<std::string>()) && !ours(f.get<std::string>())) m.folders.push_back(f);
+        if (!m.id.empty() && !m.files.empty()) l->mods.push_back(std::move(m));
+    }
+    return l;
+}
+
+void show(std::shared_ptr<const Library> l) {
+    std::lock_guard lock(g_lock);
+    g_now = std::move(l);
+}
+
+// A group of moves within the mods folder that happens as a whole or not at all.
+class Change {
+public:
+    Change() {
+        SYSTEMTIME t;
+        GetSystemTime(&t);
+        char name[40];
+        snprintf(name, sizeof name, "%04d%02d%02d-%02d%02d%02d-%d", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, ++g_count);
+        m_name = name;
+    }
+    const std::string& name() const { return m_name; }
+    void move(const fs::path& from, const fs::path& to, bool mayFail = false) { m_moves.push_back({from, to, mayFail}); }
+    std::string trash(std::string_view place) const { return "ModStore/trash/" + m_name + "/" + std::string(place); }
+    std::string backup(std::string_view place) const { return "ModStore/backup/" + m_name + "/" + std::string(place); }
+    std::vector<fs::path> stuck;       // those that could fail, and did
+
+    // On failure everything is as before, and `blocked` names the file.
+    bool make(const Library& after, fs::path& blocked) {
+        json moves = json::array();
+        for (const Move& m : m_moves) moves.push_back({narrow(m.from.wstring()), narrow(m.to.wstring())});
+        blocked = journal();
+        if (!files::write(journal(), json{{"change", m_name}, {"moves", moves}}.dump(1, ' ', false, json::error_handler_t::replace))) return false;
+        for (size_t i = 0; i < m_moves.size(); i++) {
+            const Move& m = m_moves[i];
+            std::error_code e;
+            fs::create_directories(m.to.parent_path(), e);
+            bool ok = false;
+            for (int attempt = 0; attempt < 4 && !ok; attempt++) {   // a virus scanner may hold a new file for a moment
+                if (attempt) Sleep(100 * attempt);
+                ok = MoveFileExW(m.from.c_str(), m.to.c_str(), 0) != 0;
+                if (!ok && GetLastError() != ERROR_SHARING_VIOLATION && GetLastError() != ERROR_ACCESS_DENIED) break;
+            }
+            if (ok) continue;
+            log("library: %s can't be moved (error %lu)", narrow(m.from.filename().wstring()).c_str(), GetLastError());
+            if (m.mayFail) { stuck.push_back(m.from); continue; }
+            blocked = m.from;
+            undo(m_moves, i);
+            DeleteFileW(journal().c_str());
+            return false;
+        }
+        for (const fs::path& s : stuck) g_later.push_back(narrow(s.lexically_relative(paths::mods()).generic_wstring()));
+        if (!save(after, m_name)) {
+            blocked = record();
+            for (size_t i = 0; i < stuck.size(); i++) g_later.pop_back();
+            undo(m_moves, m_moves.size());
+            DeleteFileW(journal().c_str());
+            return false;
+        }
+        g_last = m_name;
+        DeleteFileW(journal().c_str());
+        return true;
+    }
+    struct Move { fs::path from, to; bool mayFail = false; };
+    static void undo(const std::vector<Move>& moves, size_t count) {
+        while (count-- > 0) {
+            const Move& m = moves[count];
+            if (there(m.to) && !there(m.from)) {
+                std::error_code e;
+                fs::create_directories(m.from.parent_path(), e);
+                if (!MoveFileExW(m.to.c_str(), m.from.c_str(), 0)) log("library: %s can't be put back (error %lu)", narrow(m.from.filename().wstring()).c_str(), GetLastError());
+            }
+        }
+    }
+private:
+    std::string m_name;
+    std::vector<Move> m_moves;
+};
+
+void recover() {
+    const auto data = files::read(journal());
+    if (!data) return;
+    const json j = json::parse(*data, nullptr, false);
+    if (j.is_object() && text(j, "change") != g_last && j.contains("moves") && j["moves"].is_array()) {
+        const std::wstring inside = paths::mods().wstring() + L"\\";
+        std::vector<Change::Move> moves;
+        for (const json& m : j["moves"]) {
+            if (!m.is_array() || m.size() != 2 || !m[0].is_string() || !m[1].is_string()) continue;
+            const fs::path from = fs::path(wide(m[0].get<std::string>())).lexically_normal(), to = fs::path(wide(m[1].get<std::string>())).lexically_normal();
+            if (from.wstring().starts_with(inside) && to.wstring().starts_with(inside)) moves.push_back({from, to});
+        }
+        Change::undo(moves, moves.size());
+        log("library: the last change was cut short; it has been undone");
+    }
+    DeleteFileW(journal().c_str());
+}
+
+void dropFolders(const std::vector<std::string>& folders) {   // only empty ones: RemoveDirectory takes no others
+    std::vector<std::string> deepest = folders;
+    std::sort(deepest.begin(), deepest.end(), [](const auto& a, const auto& b) { return a.size() > b.size(); });
+    for (const std::string& f : deepest) RemoveDirectoryW(at(f).c_str());
+}
+
+const Installed* ownerOf(const Library& l, const std::string& key, std::string_view but) {
+    for (const Installed& m : l.mods)
+        if (m.id != but)
+            for (const PlacedFile& f : m.files)
+                if (placeKey(f.path) == key) return &m;
+    return nullptr;
+}
+std::string said(const fs::path& file) { return narrow(file.filename().wstring()); }
+}  // namespace
+
+std::string fileNow(const Installed& mod, const PlacedFile& file) { return mod.disabled && isPlugin(file.path) ? file.path + ".disabled" : file.path; }
+
+void start() {
+    std::lock_guard change(g_change);
+    g_later.clear();
+    g_last.clear();
+    auto l = load();
+    recover();
+    std::error_code e;
+    for (const wchar_t* folder : {L"trash", L"staging", L"downloads"}) fs::remove_all(paths::data() / folder, e);
+    std::erase_if(g_later, [&](const std::string& f) { return ownerOf(*l, placeKey(f), "") || !there(at(f)) || DeleteFileW(at(f).c_str()); });
+    g_atStart.clear();
+    for (const Installed& m : l->mods) g_atStart.emplace(m.id, state(m));
+    if (!l->mods.empty()) log("library: %zu mods installed by the store", l->mods.size());
+    show(l);
+}
+
+std::shared_ptr<const Library> now() {
+    std::lock_guard lock(g_lock);
+    return g_now;
+}
+bool waits(std::string_view id) {
+    const auto l = now();
+    const Installed* m = l->find(id);
+    const auto then = g_atStart.find(id);
+    return m ? then == g_atStart.end() || then->second != state(*m) : then != g_atStart.end();
+}
+int waiting() {
+    const auto l = now();
+    int n = 0;
+    for (const Installed& m : l->mods) n += waits(m.id);
+    for (const auto& [id, version] : g_atStart) n += !l->find(id);
+    return n;
+}
+
+std::vector<std::string> keptBy(std::string_view id) {
+    std::vector<std::string> out;
+    const auto l = now();
+    if (const Installed* m = l->find(id))
+        for (const PlacedFile& f : m->files)
+            if (isSettings(f.path) && there(at(f.path)) && changed(*m, f)) out.push_back(f.path);
+    return out;
+}
+
+Result place(Installed mod, const Placing& how) {
+    std::lock_guard one(g_change);
+    const auto before = now();
+    const Installed* had = before->find(mod.id);
+    std::unordered_map<std::string, const PlacedFile*> old;
+    if (had) {
+        mod.asked = mod.asked || had->asked;
+        mod.disabled = had->disabled;
+        mod.folders = had->folders;
+        for (const PlacedFile& f : had->files) old.emplace(placeKey(f.path), &f);
+    }
+    Result r;
+    Change change;
+    std::set<std::string> stays;
+    for (const PlacedFile& f : mod.files) {
+        const std::string key = placeKey(f.path), place = fileNow(mod, f);
+        const fs::path target = at(place), fresh = how.from / fs::path(wide(f.path)).make_preferred();
+        stays.insert(key);
+        const DWORD attributes = GetFileAttributesW(target.c_str());
+        if (attributes != INVALID_FILE_ATTRIBUTES) {
+            if (attributes & FILE_ATTRIBUTE_DIRECTORY) { r.error = tr(S::ErrorPlace, {f.path}); return r; }
+            const std::string is = hash::sha256(target);
+            if (is == f.sha256) continue;   // already there
+            const auto mine = old.find(key);
+            if (const Installed* other = ownerOf(*before, key, mod.id)) { r.error = tr(S::ErrorShared, {other->name, f.path}); return r; }
+            if (mine == old.end()) {
+                if (!how.replace) { r.byHand.push_back(place); continue; }
+                change.move(target, at(change.backup(place)));
+            } else {
+                const bool keep = std::any_of(how.keep.begin(), how.keep.end(), [&](const std::string& p) { return matches(p.ends_with('/') ? p + "**" : p, f.path); });
+                const bool touched = is != mine->second->sha256;
+                if (keep || (touched && isSettings(f.path))) continue;   // the player's settings
+                change.move(target, at(touched ? change.backup(place) : change.trash(place)));
+            }
+        }
+        change.move(fresh, target);
+        for (fs::path folder = fs::path(f.path).parent_path(); !folder.empty(); folder = folder.parent_path()) {
+            const std::string name = folder.generic_string();
+            if (!there(at(name)) && std::find(mod.folders.begin(), mod.folders.end(), name) == mod.folders.end()) mod.folders.push_back(name);
+        }
+    }
+    if (!r.byHand.empty()) return r;
+    if (had)
+        for (const PlacedFile& f : had->files) {   // what the new version no longer has
+            const std::string place = fileNow(*had, f);
+            if (stays.contains(placeKey(f.path)) || !there(at(place)) || ownerOf(*before, placeKey(f.path), mod.id)) continue;
+            const bool touched = changed(*had, f);
+            if (!(touched && isSettings(f.path))) change.move(at(place), at(touched ? change.backup(place) : change.trash(place)));
+        }
+    auto after = std::make_shared<Library>(*before);
+    std::erase_if(after->mods, [&](const Installed& m) { return m.id == mod.id; });
+    after->mods.push_back(mod);
+    fs::path blocked;
+    if (!change.make(*after, blocked)) { r.error = tr(S::ErrorInUse, {said(blocked)}); return r; }
+    dropFolders(mod.folders);
+    log("library: %s %s is in place (%zu files)", mod.id.c_str(), mod.version.c_str(), mod.files.size());
+    show(after);
+    r.ok = true;
+    return r;
+}
+
+Result remove(std::string_view id) {
+    std::lock_guard one(g_change);
+    const auto before = now();
+    const Installed* m = before->find(id);
+    Result r;
+    if (!m) { r.ok = true; return r; }
+    Change change;
+    for (const PlacedFile& f : m->files) {
+        const std::string place = fileNow(*m, f);
+        if (!there(at(place)) || ownerOf(*before, placeKey(f.path), id)) continue;
+        if (isSettings(f.path) && changed(*m, f)) continue;   // the player's settings stay
+        // What loads the mod has to go now. Something it holds open can go at the next start.
+        change.move(at(place), at(change.trash(place)), !isPlugin(f.path));
+    }
+    auto after = std::make_shared<Library>(*before);
+    const std::vector<std::string> folders = m->folders;
+    const std::string name = m->id;
+    std::erase_if(after->mods, [&](const Installed& x) { return x.id == id; });
+    fs::path blocked;
+    if (!change.make(*after, blocked)) { r.error = tr(S::ErrorInUse, {said(blocked)}); return r; }
+    dropFolders(folders);
+    log("library: %s removed (%zu files in use go at the next start)", name.c_str(), change.stuck.size());
+    show(after);
+    r.ok = true;
+    return r;
+}
+}  // namespace library
+}  // namespace ms::store

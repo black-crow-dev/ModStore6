@@ -7,14 +7,15 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # The C runtime goes inside the DLL, so a player has nothing else to install.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-add_compile_definitions(UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS)
+add_compile_definitions(UNICODE _UNICODE NOMINMAX _CRT_SECURE_NO_WARNINGS "$<$<COMPILE_LANGUAGE:CXX>:WIN32_LEAN_AND_MEAN>")
 # /Brepro: the same source gives the same file. /EHsc with __try blocks kept in functions without C++ objects.
 add_compile_options(/utf-8 /Brepro "$<$<COMPILE_LANGUAGE:CXX>:/W4;/EHsc;/permissive->")
 add_link_options(/Brepro)
 
 # Everything except DllMain, so the tests can use it without the game.
 file(GLOB CORE_SOURCES CONFIGURE_DEPENDS src/app.cpp src/core/*.cpp src/game/*.cpp src/ui/*.cpp src/screens/*.cpp src/net/*.cpp src/store/*.cpp)
-add_library(modstore_core STATIC ${CORE_SOURCES} third_party/monocypher/monocypher.c third_party/monocypher/monocypher-ed25519.c)
+add_library(modstore_core STATIC ${CORE_SOURCES} third_party/monocypher/monocypher.c third_party/monocypher/monocypher-ed25519.c
+    third_party/miniz/miniz.c)
 target_include_directories(modstore_core PUBLIC src)
 target_include_directories(modstore_core SYSTEM PUBLIC third_party third_party/monocypher)
 target_link_libraries(modstore_core PUBLIC user32 gdi32 d2d1 dwrite winhttp bcrypt ole32 windowscodecs)

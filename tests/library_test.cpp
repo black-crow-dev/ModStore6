@@ -1,0 +1,221 @@
+#include <windows.h>
+#include <filesystem>
+#include "core/files.h"
+#include "core/hash.h"
+#include "core/paths.h"
+#include "core/strings.h"
+#include "core/text.h"
+#include "core/zip.h"
+#include "miniz/miniz.h"
+#include "store/installer.h"
+#include "store/library.h"
+#include "store/plan.h"
+#include "test.h"
+
+using namespace ms;
+using namespace ms::store;
+namespace fs = std::filesystem;
+
+namespace {
+struct Mods {   // a mods folder of its own for each test
+    fs::path root;
+    Mods() {
+        static int n;
+        root = fs::temp_directory_path() / ("modstore-test-" + std::to_string(GetCurrentProcessId()) + "-" + std::to_string(++n)) / "mods";
+        fs::create_directories(root);
+        paths::initTo(root);
+        library::start();
+    }
+    ~Mods() { std::error_code e; fs::remove_all(root.parent_path(), e); }
+    void put(const char* place, std::string_view data) { files::write(root / place, data); }
+    std::string get(const char* place) { return files::read(root / place).value_or("(none)"); }
+    bool has(const char* place) { return fs::exists(root / place); }
+};
+using Content = std::vector<std::pair<std::string, std::string>>;
+
+library::Result put(const Mods& m, const char* id, const char* version, const Content& content, bool replace = false, std::vector<std::string> keep = {}) {
+    const fs::path from = m.root / "ModStore" / "staging" / id;
+    Installed mod;
+    mod.id = mod.name = id;
+    mod.version = version;
+    for (const auto& [path, data] : content) {
+        files::write(from / wide(path), data);
+        mod.files.push_back({path, hash::sha256(std::string_view(data)), data.size()});
+    }
+    return library::place(mod, {from, keep, replace});
+}
+
+std::string zipOf(const Content& content) {
+    mz_zip_archive z{};
+    mz_zip_writer_init_heap(&z, 0, 0);
+    for (const auto& [path, data] : content) mz_zip_writer_add_mem(&z, path.c_str(), data.data(), data.size(), 6);
+    void* data = nullptr;
+    size_t size = 0;
+    mz_zip_writer_finalize_heap_archive(&z, &data, &size);
+    std::string out(static_cast<char*>(data), size);
+    mz_free(data);
+    mz_zip_writer_end(&z);
+    return out;
+}
+std::string placed(const std::vector<Rule>& rules, const std::vector<std::string>& in) {   // "from>to from>to", or the word error
+    std::vector<Zip::Entry> files;
+    for (const std::string& f : in) files.push_back({f, 1, 0});
+    std::vector<Placement> out;
+    std::string error, all;
+    if (!plan(rules, files, out, error)) return "error";
+    for (const Placement& p : out) all += (all.empty() ? "" : " ") + files[p.file].path + ">" + p.to;
+    return all;
+}
+}  // namespace
+
+TEST("install rules mean what they mean in aVIary") {
+    CHECK(placed({{"mods/**", ""}}, {"README.md", "mods/K/k.asi", "Mods/a.dll"}) == "mods/K/k.asi>K/k.asi Mods/a.dll>a.dll");
+    CHECK(placed({{"dist/a.asi", ""}}, {"dist/A.asi"}) == "dist/A.asi>A.asi");
+    CHECK(placed({{"a.dll", "sub/b.dll"}}, {"a.dll"}) == "a.dll>sub/b.dll");
+    CHECK(placed({{"x/fonts/", "x/"}}, {"x/fonts/a.ttf", "x/fonts/b/c.ttf"}) == "x/fonts/a.ttf>x/a.ttf x/fonts/b/c.ttf>x/b/c.ttf");
+    CHECK(placed({{"nope.dll", ""}}, {"a.dll"}) == "error");
+    CHECK(placed({{"i.bat", ""}}, {"i.bat"}) == "error");
+    CHECK(placed({{"**", ""}}, {"i.bat"}) == "error");
+    CHECK(placed({{"**", ""}}, {"i.exe", "a.dll"}) == "a.dll>a.dll");
+    CHECK(placed({{"a/x.dll", ""}, {"b/x.dll", ""}}, {"a/x.dll", "b/x.dll"}) == "error");
+    CHECK(placed({{"a/x.dll", ""}, {"a/**", ""}}, {"a/x.dll"}) == "a/x.dll>x.dll");
+    CHECK(placed({{"**", ""}}, {"../x.dll"}) == "error" && placed({{"**", ""}}, {"C:/x.dll"}) == "error" && placed({{"**", ""}}, {"/x.dll"}) == "error");
+    CHECK(placed({{"**", ""}}, {"ModStore.dll"}) == "error" && placed({{"**", ""}}, {"modstore/installed.json"}) == "error");
+    CHECK(matches("a/*.t?t", "A/b.txt") && !matches("a/*.txt", "a/b/c.txt") && matches("a/**/c.txt", "a/c.txt") && matches("a/**/c.txt", "a/x/y/c.txt"));
+    CHECK(matches("*.{dll,asi}", "x.ASI") && !matches("*.{dll,asi}", "x.ini") && matches("[a-c]x", "bx") && !matches("[!a-c]x", "bx") && !matches("a/**", "a"));
+}
+
+TEST("zip files are read, and damaged ones are refused") {
+    const Mods m;
+    const std::string big(300000, 'x'), data = zipOf({{"a/", ""}, {"a/b.txt", big}, {"\xC3\xA7.ini", "1"}});
+    files::write(m.root / "t.zip", data);
+    std::string error;
+    {
+        Zip z;
+        CHECK(Zip::looksLikeOne(m.root / "t.zip") && z.open(m.root / "t.zip", error) && z.files().size() == 2 && z.files()[1].path == "\xC3\xA7.ini");
+        std::string got;
+        CHECK(z.extract(z.files()[0], [&](const void* d, size_t n) { got.append(static_cast<const char*>(d), n); return true; }) && got == big);
+    }
+    std::string bad = data;
+    bad[60] ^= 0x55;
+    files::write(m.root / "t.zip", bad);
+    {
+        Zip z;
+        CHECK(!z.open(m.root / "t.zip", error) || !z.extract(z.files()[0], [](const void*, size_t) { return true; }));
+    }
+    files::write(m.root / "t.zip", data.substr(0, data.size() / 2));
+    Zip z;
+    CHECK(!z.open(m.root / "t.zip", error));
+    files::write(m.root / "bomb.zip", zipOf({{"b", std::string(100u << 20, '\0')}}));
+    CHECK(!z.open(m.root / "bomb.zip", error));
+}
+
+TEST("a mod is installed, updated and removed; the player's settings stay") {
+    Mods m;
+    m.put("other.txt", "mine");
+    CHECK(put(m, "a", "1", {{"A.dll", "one"}, {"A/set.ini", "x=1"}, {"A/data/d.bin", "d"}, {"A/same.json", "{}"}}).ok);
+    CHECK(m.get("A.dll") == "one" && library::now()->find("a")->folders.size() == 2 && library::waits("a") && library::waiting() == 1);
+    library::start();   // the game was restarted
+    CHECK(!library::waits("a") && library::now()->find("a")->files.size() == 4);
+    m.put("A/set.ini", "x=5");
+    m.put("A/own.save", "s");
+    CHECK(put(m, "a", "2", {{"A.dll", "two"}, {"A/set.ini", "x=2"}, {"A/same.json", "[]"}}).ok);
+    CHECK(m.get("A.dll") == "two" && m.get("A/set.ini") == "x=5" && m.get("A/same.json") == "[]" && !m.has("A/data") && library::waits("a"));
+    CHECK(library::keptBy("a") == std::vector<std::string>{"A/set.ini"});
+    CHECK(library::remove("a").ok && !m.has("A.dll") && !m.has("A/same.json") && m.get("A/set.ini") == "x=5" && m.get("A/own.save") == "s" && m.get("other.txt") == "mine");
+    CHECK(library::waits("a") && library::now()->mods.empty());
+    library::start();
+    CHECK(library::waiting() == 0 && !m.has("ModStore/trash"));
+}
+
+TEST("files put in by hand are never replaced without a yes, and a copy is kept") {
+    Mods m;
+    m.put("A.dll", "by hand");
+    library::Result r = put(m, "a", "1", {{"A.dll", "store"}, {"B.dll", "b"}});
+    CHECK(!r.ok && r.byHand == std::vector<std::string>{"A.dll"} && m.get("A.dll") == "by hand" && !m.has("B.dll") && library::now()->mods.empty());
+    r = put(m, "a", "1", {{"A.dll", "store"}, {"B.dll", "b"}}, true);
+    CHECK(r.ok && m.get("A.dll") == "store");
+    int copies = 0;
+    for (const auto& f : fs::recursive_directory_iterator(m.root / "ModStore" / "backup")) copies += f.path().filename() == "A.dll" && files::read(f.path()) == "by hand";
+    CHECK(copies == 1);
+    CHECK(put(m, "b", "1", {{"B.dll", "b"}}).ok);              // the same file: shared
+    CHECK(!put(m, "c", "1", {{"b.DLL", "another"}}).ok);       // another one: refused
+    CHECK(library::remove("a").ok && m.get("B.dll") == "b" && library::remove("b").ok && !m.has("B.dll"));
+}
+
+TEST("a change that can't be finished leaves everything as it was") {
+    Mods m;
+    CHECK(put(m, "a", "1", {{"A.dll", "one"}, {"Z.bin", "z1"}}).ok);
+    const HANDLE held = CreateFileW((m.root / "Z.bin").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    CHECK(held != INVALID_HANDLE_VALUE);
+    const library::Result r = put(m, "a", "2", {{"A.dll", "two"}, {"Z.bin", "z2"}});
+    CHECK(!r.ok && r.error.find("Z.bin") != std::string::npos && m.get("A.dll") == "one" && library::now()->find("a")->version == "1" && !m.has("ModStore/journal.json"));
+    CHECK(library::remove("a").ok && !m.has("A.dll") && m.has("Z.bin"));   // it goes at the next start
+    CloseHandle(held);
+    library::start();
+    CHECK(!m.has("Z.bin"));
+}
+
+TEST("a change cut short by a crash is undone at the next start") {
+    Mods m;
+    CHECK(put(m, "a", "1", {{"A.dll", "one"}}).ok);
+    const auto full = [&](const char* p) { std::string s = narrow((m.root / p).make_preferred().wstring()), o; for (char c : s) { if (c == '\\') o += '\\'; o += c; } return o; };
+    m.put("ModStore/trash/x/A.dll", "one");
+    m.put("A.dll", "two");
+    m.put("ModStore/journal.json", "{\"change\":\"x\",\"moves\":[[\"" + full("A.dll") + "\",\"" + full("ModStore/trash/x/A.dll") + "\"],[\"" + full("ModStore/staging/a/A.dll") + "\",\"" +
+                                       full("A.dll") + "\"],[\"C:\\\\Windows\\\\nothing\",\"C:\\\\Windows\\\\win.ini\"]]}");
+    library::start();
+    CHECK(m.get("A.dll") == "one" && !m.has("ModStore/journal.json") && fs::exists("C:\\Windows\\win.ini"));
+    m.put("ModStore/installed.json", "{broken");
+    library::start();
+    CHECK(library::now()->mods.empty() && m.get("A.dll") == "one" && m.has("ModStore/installed.json.damaged"));
+}
+
+TEST("a DLL the game has loaded can be updated and removed") {
+    Mods m;
+    wchar_t system[MAX_PATH];
+    GetSystemDirectoryW(system, MAX_PATH);
+    const std::string dll = files::read(fs::path(system) / "version.dll").value_or("");
+    CHECK(put(m, "a", "1", {{"Loaded.dll", dll}, {"Loaded/x.txt", "x"}}).ok);
+    const HMODULE loaded = LoadLibraryW((m.root / "Loaded.dll").c_str());
+    CHECK(loaded && !DeleteFileW((m.root / "Loaded.dll").c_str()));   // Windows doesn't let it be deleted...
+    CHECK(put(m, "a", "2", {{"Loaded.dll", "new"}}).ok && m.get("Loaded.dll") == "new");   // ...but it can move
+    CHECK(library::remove("a").ok && !m.has("Loaded.dll") && !m.has("Loaded"));
+    FreeLibrary(loaded);
+    library::start();
+    CHECK(!m.has("ModStore/trash"));
+}
+
+TEST("what a mod needs comes first; what is there by hand is left alone") {
+    Mods m;
+    Catalogue l;
+    const auto add = [&](const char* id, const char* version, const char* dll, std::vector<Need> needs, std::vector<std::string> conflicts = {}) {
+        Mod mod;
+        mod.id = mod.name = id;
+        mod.needs = std::move(needs);
+        mod.conflicts = std::move(conflicts);
+        Version v;
+        v.name = version;
+        v.size = 10;
+        v.rules = {{std::string("bin/") + dll, ""}};
+        mod.versions.push_back(v);
+        l.index.emplace(id, l.mods.size());
+        l.mods.push_back(mod);
+    };
+    add("hook", "2.0", "Hook.dll", {});
+    add("menu", "1.0", "Menu.asi", {{"hook", "1.5"}});
+    add("cam", "1.0", "Cam.asi", {{"menu", ""}, {"hook", "2.0"}}, {"old"});
+    add("old", "1.0", "Old.asi", {});
+    const auto ids = [](const installer::Outline& o) { std::string s; for (const Mod* x : o.mods) s += x->id + " "; return s; };
+    installer::Outline o = installer::outline(l, *l.find("cam"));
+    CHECK(ids(o) == "hook menu cam " && o.size == 30 && o.byHand.empty() && o.conflicts.empty());
+    m.put("hook.dll", "hand");
+    o = installer::outline(l, *l.find("cam"));
+    CHECK(ids(o) == "menu cam " && o.byHand == std::vector<std::string>{"hook 1.5"} && installer::isByHand(*l.find("hook")) && !installer::isByHand(*l.find("cam")));
+    fs::remove(m.root / "hook.dll");
+    CHECK(put(m, "hook", "1.0", {{"Hook.dll", "1"}}).ok && put(m, "old", "1.0", {{"Old.asi", "1"}}).ok);
+    o = installer::outline(l, *l.find("cam"));
+    CHECK(ids(o) == "hook menu cam " && o.conflicts == std::vector<std::string>{"old"});   // too old: it is updated along
+    CHECK(put(m, "hook", "2.0", {{"Hook.dll", "2"}}).ok);
+    CHECK(ids(installer::outline(l, *l.find("cam"))) == "menu cam ");
+}

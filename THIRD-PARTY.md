@@ -37,3 +37,5 @@ their pictures belong to their authors, under their own licences; they are alway
 - [JSON for Modern C++](https://github.com/nlohmann/json) 3.11.3. MIT License, Copyright (c) 2013-2022 Niels Lohmann (the
   terms are those printed above).
 - [Monocypher](https://monocypher.org) 4.0.2 by Loup Vaillant, used under CC-0 (public domain).
+- [miniz](https://github.com/richgel999/miniz) 3.0.2. MIT License, Copyright 2013-2014 RAD Game Tools and Valve Software,
+  Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC (the terms are those printed above).

@@ -1,0 +1,38 @@
+// Installs mods: downloads, checks the fingerprint the list gives, unpacks, and has the library put the files in place. It works
+// on a thread of its own that exists only while there is something to do, also when the store has been closed.
+#pragma once
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+#include "store/catalogue.h"
+
+namespace ms::store::installer {
+enum class Phase { None, Waiting, Downloading, Installing, Asks, Failed };
+struct Progress {
+    Phase phase = Phase::None;
+    uint64_t done = 0, total = 0;
+    std::string mod;                    // the one being worked on: it may be one the chosen mod needs
+    std::string error;                  // Failed
+    std::vector<std::string> files;     // Asks: files that are there and didn't come from the store
+};
+Progress of(std::string_view id);
+bool busy();
+bool finish(unsigned ms);               // waits until there is nothing to do
+
+// What installing this mod comes down to.
+struct Outline {
+    std::vector<const Mod*> mods;       // in the order they are installed; the mod itself is the last
+    std::vector<std::string> byHand;    // needed, there already, put there by hand: their version isn't known
+    std::vector<std::string> conflicts; // installed mods that don't go with one of these
+    uint64_t size = 0;
+};
+Outline outline(const Catalogue& list, const Mod& mod);
+bool isByHand(const Mod& mod);          // its main files are there, but not from the store
+
+void install(const Catalogue& list, const Mod& mod, bool replace = false);
+void remove(const std::string& id);
+void cancel(std::string_view id);       // also clears a failure or a question
+void open(void (*changed)());
+void close();
+}

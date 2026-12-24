@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include "screens/pages.h"
+#include "store/library.h"
 #include "store/pictures.h"
 
 namespace ms::store {
@@ -51,6 +52,11 @@ bool card(Ui& ui, const Mod& m, const Rect& r, uint64_t shelf) {
     ui.ring(me, r, kRadius);
     const Rect top{r.x + 8, r.y + 8, r.w - 16, std::floor((r.w - 16) * 9 / 16)};
     picture(ui, m, 0, top, 9);
+    if (library::now()->find(m.id)) {
+        const Rect mark{top.right() - 40, top.y + 10, 30, 30};
+        c.fill(mark, kGood, 15);
+        c.text(mark, "\uE73E", {.size = 16, .color = kBack, .align = Align::Center, .middle = true, .icon = true});
+    }
     const float x = r.x + 18, w = r.w - 36;
     float y = top.bottom() + 12;
     c.text({x, y, w, 28}, m.name, {.size = 20, .color = kText, .weight = 600});
@@ -82,6 +88,12 @@ float chip(Ui& ui, float x, float y, const std::string& text, Color ink, const c
     if (icon) ui.c.text({x + 13, y, 20, 34}, icon, {.size = 15, .color = ink, .middle = true, .icon = true});
     ui.c.text({x + 14 + sign, y, words + 4, 34}, text, style);
     return w;
+}
+
+std::string listed(const std::vector<std::string>& names, size_t most) {
+    std::string out;
+    for (size_t i = 0; i < names.size() && i < most; i++) out += (i ? ", " : "") + names[i];
+    return names.size() > most ? tr(S::AndMore, {out, std::to_string(names.size() - most)}) : out;
 }
 
 void message(Ui& ui, const Area& a, const std::string& title, const std::string& body) {

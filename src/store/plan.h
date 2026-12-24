@@ -1,0 +1,17 @@
+// Which file of a download goes where, by the rules in the list. They mean here exactly what they mean in aVIary.
+#pragma once
+#include <string>
+#include <string_view>
+#include <vector>
+#include "core/zip.h"
+#include "store/catalogue.h"
+
+namespace ms::store {
+struct Placement { size_t file; std::string to; };   // the number in the archive's list; the place in mods
+bool plan(const std::vector<Rule>& rules, const std::vector<Zip::Entry>& files, std::vector<Placement>& out, std::string& error);
+bool matches(std::string_view pattern, std::string_view path);   // * ? [ab] {a,b} within a folder, ** across folders; any case
+bool isProgram(std::string_view path);   // programs and scripts, which the store never places
+bool isPlugin(std::string_view path);    // .dll and .asi: what Vodka and the script hooks load
+std::string placeKey(std::string_view path);   // the same for two spellings Windows takes for one file
+bool ours(std::string_view path);        // the store itself, which no mod may touch
+}

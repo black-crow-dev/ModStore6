@@ -3,6 +3,7 @@
 #include <algorithm>
 #include "screens/pages.h"
 #include "screens/store.h"
+#include "store/library.h"
 
 namespace ms::store {
 using namespace ui;
@@ -97,7 +98,13 @@ bool draw(Screens& s, Ui& ui) {
     }
     bool stay = true;
     const bool searching = s.page().kind == PageKind::Search;
-    if (ui.in.back) {
+    const bool asking = s.dialog.kind != Dialog::None && s.mods;
+    if (asking) {   // the page stays behind the question, and answers to nothing
+        ui.enable(false);
+        ui.in.extra = ui.in.nextTab = ui.in.previousTab = false;
+        ui.in.typed.clear();
+        ui.in.wheel = 0;
+    } else if (ui.in.back) {
         if (searching && s.search.keys) { s.search.keys = false; ui.focus(id("field")); ui.redraw(); }
         else if (!s.back(ui)) stay = false;
     }
@@ -128,14 +135,19 @@ bool draw(Screens& s, Ui& ui) {
     }
 
     const float y = c.height() - 50;
-    if (s.state.offline && s.mods) c.text({x, y + 3, w * 0.6f, 28}, tr(S::Offline), {.size = 17, .color = kWarn});
+    if (const int n = library::waiting()) c.text({x, y + 3, w * 0.6f, 28}, tr(S::RestartFor, {std::to_string(n)}), {.size = 18, .color = kAccent, .weight = 600});
+    else if (s.state.offline && s.mods) c.text({x, y + 3, w * 0.6f, 28}, tr(S::Offline), {.size = 17, .color = kWarn});
     else if (s.mods) c.text({x, y + 3, w * 0.6f, 28}, tr(S::Source), {.size = 16, .color = kFaint});
     float right = x + w;
     const bool pad = ui.in.device == Device::Pad;
-    hint(ui, right, y, pad ? "B" : "Esc", tr(s.pages.size() > 1 ? S::Back : S::Close));
+    hint(ui, right, y, pad ? "B" : "Esc", tr(asking ? S::Cancel : s.pages.size() > 1 ? S::Back : S::Close));
     hint(ui, right, y, pad ? "A" : "Enter", tr(S::Select));
     hint(ui, right, y, pad ? "LB / RB" : "Tab", tr(S::SwitchTab));
     if (s.mods && !searching) hint(ui, right, y, pad ? "X" : "Ctrl F", tr(S::Search));
+    if (asking) {
+        ui.enable(true);
+        answer(s, ui);
+    }
     return stay;
 }
 }  // namespace ms::store

@@ -63,7 +63,42 @@ Lang systemLang();
     T(NoAdult, "Hide 18+", "Ocultar 18+") \
     T(Space, "Space", "Espaço") \
     T(Clear, "Clear", "Limpar") \
-    T(Done, "Done", "Pronto")
+    T(Done, "Done", "Pronto") \
+    T(Install, "Install", "Instalar") \
+    T(InstallSize, "Install ({0})", "Instalar ({0})") \
+    T(Cancel, "Cancel", "Cancelar") \
+    T(Remove, "Remove", "Remover") \
+    T(Replace, "Replace", "Substituir") \
+    T(Retry, "Try again", "Tentar de novo") \
+    T(InstalledWord, "Installed", "Instalado") \
+    T(RestartToUse, "Restart the game to use it", "Reinicie o jogo para usar") \
+    T(RestartToDrop, "Removed. It stops when you restart the game", "Removido. Ele para quando você reiniciar o jogo") \
+    T(RestartFor, "Restart the game to apply your changes: {0}", "Reinicie o jogo para aplicar suas mudanças: {0}") \
+    T(Waiting, "Waiting", "Na fila") \
+    T(DownloadingNow, "Downloading {0}", "Baixando {0}") \
+    T(InstallingNow, "Installing {0}", "Instalando {0}") \
+    T(IsByHand, "You already have this mod. It wasn't installed by the store.", "Você já tem este mod. Ele não foi instalado pela loja.") \
+    T(AskInstall, "Install {0}?", "Instalar {0}?") \
+    T(AlsoInstalls, "It needs these mods, which are installed too: {0}.", "Ele precisa destes mods, que também serão instalados: {0}.") \
+    T(NeedsByHand, "You already have these, installed by hand. Check that they are at least this new: {0}.", "Você já tem estes, instalados à mão. Confira se são pelo menos desta versão: {0}.") \
+    T(ClashesWith, "It doesn't go well with a mod you have: {0}.", "Ele não combina com um mod que você tem: {0}.") \
+    T(AskReplace, "Replace files you already have?", "Substituir arquivos que você já tem?") \
+    T(ReplaceBody, "These files are in your mods folder and weren't put there by the store: {0}. Copies are kept in ModStore\\backup.", "Estes arquivos estão na sua pasta mods e não foram colocados pela loja: {0}. Cópias ficam em ModStore\\backup.") \
+    T(AndMore, "{0} and {1} more", "{0} e mais {1}") \
+    T(AskRemove, "Remove {0}?", "Remover {0}?") \
+    T(NeededBy, "These mods need it and will stop working: {0}.", "Estes mods precisam dele e vão parar de funcionar: {0}.") \
+    T(RemoveBody, "Its files are deleted. You can install it again at any time.", "Os arquivos dele são apagados. Você pode instalar de novo quando quiser.") \
+    T(KeepsSettings, "Settings you changed are kept.", "As configurações que você mudou são mantidas.") \
+    T(ErrorTitle, "That didn't work.", "Não deu certo.") \
+    T(ErrorDownload, "The download didn't work. Check your internet connection.", "O download falhou. Verifique sua conexão com a internet.") \
+    T(ErrorFingerprint, "The file isn't the one that was checked for the list, so it wasn't installed. The author may have just changed it; try again later.", "O arquivo não é o que foi verificado para a lista, por isso não foi instalado. O autor pode ter acabado de mudá-lo; tente mais tarde.") \
+    T(ErrorSpace, "There isn't enough free space on the disk.", "Não há espaço livre suficiente no disco.") \
+    T(ErrorWrite, "The files couldn't be written to the mods folder.", "Não foi possível gravar os arquivos na pasta mods.") \
+    T(ErrorPackage, "The download isn't put together the way the list says.", "O pacote baixado não está organizado como a lista diz.") \
+    T(ErrorUnpack, "The download couldn't be unpacked.", "Não foi possível descompactar o arquivo baixado.") \
+    T(ErrorPlace, "There is a folder where this file should go: {0}", "Existe uma pasta onde este arquivo deveria ficar: {0}") \
+    T(ErrorShared, "{0} already uses a different version of {1}.", "{0} já usa uma versão diferente de {1}.") \
+    T(ErrorInUse, "{0} is in use. Close other programs that may use it, or try again after restarting the game.", "{0} está em uso. Feche outros programas que possam estar usando o arquivo, ou tente de novo depois de reiniciar o jogo.")
 
 enum class S {
 #define T(name, en, pt) name,

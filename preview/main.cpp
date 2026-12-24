@@ -1,6 +1,7 @@
 // The store without the game.
 //   modstore_preview [--mods <folder>] [--size 1920x1080] [--lang en|pt] [--offline yes]
 //   modstore_preview --over 1280x720     over a window that stands in for the game's, then closes by itself: a check of the focus
+//   modstore_preview --install 1/4 --under 3000000     installs a quarter of the mods below a size, then removes them: a check of the list
 //   modstore_preview --shot <file.bmp> [--keys "down down enter"]     draws once into a picture, then ends
 #include <windows.h>
 #include <cstdio>
@@ -13,6 +14,8 @@
 #include "core/text.h"
 #include "net/http.h"
 #include "screens/store.h"
+#include "store/installer.h"
+#include "store/library.h"
 #include "store/list.h"
 #include "store/pictures.h"
 #include "ui/ui.h"
@@ -90,7 +93,39 @@ int shot(const std::wstring& file, int w, int h, const std::string& keys, int wa
     }
     printf("%dx%d: last drawing %.1f ms, slowest %.1f ms, %s\n", w, h, last, worst, stay ? "open" : "closed");
     store::freeScreens(screens);
+    store::installer::finish(600000);
     return save(file, canvas) ? 0 : 1;
+}
+// Installs every mod of one part of the list for real, into --mods, and removes them all again.
+int installAll(int part, int parts, uint64_t under) {
+    if (!store::library::now()->mods.empty()) { printf("this folder already has mods; use an empty one\n"); return 1; }
+    store::list::open(nullptr);
+    for (int i = 0; i < 600 && (store::list::now().loading || !store::list::now().mods); i++) Sleep(50);
+    const auto list = store::list::now().mods;
+    if (!list) return 1;
+    int good = 0, bad = 0, n = 0;
+    std::vector<std::string> done;
+    for (const store::Mod& m : list->mods) {
+        if (m.newest().size >= under || n++ % parts != part || store::installer::outline(*list, m).size >= 4 * under) continue;
+        store::installer::install(*list, m);
+        store::installer::finish(120000);
+        const store::installer::Progress p = store::installer::of(m.id);
+        if (store::library::now()->find(m.id)) { good++; done.push_back(m.id); continue; }
+        bad++;
+        printf("%s: %s", m.id.c_str(), p.error.c_str());
+        for (const std::string& f : p.files) printf(" [%s]", f.c_str());
+        printf("\n");
+        store::installer::cancel(m.id);
+    }
+    while (!store::library::now()->mods.empty()) {
+        const std::string id = store::library::now()->mods.back().id;
+        if (!store::library::remove(id).ok) { printf("%s can't be removed\n", id.c_str()); return 1; }
+    }
+    int left = 0;
+    for (const auto& f : std::filesystem::recursive_directory_iterator(paths::mods()))
+        if (f.path().wstring().find(L"ModStore") == std::wstring::npos) { left++; printf("left: %s\n", narrow(f.path().filename().wstring()).c_str()); }
+    printf("%d installed, %d not, %d files left after removing them\n", good, bad, left);
+    return bad || left;
 }
 // The window's life as in the game: opened over another window of this process, closed with Esc.
 int over(int w, int h) {
@@ -143,7 +178,8 @@ int wmain(int count, wchar_t** args) {
     std::filesystem::path mods = std::filesystem::temp_directory_path() / L"modstore-preview";
     std::wstring picture;
     std::string keys;
-    int w = 1920, h = 1080, waitMs = 0;
+    int w = 1920, h = 1080, waitMs = 0, part = 0, parts = 0;
+    uint64_t under = 3000000;
     bool stand = false;
     Lang language = systemLang();
     for (int i = 1; i + 1 < count; i += 2) {
@@ -155,11 +191,15 @@ int wmain(int count, wchar_t** args) {
         if (name == L"--shot") picture = value;
         if (name == L"--keys") keys = narrow(value);
         if (name == L"--offline") net::pretendOffline(value == L"yes");
+        if (name == L"--install") swscanf(value.c_str(), L"%d/%d", &part, &parts);
+        if (name == L"--under") under = _wcstoui64(value.c_str(), nullptr, 10);
         if (name == L"--wait") waitMs = _wtoi(value.c_str());
     }
     paths::initTo(mods);
     openLog();
+    store::library::start();
     setLang(language);
+    if (parts > 0) return installAll(part, parts, under);
     if (!picture.empty()) return shot(picture, w, h, keys, waitMs);
     if (stand) return over(w, h);
     store::run(nullptr, nullptr, w, h);
