@@ -15,6 +15,7 @@ struct PlacedFile {
 struct Installed {
     std::string id, name, author, version, released;
     bool asked = true;               // false: it came along because another mod needs it
+    std::string held;                // the version the player went back from; it isn't offered as an update again
     bool disabled = false;           // its .dll and .asi files are named .disabled, so nothing loads them
     std::vector<PlacedFile> files;
     std::vector<std::string> folders;   // made for it; they go when they are empty

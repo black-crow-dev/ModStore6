@@ -58,7 +58,7 @@ bool save(const Library& l, const std::string& last) {
         json files = json::array();
         for (const PlacedFile& f : m.files) files.push_back({{"path", f.path}, {"sha256", f.sha256}, {"size", f.size}});
         mods.push_back({{"id", m.id}, {"name", m.name}, {"author", m.author}, {"version", m.version}, {"released", m.released}, {"asked", m.asked},
-                        {"disabled", m.disabled}, {"files", files}, {"folders", m.folders}});
+                        {"disabled", m.disabled}, {"held", m.held}, {"files", files}, {"folders", m.folders}});
     }
     const json all = {{"format", 1}, {"last", last}, {"later", g_later}, {"mods", mods}};
     return files::write(record(), all.dump(1, ' ', false, json::error_handler_t::replace));
@@ -82,7 +82,7 @@ std::shared_ptr<Library> load() {
             if (f.is_string() && safePath(f.get<std::string>()) && !ours(f.get<std::string>())) g_later.push_back(f);
     for (const json& o : j["mods"]) {
         if (!o.is_object()) continue;
-        Installed m{text(o, "id"), text(o, "name"), text(o, "author"), text(o, "version"), text(o, "released"), yes(o, "asked", true), yes(o, "disabled", false), {}, {}};
+        Installed m{text(o, "id"), text(o, "name"), text(o, "author"), text(o, "version"), text(o, "released"), yes(o, "asked", true), text(o, "held"), yes(o, "disabled", false), {}, {}};
         if (const auto files = o.find("files"); files != o.end() && files->is_array())
             for (const json& f : *files)
                 if (f.is_object() && safePath(text(f, "path")) && !ours(text(f, "path"))) m.files.push_back({text(f, "path"), text(f, "sha256"), f.value("size", uint64_t{0})});
@@ -261,7 +261,7 @@ Result place(Installed mod, const Placing& how) {
     const Installed* had = before->find(mod.id);
     std::unordered_map<std::string, const PlacedFile*> old;
     if (had) {
-        mod.asked = mod.asked || had->asked;
+        mod.asked = had->asked;
         mod.disabled = had->disabled;
         mod.folders = had->folders;
         for (const PlacedFile& f : had->files) old.emplace(placeKey(f.path), &f);

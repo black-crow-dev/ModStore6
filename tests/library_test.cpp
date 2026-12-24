@@ -260,3 +260,30 @@ TEST("enabling a mod wakes the ones it needs") {
     installer::enable(&l, "menu", true);
     CHECK(installer::finish(5000) && m.has("hook.dll") && m.has("menu.dll") && installer::of("menu").phase == installer::Phase::None);
 }
+
+TEST("updates are offered for newer versions only, and not again after going back") {
+    Mods m;
+    Mod mod;
+    mod.id = mod.name = "a";
+    mod.versions = {{"2.0", "2026-12-20"}, {"1.5", "2026-12-10"}, {"1.0", "2026-12-01"}};
+    Catalogue l;
+    l.index.emplace("a", 0);
+    l.mods.push_back(mod);
+    Installed is;
+    is.id = "a";
+    is.version = "1.5";
+    is.released = "2026-12-10";
+    CHECK(installer::hasUpdate(mod, is) && installer::earlier(mod, is)->name == "1.0");
+    is.held = "2.0";
+    CHECK(!installer::hasUpdate(mod, is));
+    is = {};
+    is.version = "2.0";
+    is.released = "2026-12-20";
+    CHECK(!installer::hasUpdate(mod, is) && installer::earlier(mod, is)->name == "1.5");
+    is.version = "3.0-test";   // newer than the list
+    is.released = "2026-12-22";
+    CHECK(!installer::hasUpdate(mod, is) && !installer::earlier(mod, is));
+    CHECK(put(m, "a", "1.0", {{"A.dll", "1"}}).ok && installer::updates(l).size() == 1);
+    CHECK(library::now()->find("a")->asked);
+    CHECK(library::enable({"a"}, false).ok && installer::updates(l).empty());
+}

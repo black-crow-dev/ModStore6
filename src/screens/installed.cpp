@@ -16,14 +16,16 @@ constexpr float kRow = 92, kStep = kRow + 12;
 struct Row {
     std::string id, name, line;
     const Mod* mod = nullptr;
-    bool disabled = false, hand = false;
+    bool disabled = false, hand = false, fresh = false;   // fresh: there is an update
 };
 
 void draw(Screens& s, Ui& ui, const Row& row, const Rect& r) {
     Canvas& c = ui.c;
     const std::string sw = tr(row.disabled ? S::Enable : S::Disable), remove = tr(S::Remove);
     const float sww = std::max(ui.buttonWidth(tr(S::Enable)), ui.buttonWidth(tr(S::Disable))), rw = ui.buttonWidth(remove, true);
-    const float buttons = row.hand ? sww : sww + 12 + rw;
+    const std::string update = tr(S::Update);
+    const float uw = row.fresh ? ui.buttonWidth(update) + 12 : 0;
+    const float buttons = row.hand ? sww : uw + sww + 12 + rw;
     const Id me = id(row.id, 300);
     const Rect open{r.x, r.y, r.w - buttons - 40, r.h};
     c.fill(r, row.mod && ui.lit(me) ? kCardHover : kCard, kRadius);
@@ -43,15 +45,24 @@ void draw(Screens& s, Ui& ui, const Row& row, const Rect& r) {
     std::string state;
     Color ink = kSoft;
     if (p.phase == installer::Phase::Failed) { state = p.error; ink = kBad; }
-    else if (p.phase != installer::Phase::None) state = tr(S::Waiting);
+    else if (p.phase == installer::Phase::Asks) { state = tr(S::AskReplace); ink = kWarn; }
+    else if (p.phase == installer::Phase::Waiting) state = tr(S::Waiting);
+    else if (p.phase != installer::Phase::None) state = tr(p.phase == installer::Phase::Downloading ? S::DownloadingNow : S::InstallingNow, {p.total ? std::to_string(p.done * 100 / p.total) + "%" : ""});
     else if (library::waits(row.id)) { state = tr(S::RestartApplies); ink = kAccent; }
+    else if (row.fresh) { state = tr(S::UpdateReady, {row.mod->newest().name}); ink = kGood; }
     else if (row.disabled) { state = tr(S::DisabledWord); ink = kWarn; }
     if (!state.empty()) {
         const Style style{.size = 17, .color = ink, .weight = 600, .align = Align::Right, .lines = 3};
         const float tall = c.measure(state, style, 310).h;
         c.text({open.right() - 310, r.midY() - tall / 2, 310, tall}, state, style);
     }
-    const float bx = r.right() - 20 - buttons, by = r.y + (kRow - 50) / 2;
+    float bx = r.right() - 20 - buttons;
+    const float by = r.y + (kRow - 50) / 2;
+    if (row.fresh && ui.button(id(row.id, 303), {bx, by, uw - 12, 50}, update, true)) {
+        if (installer::outline(*s.mods, *row.mod).mods.size() > 1) ask(s, ui, Dialog::Install, row.id);
+        else installer::install(*s.mods, *row.mod);
+    }
+    bx += uw;
     if (ui.button(id(row.id, 301), {bx, by, sww, 50}, sw)) toggle(s, ui, row.id, row.disabled);
     if (!row.hand && ui.button(id(row.id, 302), {bx + sww + 12, by, rw, 50}, remove, false, "\uE74D")) ask(s, ui, Dialog::Remove, row.id);
 }
@@ -64,6 +75,7 @@ void installed(Screens& s, Ui& ui, const Area& a) {
         Row r{m.id, m.name, m.author + kDot + m.version, s.find(m.id), m.disabled, false};
         if (s.mods && !r.mod) r.line += kDot + tr(S::NotListed);
         else if (!m.asked) r.line += kDot + tr(S::CameAlong);
+        r.fresh = r.mod && installer::hasUpdate(*r.mod, m) && installer::of(m.id).phase != installer::Phase::Installing;
         store.push_back(std::move(r));
     }
     std::sort(store.begin(), store.end(), [](const Row& x, const Row& y) { return lower(x.name) < lower(y.name); });
@@ -75,9 +87,18 @@ void installed(Screens& s, Ui& ui, const Area& a) {
     if (store.empty() && hand.empty()) { message(ui, a, tr(S::NothingInstalled), tr(S::NothingInstalledBody)); return; }
 
     const Rect view{a.x - 12, a.top, a.w + 24, a.bottom - a.top};
-    const float tall = 12 + store.size() * kStep + (hand.empty() ? 0 : 96 + hand.size() * kStep) + 20;
+    const std::vector<const Mod*> news = s.mods ? installer::updates(*s.mods) : std::vector<const Mod*>();
+    const float top = news.empty() ? 0.f : 70.f;
+    const float tall = 12 + top + store.size() * kStep + (hand.empty() ? 0 : 96 + hand.size() * kStep) + 20;
     float y = view.y + 12 + ui.scroll(id("installed"), view, tall);
     ui.firstFocus(id(store.empty() ? hand[0].id : store[0].id, 300));
+    if (!news.empty()) {
+        const std::string all = tr(S::UpdateAll, {std::to_string(news.size())});
+        ui.firstFocus(id("updateall"));
+        if (ui.button(id("updateall"), {a.x, y, ui.buttonWidth(all, true), 52}, all, true, "\uE896"))
+            for (const Mod* m : news) installer::install(*s.mods, *m);
+        y += top;
+    }
     for (const Row& r : store) { draw(s, ui, r, {a.x, y, a.w, kRow}); y += kStep; }
     if (!hand.empty()) {
         y += 14;

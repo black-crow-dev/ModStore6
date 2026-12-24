@@ -6,6 +6,7 @@
 #include <string_view>
 #include <vector>
 #include "store/catalogue.h"
+#include "store/library.h"
 
 namespace ms::store::installer {
 enum class Phase { None, Waiting, Downloading, Installing, Asks, Failed };
@@ -29,6 +30,10 @@ struct Outline {
     uint64_t size = 0;
 };
 Outline outline(const Catalogue& list, const Mod& mod);
+bool hasUpdate(const Mod& mod, const Installed& is);
+std::vector<const Mod*> updates(const Catalogue& list);      // those there are, without the disabled and the held ones
+const Version* earlier(const Mod& mod, const Installed& is);  // the version before the installed one, if the list still has it
+void goBack(const Mod& mod);             // to that one
 bool isByHand(const Mod& mod);          // its main files are there, but not from the store
 
 void install(const Catalogue& list, const Mod& mod, bool replace = false);

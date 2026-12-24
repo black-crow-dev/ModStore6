@@ -36,9 +36,10 @@ struct Shelves {                     // what is worked out once from a list
 };
 
 struct Dialog {                      // a question over the page
-    enum Kind { None, Install, Replace, Remove, Disable } kind = None;
+    enum Kind { None, Install, Replace, Remove, Disable, GoBack } kind = None;
     std::string id;                  // of the mod
     ui::Id focus = 0;                // where the focus was
+    bool keeps = false;              // Remove: some settings stay
 };
 
 struct Screens {

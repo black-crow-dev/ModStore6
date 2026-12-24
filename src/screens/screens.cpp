@@ -3,6 +3,7 @@
 #include <algorithm>
 #include "screens/pages.h"
 #include "screens/store.h"
+#include "store/installer.h"
 #include "store/library.h"
 
 namespace ms::store {
@@ -58,17 +59,22 @@ void header(Screens& s, Ui& ui, float x, float w, bool& stay) {
     const PageKind root = s.pages.front().kind;
     int current = 0;
     for (int i = 0; i < static_cast<int>(std::size(kTabs)); i++) {
-        const std::string name = tr(kTabs[i].name);
+        std::string name = tr(kTabs[i].name);
+        const size_t news = kTabs[i].kind == PageKind::Installed && s.mods ? installer::updates(*s.mods).size() : 0;
         const bool here = kTabs[i].kind == root;
         const Style style{.size = 21, .color = here ? kText : kSoft, .weight = 600, .middle = true};
         const float words = c.measure(name, {.size = 21, .weight = 600}).w;
-        const Rect r{at, 34, words + 36, 48};
+        const Rect r{at, 34, words + 36 + (news ? 34 : 0), 48};
         const Id me = id("tab", i);
         if (here) current = i;
         if (ui.item(me, r)) s.tab(ui, kTabs[i].kind);
         if (ui.lit(me)) c.fill(r, kCard, 10);
         ui.ring(me, r, 10);
         c.text({r.x + 18, r.y, words + 4, r.h}, name, style);
+        if (news) {
+            c.fill({r.x + words + 26, r.y + 12, 25, 25}, kAccent, 12.5f);
+            c.text({r.x + words + 26, r.y + 12, 25, 25}, std::to_string(news), {.size = 15, .color = kOnAccent, .weight = 700, .align = Align::Center, .middle = true});
+        }
         if (here) c.fill({r.x + 18, r.bottom() - 5, words, 3}, kAccent, 1.5f);
         at = r.right() + 6;
     }

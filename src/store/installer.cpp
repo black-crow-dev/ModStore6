@@ -25,7 +25,8 @@ namespace fs = std::filesystem;
 
 struct Task {
     std::string id;
-    std::vector<Mod> mods;
+    std::vector<Mod> mods;              // the version to install is the first of each
+    std::string held;
     enum { Install, Remove, Switch } kind = Install;
     bool replace = false, on = true;
     std::vector<std::string> wake;      // mods to switch: those needed, and for Switch the mod itself
@@ -131,7 +132,7 @@ void one(Task& t, const Mod& m) {
     const fs::path staging = paths::data() / L"staging" / wide(m.id);
     std::error_code e;
     fs::remove_all(staging, e);
-    Installed mod{m.id, m.name, m.author, v.name, v.released, m.id == t.id, false, {}, {}};
+    Installed mod{m.id, m.name, m.author, v.name, v.released, m.id == t.id, m.id == t.id ? t.held : "", false, {}, {}};
     for (const Placement& p : places) {
         if (t.cancelled) { fs::remove_all(staging, e); throw Problem{{}, {}, true}; }
         const fs::path to = staging / fs::path(wide(p.to)).make_preferred();
@@ -184,7 +185,13 @@ void work() {
                 done = r.ok;
                 problem.text = r.error;
             } else {
-                for (const Mod& m : t->mods) one(*t, m);
+                for (const Mod& m : t->mods) {
+                    // Another task may have brought what this one needs in the meantime.
+                    const auto have = library::now();
+                    const Installed* is = m.id == t->id ? nullptr : have->find(m.id);
+                    if (is && is->version == m.newest().name) t->before += m.newest().size;
+                    else one(*t, m);
+                }
                 const library::Result r = t->wake.empty() ? library::Result{true, {}, {}} : library::enable(t->wake, true);
                 done = r.ok;
                 problem.text = r.error;
@@ -253,6 +260,36 @@ bool isByHand(const Mod& mod) {
         any = true;
     }
     return any;
+}
+
+bool hasUpdate(const Mod& mod, const Installed& is) {
+    const Version& v = mod.newest();
+    return v.name != is.version && v.name != is.held && (v.released != is.released ? v.released > is.released : compareVersions(v.name, is.version) > 0);
+}
+std::vector<const Mod*> updates(const Catalogue& list) {
+    std::vector<const Mod*> out;
+    const auto have = library::now();
+    for (const Installed& is : have->mods)
+        if (const Mod* m = is.disabled ? nullptr : list.find(is.id); m && hasUpdate(*m, is)) out.push_back(m);
+    return out;
+}
+const Version* earlier(const Mod& mod, const Installed& is) {
+    for (size_t i = 0; i + 1 < mod.versions.size(); i++)
+        if (mod.versions[i].name == is.version) return &mod.versions[i + 1];
+    return nullptr;
+}
+void goBack(const Mod& mod) {
+    const auto have = library::now();
+    const Installed* is = have->find(mod.id);
+    const Version* to = is ? earlier(mod, *is) : nullptr;
+    if (!to) return;
+    auto t = std::make_shared<Task>();
+    t->id = mod.id;
+    t->held = mod.newest().name;
+    t->total = to->size;
+    t->mods.push_back(mod);
+    t->mods[0].versions = {*to};
+    add(std::move(t));
 }
 
 std::vector<std::string> asleep(const Catalogue* list, const std::string& id) {

@@ -98,6 +98,14 @@ Lang systemLang();
     T(ErrorUnpack, "The download couldn't be unpacked.", "Não foi possível descompactar o arquivo baixado.") \
     T(ErrorPlace, "There is a folder where this file should go: {0}", "Existe uma pasta onde este arquivo deveria ficar: {0}") \
     T(ErrorShared, "{0} already uses a different version of {1}.", "{0} já usa uma versão diferente de {1}.") \
+    T(Update, "Update", "Atualizar") \
+    T(UpdateTo, "Update to {0} ({1})", "Atualizar para {0} ({1})") \
+    T(UpdateAll, "Update all ({0})", "Atualizar todos ({0})") \
+    T(UpdateReady, "Version {0} is out", "Saiu a versão {0}") \
+    T(GoBack, "Go back to {0}", "Voltar para a {0}") \
+    T(AskGoBack, "Go back to {0} {1}?", "Voltar para {0} {1}?") \
+    T(GoBackBody, "Your settings are kept. The store won't offer version {0} again, only the ones after it.", "Suas configurações são mantidas. A loja não vai mais oferecer a versão {0}, só as que vierem depois.") \
+    T(HasVersion, "You have {0}", "Você tem a {0}") \
     T(InstalledTab, "Installed", "Instalados") \
     T(Enable, "Enable", "Ativar") \
     T(Disable, "Disable", "Desativar") \
