@@ -1,0 +1,214 @@
+// The row's code against stand-ins for the game's layout and widgets, alone and beside rows of other mods.
+#include "../src/game/pause_row.cpp"   // for the names inside it
+#include <cstdlib>
+#include <string>
+#include <vector>
+#include "core/settings.h"
+#include "game/game.h"
+#include "test.h"
+
+using namespace ms;
+using namespace ms::pause_row;
+
+namespace {
+constexpr uintptr_t kFakeBase = 0x140000000;
+constexpr size_t kPanelMark = 0xF0, kSourceText = 0x100;   // free places in the stand-ins
+void* make() { return calloc(1, 0x400); }
+
+// ---- layout ----
+void append(void* parent, void* c) {
+    at<void*>(c, kParent) = parent;
+    void** slot = &at<void*>(parent, kFirstChild);
+    while (*slot) slot = &at<void*>(*slot, kNextSibling);
+    *slot = c;
+}
+void* element(const char* name, uint32_t label) {
+    void *row = make(), *tag = make();
+    char* text = static_cast<char*>(calloc(1, 64));
+    strcpy(text, name);
+    at<const char*>(tag, 0) = "Name";
+    at<uint8_t>(tag, kFlags) = 0x20;
+    at<char*>(tag, kBytes) = text;
+    at<uint32_t>(tag, kBytesUsed) = static_cast<uint32_t>(strlen(name) + 1);
+    at<uint32_t>(tag, kBytesRoom) = 64;
+    append(row, tag);
+    at<uint32_t>(row, kSourceText) = label;
+    return row;
+}
+void* stack(const char* type = "rage__fwuiStackPanel") {
+    void *panel = make(), *tag = make();
+    at<const char*>(tag, 0) = "type";
+    at<const char*>(tag, 8) = type;
+    append(panel, tag);
+    return panel;
+}
+void* layout(const char* outer = "rage__fwuiStackPanel") {
+    void *holder = stack(outer), *list = make();
+    append(holder, list);
+    for (int i = 0; i < 6; i++) append(list, element(i == 5 ? "pm_setting" : "pm_another", i == 5 ? kSettingsLabel : 0x1000 + i));
+    append(list, stack());
+    return list;
+}
+std::string nameAt(void* list, int i) { Name n; return nameOf(child(list, i), n) ? n.text : ""; }
+
+void* copyElement(void* from) {
+    Name name;
+    nameOf(from, name);
+    return element(name.text, at<uint32_t>(from, kSourceText));
+}
+void insertAfter(void* copy, void* before) {
+    at<void*>(copy, kNextSibling) = at<void*>(before, kNextSibling);
+    at<void*>(before, kNextSibling) = copy;
+    at<void*>(copy, kParent) = at<void*>(before, kParent);
+}
+void otherModAddsRow(void* list) {   // next to Settings, still saying Settings
+    void* copy = copyElement(child(list, 5));
+    Name n;
+    nameOf(copy, n);
+    n.text[n.size - 3] = '~';
+    n.text[n.size - 2] = '1';
+    insertAfter(copy, child(list, 5));
+}
+
+// ---- widgets ----
+void* panel(uintptr_t kindOf, std::vector<void*> inside) {
+    void* w = make();
+    at<uintptr_t>(w, 0) = kFakeBase + kindOf;
+    at<uint8_t>(w, kPanelMark) = 1;
+    at<uint32_t>(w, kChildCount) = static_cast<uint32_t>(inside.size());
+    void** array = static_cast<void**>(calloc(inside.size() + 1, 8));
+    for (size_t i = 0; i < inside.size(); i++) array[i] = inside[i];
+    at<void**>(w, kChildren) = array;
+    return w;
+}
+void* leaf(uintptr_t kindOf) { void* w = make(); at<uintptr_t>(w, 0) = kFakeBase + kindOf; return w; }
+void* widgetRow(uint32_t label) {
+    void *bar = leaf(kHighlightKind), *icon = leaf(kIconKind), *text = leaf(kTextKind);
+    at<uint32_t>(bar, kStyleKey) = 0x11;
+    at<uint64_t>(icon, kTextureSet) = kIconSet;
+    at<uint32_t>(icon, kTexture) = kSettingsIcon[0];
+    at<uint32_t>(text, kLabel) = label;
+    at<uint64_t>(text, kResolved) = 0xABCD;
+    void* row = panel(kRowKind, {bar, icon, text});
+    at<uint32_t>(row, kStyle) = kSelectedLook | 1;
+    return row;
+}
+std::vector<void*> g_rows;
+void* widgets(void* list) {
+    g_rows.clear();
+    for (int i = 0; i < count(list) - 1; i++) g_rows.push_back(widgetRow(at<uint32_t>(child(list, i), kSourceText)));
+    std::vector<void*> all = g_rows;
+    all.push_back(panel(0x631AD00, {}));
+    return panel(0x631AD00, all);
+}
+uint32_t labelOf(size_t i) { return at<uint32_t>(at<void**>(g_rows[i], kChildren)[2], kLabel); }
+uint32_t iconOf(size_t i) { return at<uint32_t>(at<void**>(g_rows[i], kChildren)[1], kTexture); }
+void select(size_t row) {
+    for (size_t i = 0; i < g_rows.size(); i++) at<uint32_t>(at<void**>(g_rows[i], kChildren)[0], kStyleKey) = i == row ? 0x22 : 0x11;
+}
+
+int g_reachedGame, g_presses;
+void (*g_during)();
+void open(void* list) {   // the game reads each layout twice, then builds the widgets
+    parse(nullptr, list, nullptr);
+    parse(nullptr, list, nullptr);
+    attach(nullptr, panel(0x631AD00, {widgets(list)}), 0);
+}
+void reset() {
+    g_base = kFakeBase;
+    g_parse = [](void*, void*, void*) {};
+    g_attach = [](void*, void*, uint8_t) { if (g_during) g_during(); };
+    g_route = [](void*, void*) { g_reachedGame++; return 0; };
+    g_isPanel = [](void* w) { return at<uint8_t>(w, kPanelMark) == 1 ? w : nullptr; };
+    g_attribute = [](void* e, const char* name) -> void* {
+        for (void* c = at<void*>(e, kFirstChild); c; c = at<void*>(c, kNextSibling))
+            if (at<const char*>(c, 0) && !strcmp(at<const char*>(c, 0), name)) return c;
+        return nullptr;
+    };
+    g_copy = copyElement;
+    g_insertAfter = insertAfter;
+    g_pressed = [] { g_presses++; };
+    g_on = true;
+    g_attachesToLook = 0;
+    g_list = nullptr;
+    g_during = nullptr;
+    g_reachedGame = g_presses = 0;
+}
+void* accept() { return leaf(kAcceptEvent); }
+}  // namespace
+
+TEST("the row is added once, last, with its own name, text and icon") {
+    reset();
+    void* list = layout();
+    open(list);
+    CHECK(count(list) == 8);
+    CHECK(nameAt(list, 5) == "pm_setting" && nameAt(list, 6) == "pm_sett~MS");
+    CHECK(labelOf(5) == kSettingsLabel && labelOf(6) == text::kRow);
+    CHECK(iconOf(5) == kSettingsIcon[0] && iconOf(6) == kOurIcon[0]);
+    CHECK(at<uint32_t>(g_rows[6], kStyle) == 1 && at<uint32_t>(g_rows[5], kStyle) == (kSelectedLook | 1));
+    void* again = layout();   // the menu is opened a second time
+    open(again);
+    CHECK(count(again) == 8 && labelOf(6) == text::kRow);
+}
+
+TEST("only a press on our own row is taken") {
+    reset();
+    open(layout());
+    for (size_t i = 0; i < 6; i++) { select(i); CHECK(route(nullptr, accept()) == 0); }
+    CHECK(g_reachedGame == 6 && g_presses == 0);
+    select(6);
+    CHECK(route(nullptr, leaf(0x1234)) == 0);   // another command, e.g. back
+    CHECK(g_reachedGame == 7 && g_presses == 0);
+    CHECK(route(nullptr, accept()) == 1);
+    CHECK(g_reachedGame == 7 && g_presses == 1);
+    select(99);                                 // nothing selected
+    CHECK(route(nullptr, accept()) == 0 && g_presses == 1);
+}
+
+TEST("rows of other mods stay theirs") {
+    reset();
+    void* list = layout();
+    otherModAddsRow(list);
+    otherModAddsRow(list);
+    g_during = [] { at<uint32_t>(at<void**>(g_rows[6], kChildren)[2], kLabel) = 0x41000041; };   // one of them names its row
+    open(list);
+    CHECK(count(list) == 10);
+    CHECK(labelOf(5) == kSettingsLabel && labelOf(6) == 0x41000041 && labelOf(7) == kSettingsLabel && labelOf(8) == text::kRow);
+    select(6);
+    CHECK(route(nullptr, accept()) == 0 && g_presses == 0);
+    select(8);
+    CHECK(route(nullptr, accept()) == 1 && g_presses == 1);
+}
+
+TEST("other layouts and a menu without our row are left alone") {
+    reset();
+    void* grid = layout("rage__fwuiGrid");
+    parse(nullptr, grid, nullptr);
+    CHECK(count(grid) == 7 && g_attachesToLook == 0);
+    void* few = make();
+    append(few, element("one", 1));
+    parse(nullptr, few, nullptr);
+    CHECK(count(few) == 1);
+    void* list = layout();
+    void* built = widgets(list);   // built without our copy, as another mod can cause
+    dress(built);
+    CHECK(labelOf(5) == kSettingsLabel && g_on);
+}
+
+TEST("a fault turns the row off, and the game goes on") {
+    reset();
+    void* list = layout();
+    g_copy = [](void*) -> void* { return *reinterpret_cast<void* volatile*>(8); };
+    parse(nullptr, list, nullptr);
+    CHECK(!g_on && count(list) == 7);
+    CHECK(route(nullptr, accept()) == 0 && g_reachedGame == 1);
+    reset();
+    open(layout());
+    g_list = reinterpret_cast<void*>(0x10);   // the menu was freed
+    CHECK(route(nullptr, accept()) == 0 && g_presses == 0 && g_on);
+}
+
+TEST("the hotkey's name is understood") {
+    CHECK(settings::keyOf("F3") == VK_F3 && settings::keyOf("f12") == VK_F12 && settings::keyOf("delete") == VK_DELETE);
+    CHECK(!settings::keyOf("F0") && !settings::keyOf("F25") && !settings::keyOf("F") && !settings::keyOf("F3x") && !settings::keyOf("Off"));
+}

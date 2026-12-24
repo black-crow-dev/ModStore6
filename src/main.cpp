@@ -1,5 +1,6 @@
 // Mod Store: browse, install and manage mods from the pause menu. One DLL for Vodka's mods folder; it needs no other mod.
 #include <windows.h>
+#include "app.h"
 #include "core/log.h"
 #include "core/paths.h"
 #include "core/version.h"
@@ -22,7 +23,7 @@ DWORD WINAPI run(void* module) {
         }
         Sleep(waited < 60000 ? 250 : 5000);
     }
-    ms::log("ready");
+    ms::app::run();
     return 0;
 }
 }  // namespace

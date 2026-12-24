@@ -9,7 +9,9 @@ it needs no other mod.
 
 1. Close the game.
 2. Put `ModStore.dll` into the `mods` folder beside `vodka.exe`.
-3. Start the game. `mods\ModStore\ModStore.log` says what the mod did.
+3. Start the game and open the pause menu: "Mod Store" is the last row. The End key opens it too (change it in
+   `mods\ModStore\settings.ini`).
+4. `mods\ModStore\ModStore.log` says what the mod did.
 
 To remove it, delete `ModStore.dll` and the `ModStore` folder.
 

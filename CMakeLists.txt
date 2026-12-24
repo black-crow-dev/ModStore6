@@ -13,7 +13,7 @@ add_compile_options(/utf-8 /Brepro "$<$<COMPILE_LANGUAGE:CXX>:/W4;/EHsc;/permiss
 add_link_options(/Brepro)
 
 # Everything except DllMain, so the tests can use it without the game.
-file(GLOB CORE_SOURCES CONFIGURE_DEPENDS src/core/*.cpp src/game/*.cpp)
+file(GLOB CORE_SOURCES CONFIGURE_DEPENDS src/app.cpp src/core/*.cpp src/game/*.cpp)
 add_library(modstore_core STATIC ${CORE_SOURCES})
 target_include_directories(modstore_core PUBLIC src)
 target_link_libraries(modstore_core PUBLIC user32)
