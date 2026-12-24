@@ -115,6 +115,10 @@ TEST("a mod is installed, updated and removed; the player's settings stay") {
     m.put("other.txt", "mine");
     CHECK(put(m, "a", "1", {{"A.dll", "one"}, {"A/set.ini", "x=1"}, {"A/data/d.bin", "d"}, {"A/same.json", "{}"}}).ok);
     CHECK(m.get("A.dll") == "one" && library::now()->find("a")->folders.size() == 2 && library::waits("a") && library::waiting() == 1);
+    fs::rename(m.root / "A.dll", m.root / "A.dll.off");
+    CHECK(!library::whole(*library::now()->find("a")));
+    fs::rename(m.root / "A.dll.off", m.root / "A.dll");
+    CHECK(library::whole(*library::now()->find("a")));
     library::start();   // the game was restarted
     CHECK(!library::waits("a") && library::now()->find("a")->files.size() == 4);
     m.put("A/set.ini", "x=5");
@@ -136,7 +140,7 @@ TEST("files put in by hand are never replaced without a yes, and a copy is kept"
     r = put(m, "a", "1", {{"A.dll", "store"}, {"B.dll", "b"}}, true);
     CHECK(r.ok && m.get("A.dll") == "store");
     int copies = 0;
-    for (const auto& f : fs::recursive_directory_iterator(m.root / "ModStore" / "backup")) copies += f.path().filename() == "A.dll" && files::read(f.path()) == "by hand";
+    for (const auto& f : fs::recursive_directory_iterator(m.root / "ModStore" / "backup")) copies += f.path().filename() == "A.dll.old" && files::read(f.path()) == "by hand";
     CHECK(copies == 1);
     CHECK(put(m, "b", "1", {{"B.dll", "b"}}).ok);              // the same file: shared
     CHECK(!put(m, "c", "1", {{"b.DLL", "another"}}).ok);       // another one: refused

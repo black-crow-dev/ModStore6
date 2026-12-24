@@ -16,7 +16,7 @@ constexpr float kRow = 92, kStep = kRow + 12;
 struct Row {
     std::string id, name, line;
     const Mod* mod = nullptr;
-    bool disabled = false, hand = false, fresh = false;   // fresh: there is an update
+    bool disabled = false, hand = false, fresh = false, broken = false;   // fresh: there is an update
 };
 
 void draw(Screens& s, Ui& ui, const Row& row, const Rect& r) {
@@ -49,6 +49,7 @@ void draw(Screens& s, Ui& ui, const Row& row, const Rect& r) {
     else if (p.phase == installer::Phase::Waiting) state = tr(S::Waiting);
     else if (p.phase != installer::Phase::None) state = tr(p.phase == installer::Phase::Downloading ? S::DownloadingNow : S::InstallingNow, {p.total ? std::to_string(p.done * 100 / p.total) + "%" : ""});
     else if (library::waits(row.id)) { state = tr(S::RestartApplies); ink = kAccent; }
+    else if (row.broken) { state = tr(S::Broken); ink = kWarn; }
     else if (row.fresh) { state = tr(S::UpdateReady, {row.mod->newest().name}); ink = kGood; }
     else if (row.disabled) { state = tr(S::DisabledWord); ink = kWarn; }
     if (!state.empty()) {
@@ -76,6 +77,7 @@ void installed(Screens& s, Ui& ui, const Area& a) {
         if (s.mods && !r.mod) r.line += kDot + tr(S::NotListed);
         else if (!m.asked) r.line += kDot + tr(S::CameAlong);
         r.fresh = r.mod && installer::hasUpdate(*r.mod, m) && installer::of(m.id).phase != installer::Phase::Installing;
+        r.broken = !library::whole(m);
         store.push_back(std::move(r));
     }
     std::sort(store.begin(), store.end(), [](const Row& x, const Row& y) { return lower(x.name) < lower(y.name); });

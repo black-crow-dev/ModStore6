@@ -98,6 +98,7 @@ Lang systemLang();
     T(ErrorUnpack, "The download couldn't be unpacked.", "Não foi possível descompactar o arquivo baixado.") \
     T(ErrorPlace, "There is a folder where this file should go: {0}", "Existe uma pasta onde este arquivo deveria ficar: {0}") \
     T(ErrorShared, "{0} already uses a different version of {1}.", "{0} já usa uma versão diferente de {1}.") \
+    T(Broken, "Renamed or deleted outside the store. Remove it and install it again to repair it.", "Renomeado ou apagado fora da loja. Remova e instale de novo para consertar.") \
     T(Update, "Update", "Atualizar") \
     T(UpdateTo, "Update to {0} ({1})", "Atualizar para {0} ({1})") \
     T(UpdateAll, "Update all ({0})", "Atualizar todos ({0})") \

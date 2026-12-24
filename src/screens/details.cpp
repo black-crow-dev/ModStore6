@@ -72,14 +72,20 @@ void details(Screens& s, Ui& ui, const Area& a) {
 
     // Right: the name, and the facts.
     const float rx = a.x + w + gap;
-    float ry = a.top + 12;
+    static float facts;   // the height of the last drawing, as above
+    float ry = a.top + 12 + ui.scroll(id("facts" + m.id), {rx - 12, a.top, side + 24, a.bottom - a.top}, facts);
+    const float above = ry;
     ry += c.text({rx, ry, side, 0}, m.name, {.size = 34, .color = kText, .weight = 700, .lines = 2}).h + 4;
     c.text({rx, ry, side, 30}, m.author, {.size = 20, .color = kAccent, .weight = 600});
     ry += 40;
     ry += c.text({rx, ry, side, 0}, m.summary, {.size = 19, .color = kSoft, .lines = 4}).h + 22;
     float cx = rx;
-    for (const std::string& k : m.categories) cx += chip(ui, cx, ry, categoryName(k), kSoft, lookOf(k).icon) + 10;
-    if (v.works) chip(ui, cx, ry, tr(S::Works), kGood, "\uE73E");
+    const auto put = [&](const std::string& words, Color ink, const char* icon) {   // on to the next line when it doesn't fit
+        if (cx > rx && cx + c.measure(words, {.size = 16, .weight = 600}).w + 52 > rx + side) { cx = rx; ry += 42; }
+        cx += chip(ui, cx, ry, words, ink, icon) + 10;
+    };
+    for (const std::string& k : m.categories) put(categoryName(k), kSoft, lookOf(k).icon);
+    if (v.works) put(tr(S::Works), kGood, "\uE73E");
     ry += 56;
     ry += actions(s, ui, m, rx, ry, side) + 24;
     c.fill({rx, ry, side, 1}, kLine);
@@ -99,5 +105,9 @@ void details(Screens& s, Ui& ui, const Area& a) {
     std::string page = m.homepage;
     if (page.starts_with("https://")) page = page.substr(8);
     fact(ui, rx, ry, side, tr(S::Homepage), page);
+    const float full = ry - above + 30;
+    if (std::abs(full - facts) > 1) ui.redraw();
+    facts = full;
+    ui.endScroll();
 }
 }  // namespace ms::store

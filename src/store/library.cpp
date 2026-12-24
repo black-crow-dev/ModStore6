@@ -111,8 +111,9 @@ public:
     }
     const std::string& name() const { return m_name; }
     void move(const fs::path& from, const fs::path& to, bool mayFail = false) { m_moves.push_back({from, to, mayFail}); }
-    std::string trash(std::string_view place) const { return "ModStore/trash/" + m_name + "/" + std::string(place); }
-    std::string backup(std::string_view place) const { return "ModStore/backup/" + m_name + "/" + std::string(place); }
+    // The ending keeps every mod loader away from them, wherever it looks.
+    std::string trash(std::string_view place) const { return "ModStore/trash/" + m_name + "/" + std::string(place) + ".old"; }
+    std::string backup(std::string_view place) const { return "ModStore/backup/" + m_name + "/" + std::string(place) + ".old"; }
     std::vector<fs::path> stuck;       // those that could fail, and did
 
     // On failure everything is as before, and `blocked` names the file.
@@ -203,6 +204,10 @@ std::string said(const fs::path& file) { return narrow(file.filename().wstring()
 }  // namespace
 
 std::string fileNow(const Installed& mod, const PlacedFile& file) { return mod.disabled && isPlugin(file.path) ? file.path + ".disabled" : file.path; }
+
+bool whole(const Installed& mod) {
+    return std::all_of(mod.files.begin(), mod.files.end(), [&](const PlacedFile& f) { return !isPlugin(f.path) || there(at(fileNow(mod, f))); });
+}
 
 void start() {
     std::lock_guard change(g_change);

@@ -3,19 +3,33 @@
 Browse, install and manage mods from the game's pause menu. One DLL for [Vodka](https://vodka.build)'s `mods` folder, and
 it needs no other mod.
 
-**Work in progress.** See [the plan](docs/PLAN.md) for what works so far.
+**A test version.** It hasn't been tried by many people yet: make a copy of your `mods` folder and your saves first.
 
-## Try it
+- **Discover, Categories, Search**: about 180 mods from [aVIary](https://github.com/CrumbleCode/aVIary)'s list, with pictures
+- **Install** with one button; the mods it needs come along
+- **Installed**: update, disable, remove, or go back a version. Mods you put in by hand are listed too, and left alone
+- Mouse, keyboard and controller; English and Portuguese, following Windows
+
+## Install it
 
 1. Close the game.
 2. Put `ModStore.dll` into the `mods` folder beside `vodka.exe`.
-3. Start the game and open the pause menu: "Mod Store" is the last row. The End key opens it too (change it in
-   `mods\ModStore\settings.ini`).
-4. `mods\ModStore\ModStore.log` says what the mod did.
+3. Start the game and open the pause menu: "Mod Store" is the last row. While the pause menu is open, the End key opens it
+   too (change it in `mods\ModStore\settings.ini`).
 
-To remove it, delete `ModStore.dll` and the `ModStore` folder.
+What you install, update, disable or remove takes effect when you restart the game.
 
 It only works with the Xbox Series build 1.0.2.1 of the game. On any other it does nothing. The mod contains no game files.
+
+## Remove it
+
+Remove the mods you don't want to keep first, in the store. Then close the game and delete `ModStore.dll` and the `ModStore`
+folder. Mods that are still installed stay and go on working.
+
+## When something goes wrong
+
+`mods\ModStore\ModStore.log` says what the mod did, and `ModStore.previous.log` what it did the time before. If the game
+doesn't start after installing a mod, add `.disabled` to the name of that mod's `.dll` or `.asi` file in `mods`.
 
 ## Build it
 
@@ -31,4 +45,9 @@ Visual Studio 2022 or its Build Tools, with the C++ workload:
 
 While you play, the mod only looks at its hotkey about 30 times a second. The store's window is made when you open the store
 and gone when you close it. It is drawn by the processor in a window of its own, so the game's drawing, upscaling and frame
-generation are not touched.
+generation are not touched. The internet is used only while the store is open, or to finish a download you started.
+
+## How it works
+
+[The plan](docs/PLAN.md) · [The pause menu row](docs/PAUSE-ROW.md) · [Input](docs/INPUT.md) · [The store](docs/STORE.md) ·
+[Installing](docs/INSTALLING.md) · [Third-party notices](THIRD-PARTY.md)

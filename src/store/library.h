@@ -30,6 +30,7 @@ void start();                        // at the start of the game: undo what was 
 std::shared_ptr<const Library> now();
 bool waits(std::string_view id);     // changed since the game started; an id, or the name of a file put in by hand
 int waiting();                       // how many are
+bool whole(const Installed& mod);    // false: a file that loads it was renamed or deleted by something else
 std::string fileNow(const Installed& mod, const PlacedFile& file);   // its place now, with .disabled if so
 
 struct Placing {

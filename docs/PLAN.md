@@ -1,6 +1,6 @@
 # Plan
 
-Small parts, each its own pull request on top of the one before.
+Small parts, each its own pull request on top of the one before. All ten are written; none has been tried in the game yet.
 
 | Stage | Part | What it adds |
 |---|---|---|
