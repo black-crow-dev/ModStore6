@@ -1,0 +1,161 @@
+// The store without the game.
+//   modstore_preview [--mods <folder>] [--size 1920x1080] [--lang en|pt]
+//   modstore_preview --over 1280x720     over a window that stands in for the game's, then closes by itself: a check of the focus
+//   modstore_preview --shot <file.bmp> [--keys "down down enter"]     draws once into a picture, then ends
+#include <windows.h>
+#include <cstdio>
+#include <filesystem>
+#include <string>
+#include <vector>
+#include "core/log.h"
+#include "core/paths.h"
+#include "core/strings.h"
+#include "core/text.h"
+#include "screens/store.h"
+#include "ui/ui.h"
+#include "ui/window.h"
+
+using namespace ms;
+
+namespace {
+bool save(const std::wstring& file, const ui::Canvas& c) {
+    BITMAPFILEHEADER head{0x4D42, 0, 0, 0, sizeof(BITMAPFILEHEADER) + sizeof(BITMAPINFOHEADER)};
+    BITMAPINFOHEADER info{sizeof info, c.pixelWidth(), -c.pixelHeight(), 1, 32, BI_RGB};
+    const size_t bytes = static_cast<size_t>(c.pixelWidth()) * c.pixelHeight() * 4;
+    head.bfSize = static_cast<DWORD>(head.bfOffBits + bytes);
+    FILE* f = _wfopen(file.c_str(), L"wb");
+    if (!f) return false;
+    fwrite(&head, sizeof head, 1, f);
+    fwrite(&info, sizeof info, 1, f);
+    fwrite(c.pixels(), 1, bytes, f);
+    return fclose(f) == 0;
+}
+
+ui::Input step(const std::string& key) {
+    ui::Input in;
+    in.device = ui::Device::Pad;
+    if (key == "up") in.move = ui::Move::Up;
+    if (key == "down") in.move = ui::Move::Down;
+    if (key == "left") in.move = ui::Move::Left;
+    if (key == "right") in.move = ui::Move::Right;
+    if (key == "enter") in.accept = true;
+    if (key == "back") in.back = true;
+    if (key == "next") in.nextTab = true;
+    if (key == "previous") in.previousTab = true;
+    if (key == "find") in.extra = true;
+    if (key.starts_with("type:")) in.typed = wide(key.substr(5));
+    return in;
+}
+
+int shot(const std::wstring& file, int w, int h, const std::string& keys, int waitMs) {
+    ui::Canvas canvas;
+    if (!canvas.start() || !canvas.resize(w, h)) return 1;
+    ui::Ui ui(canvas);
+    store::Screens* screens = store::makeScreens();
+    LARGE_INTEGER rate, from, to;
+    QueryPerformanceFrequency(&rate);
+    double worst = 0, last = 0;
+    bool stay = true;
+    const auto frame = [&](const ui::Input& in) {
+        QueryPerformanceCounter(&from);
+        canvas.begin();
+        ui.begin(in);
+        stay = store::draw(*screens, ui) && stay;
+        ui.end();
+        canvas.end();
+        QueryPerformanceCounter(&to);
+        last = (to.QuadPart - from.QuadPart) * 1000.0 / rate.QuadPart;
+        if (last > worst) worst = last;
+    };
+    const auto settle = [&](int ms) {
+        ui::Input idle;
+        idle.device = ui::Device::Pad;
+        const ULONGLONG until = GetTickCount64() + ms;
+        do { frame(idle); if (GetTickCount64() < until) Sleep(30); } while (GetTickCount64() < until || ui.again());
+    };
+    settle(waitMs);
+    worst = 0;
+    std::string key;
+    for (const char ch : keys + " ") {
+        if (ch != ' ') { key += ch == '_' ? ' ' : ch; continue; }
+        if (key.empty()) continue;
+        if (key.starts_with("wait:")) settle(atoi(key.c_str() + 5));
+        else { frame(step(key)); settle(60); }
+        key.clear();
+    }
+    printf("%dx%d: last drawing %.1f ms, slowest %.1f ms, %s\n", w, h, last, worst, stay ? "open" : "closed");
+    store::freeScreens(screens);
+    return save(file, canvas) ? 0 : 1;
+}
+// The window's life as in the game: opened over another window of this process, closed with Esc.
+int over(int w, int h) {
+    static HWND game;
+    static HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    static SIZE size;
+    size = {w, h};
+    HANDLE thread = CreateThread(nullptr, 0, [](void*) -> DWORD {
+        WNDCLASSW c{};
+        c.lpfnWndProc = DefWindowProcW;
+        c.lpszClassName = L"StandIn";
+        RegisterClassW(&c);
+        game = CreateWindowW(L"StandIn", L"Stand-in", WS_POPUP | WS_VISIBLE, 100, 100, size.cx, size.cy, nullptr, nullptr, nullptr, nullptr);
+        SetForegroundWindow(game);
+        SetEvent(ready);
+        MSG m;
+        while (GetMessageW(&m, nullptr, 0, 0) > 0) DispatchMessageW(&m);
+        return 0;
+    }, nullptr, 0, nullptr);
+    WaitForSingleObject(ready, 5000);
+    Sleep(200);
+    const bool hadFocus = GetForegroundWindow() == game;
+    const bool found = ui::gameWindow() == game;
+    static int ticks;
+    static bool covered, focused;
+    static ULONGLONG began;
+    began = GetTickCount64();
+    store::run(game, [] {
+        ticks++;
+        const HWND store = FindWindowW(L"ModStoreWindow", nullptr);
+        if (GetTickCount64() - began < 700 || !store) return;
+        RECT a, b;
+        GetWindowRect(store, &a);
+        GetWindowRect(game, &b);
+        covered = EqualRect(&a, &b) && IsWindowVisible(store);
+        focused = GetForegroundWindow() == store;
+        PostMessageW(store, WM_KEYDOWN, VK_ESCAPE, 0);
+    });
+    Sleep(200);
+    const bool back = GetForegroundWindow() == game, gone = !FindWindowW(L"ModStoreWindow", nullptr);
+    printf("found the window %d, had focus %d, covered it %d, took focus %d, closed %d, gave focus back %d, %d ticks\n", found, hadFocus, covered, focused, gone, back, ticks);
+    PostThreadMessageW(GetThreadId(thread), WM_QUIT, 0, 0);
+    WaitForSingleObject(thread, 2000);
+    return found && covered && gone ? 0 : 1;
+}
+}  // namespace
+
+int wmain(int count, wchar_t** args) {
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    std::filesystem::path mods = std::filesystem::temp_directory_path() / L"modstore-preview";
+    std::wstring picture;
+    std::string keys;
+    int w = 1920, h = 1080, waitMs = 0;
+    bool stand = false;
+    Lang language = systemLang();
+    for (int i = 1; i + 1 < count; i += 2) {
+        const std::wstring name = args[i], value = args[i + 1];
+        if (name == L"--mods") mods = value;
+        if (name == L"--size") swscanf(value.c_str(), L"%dx%d", &w, &h);
+        if (name == L"--over") stand = swscanf(value.c_str(), L"%dx%d", &w, &h) == 2;
+        if (name == L"--lang") language = value == L"pt" ? Lang::Portuguese : Lang::English;
+        if (name == L"--shot") picture = value;
+        if (name == L"--keys") keys = narrow(value);
+        if (name == L"--wait") waitMs = _wtoi(value.c_str());
+    }
+    paths::initTo(mods);
+    openLog();
+    setLang(language);
+    if (!picture.empty()) return shot(picture, w, h, keys, waitMs);
+    if (stand) return over(w, h);
+    store::run(nullptr, nullptr, w, h);
+    return 0;
+}

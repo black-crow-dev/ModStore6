@@ -24,3 +24,11 @@ Visual Studio 2022 or its Build Tools, with the C++ workload:
 ```powershell
 .\build.ps1
 ```
+
+`build\modstore_preview.exe` shows the store in an ordinary window, without the game.
+
+## What it does to the game
+
+While you play, the mod only looks at its hotkey about 30 times a second. The store's window is made when you open the store
+and gone when you close it. It is drawn by the processor in a window of its own, so the game's drawing, upscaling and frame
+generation are not touched.

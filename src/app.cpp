@@ -2,9 +2,13 @@
 #include <windows.h>
 #include "core/log.h"
 #include "core/settings.h"
+#include "core/strings.h"
 #include "game/game.h"
+#include "game/input_block.h"
 #include "game/pause_row.h"
 #include "game/text.h"
+#include "screens/store.h"
+#include "ui/window.h"
 
 namespace ms::app {
 namespace {
@@ -21,13 +25,23 @@ bool gameHasFocus() {
 }
 
 void open(const char* from) {
-    log("store: asked for, from the %s", from);   // the screen comes with part 3
+    const HWND window = ui::gameWindow();
+    if (!window) return;
+    log("store: opening from the %s", from);
+    input_block::install();   // the first time only; by now every mod has set up its input
+    input_block::set(true);
+    pause_row::holdAccept(true);
+    store::run(window, input_block::heartbeat);
+    pause_row::holdAccept(false);
+    input_block::set(false);
+    ResetEvent(g_open);
 }
 }  // namespace
 
 void run() {
     g_open = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     settings::load();
+    setLang(systemLang());
     text::setRow("Mod Store");
 
     pause_row::State row = pause_row::State::Waiting;
@@ -37,12 +51,13 @@ void run() {
         if (row == pause_row::State::Waiting) {
             row = pause_row::install(game::base(), askToOpen);
             if (row == pause_row::State::Waiting && GetTickCount64() - started > kRowPatience) row = pause_row::State::Off;
-            if (row == pause_row::State::Ready) log("ready: a row in the pause menu, and %s", settings::openKeyName());
-            if (row == pause_row::State::Off) log("ready: %s only. The pause menu's code is not as expected, so it gets no row", settings::openKeyName());
+            if (row == pause_row::State::Ready) log("ready: a row in the pause menu, and %s while it is open", settings::openKeyName());
+            if (row == pause_row::State::Off) log("ready: %s in the pause menu. Its code is not as expected, so it gets no row", settings::openKeyName());
         }
         if (WaitForSingleObject(g_open, kTick) == WAIT_OBJECT_0) open("pause menu");
         const bool down = settings::openKey() && (GetAsyncKeyState(settings::openKey()) & 0x8000);
-        if (down && !wasDown && gameHasFocus()) open("hotkey");
+        // Only in the pause menu: the game would go on behind the store.
+        if (down && !wasDown && gameHasFocus() && game::pauseMenuOpen()) open("hotkey");
         wasDown = down;
     }
 }

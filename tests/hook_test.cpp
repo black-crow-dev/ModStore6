@@ -1,7 +1,9 @@
 #include <windows.h>
 #include <cstring>
+#include <string>
 #include "game/game.h"
 #include "game/hook.h"
+#include "game/input_block.h"
 #include "game/pause_row.h"
 #include "game/text.h"
 #include "test.h"
@@ -53,4 +55,15 @@ TEST("every hook fits the player's game file, alone and after another mod") {
     CHECK(hook::install(base + 0x22BEE30, route, 7, reinterpret_cast<void*>(&first), &theirs) == hook::Result::Installed);
     CHECK(pause_row::install(base, [] {}) == pause_row::State::Ready);
     for (const uintptr_t rva : {0x37580D0, 0x57E5AB0, 0x22BEE30, 0x4062610}) CHECK(*reinterpret_cast<uint8_t*>(base + rva) == 0xE9);
+}
+
+TEST("the source of the game's input is found in the player's own Vodka and mods") {
+    if (test::gamePath.empty()) return;
+    // Beside the game file there may be a vodka folder; every module of it that should have a source has exactly one.
+    const std::wstring folder = test::gamePath.substr(0, test::gamePath.find_last_of(L"\\/") + 1) + L"vodka\\";
+    for (const wchar_t* name : {L"vodka.exe", L"mods\\native_input.dll"})
+        if (HMODULE m = LoadLibraryExW((folder + name).c_str(), nullptr, DONT_RESOLVE_DLL_REFERENCES)) {
+            CHECK(input_block::tablesIn(m) == 1);
+            printf("  looked at %ls\n", name);
+        }
 }

@@ -54,6 +54,7 @@ CopyFn g_copy;
 InsertFn g_insertAfter;
 void (*g_pressed)();
 
+std::atomic<bool> g_holdAccept;
 std::atomic<bool> g_on;             // off after a fault: from then on the pause menu is left as the game makes it
 std::atomic<int> g_attachesToLook;  // the widgets follow their source within a few attaches
 std::atomic<void*> g_list;          // the pause list built last
@@ -270,7 +271,12 @@ bool onRoute(void* event) {
     }
     return false;
 }
+bool isAccept(void* event) {
+    __try { return event && at<uintptr_t>(event, 0) == g_base + kAcceptEvent; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
 int route(void* router, void* event) {
+    if (g_holdAccept && isAccept(event)) return 1;
     if (g_on && event && g_list && onRoute(event)) {
         g_pressed();
         return 1;   // handled: the Settings page that the copy would open stays closed
@@ -283,6 +289,8 @@ bool codeIs(uintptr_t rva, const uint8_t* code, size_t size) {
     __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 }  // namespace
+
+void holdAccept(bool on) { g_holdAccept = on; }
 
 State install(uintptr_t gameBase, void (*pressed)()) {
     static int step;

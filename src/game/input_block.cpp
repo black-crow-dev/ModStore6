@@ -1,0 +1,181 @@
+#include "game/input_block.h"
+#include <windows.h>
+#include <psapi.h>
+#include <atomic>
+#include <cstring>
+#include "core/log.h"
+
+// The way in comes from Vice Patch (HexAbyss, MIT); see THIRD-PARTY.md.
+//
+// The game asks for input through GameInput, and Vodka answers with an object of its own: a table of 25 functions in the
+// order of Microsoft's public header, most of them one shared "nothing here". That shape is what is looked for. A mod can
+// carry a copy of Vodka's input code and answer in its place (Native Input does), so every module beside the game is
+// searched, not only Vodka itself.
+namespace ms::input_block {
+namespace {
+constexpr int kEntries = 25, kKeyCount = 14, kKeyState = 15, kPadState = 22, kMaxTables = 4;
+constexpr ULONGLONG kStall = 2000, kQuiet = 200;
+
+using KeyCountFn = uint32_t (*)(void*);
+using KeyStateFn = uint32_t (*)(void*, uint32_t, void*);
+using PadStateFn = bool (*)(void*, Pad*);
+using AsyncKeyFn = SHORT(WINAPI*)(int);
+
+struct Table { uintptr_t* at; KeyCountFn keyCount; KeyStateFn keyState; PadStateFn padState; };
+Table g_tables[kMaxTables];
+std::atomic<int> g_count;
+AsyncKeyFn g_asyncKey;
+
+std::atomic<bool> g_on;
+std::atomic<ULONGLONG> g_beat, g_keysUntil;   // keysUntil: the keyboard stays hidden a moment longer
+std::atomic<uint32_t> g_heldBack;             // pad buttons pressed in the store, hidden until they are let go
+SRWLOCK g_lock = SRWLOCK_INIT;
+Pad g_seen;
+ULONGLONG g_seenAt;
+
+bool on() { return g_on && GetTickCount64() - g_beat < kStall; }
+bool keysHidden() { return on() || GetTickCount64() < g_keysUntil; }
+
+const Table* tableOf(void* reading) {
+    auto* const table = *static_cast<uintptr_t**>(reading);
+    for (int i = 0, n = g_count; i < n; i++)
+        if (g_tables[i].at == table) return &g_tables[i];
+    return &g_tables[0];
+}
+
+uint32_t keyCount(void* reading) { return keysHidden() ? 0 : tableOf(reading)->keyCount(reading); }
+uint32_t keyState(void* reading, uint32_t room, void* keys) { return keysHidden() ? 0 : tableOf(reading)->keyState(reading, room, keys); }
+bool padState(void* reading, Pad* pad) {
+    if (!tableOf(reading)->padState(reading, pad)) return false;
+    if (!pad) return true;
+    AcquireSRWLockExclusive(&g_lock);
+    g_seen = *pad;
+    g_seenAt = GetTickCount64();
+    ReleaseSRWLockExclusive(&g_lock);
+    if (on()) {
+        g_heldBack = pad->buttons;
+        *pad = {};
+    } else if (g_heldBack) {
+        g_heldBack &= pad->buttons;
+        pad->buttons &= ~g_heldBack;
+    }
+    return true;
+}
+SHORT WINAPI asyncKey(int key) { return keysHidden() ? 0 : g_asyncKey(key); }
+
+struct Range { uintptr_t from, to; bool has(uintptr_t a) const { return a >= from && a < to; } };
+
+const IMAGE_NT_HEADERS64* headers(uintptr_t base) {
+    return reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
+}
+
+bool isTable(const uintptr_t* t, const Range& code) {
+    const uintptr_t nothing = t[7];
+    if (!code.has(nothing)) return false;
+    for (int i = 0; i < kEntries; i++) {
+        const bool used = i < 7 || i == kKeyCount || i == kKeyState || i == kPadState;
+        if (used ? t[i] == nothing || t[i] < 0x10000 || (t[i] >> 47) : t[i] != nothing) return false;
+    }
+    return code.has(t[0]) && t[kKeyCount] != t[kKeyState] && t[kKeyState] != t[kPadState];
+}
+
+int findTables(uintptr_t base, uintptr_t** found, int room) {
+    const auto* nt = headers(base);
+    const auto* section = IMAGE_FIRST_SECTION(nt);
+    Range code{};
+    for (int i = 0; i < nt->FileHeader.NumberOfSections && !code.to; i++)
+        if (section[i].Characteristics & IMAGE_SCN_MEM_EXECUTE)
+            code = {base + section[i].VirtualAddress, base + section[i].VirtualAddress + section[i].Misc.VirtualSize};
+    int n = 0;
+    for (int i = 0; i < nt->FileHeader.NumberOfSections; i++) {
+        if ((section[i].Characteristics & IMAGE_SCN_MEM_EXECUTE) || !(section[i].Characteristics & IMAGE_SCN_MEM_READ)) continue;
+        const uintptr_t from = base + section[i].VirtualAddress, to = from + section[i].Misc.VirtualSize;
+        for (uintptr_t a = from; a + kEntries * 8 <= to; a += 8)
+            if (isTable(reinterpret_cast<uintptr_t*>(a), code)) {
+                if (n < room) found[n] = reinterpret_cast<uintptr_t*>(a);
+                n++;
+            }
+    }
+    return n;
+}
+int findTablesGuarded(uintptr_t base, uintptr_t** found, int room) {
+    __try { return findTables(base, found, room); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+
+bool put(uintptr_t* slot, uintptr_t value) {
+    DWORD old;
+    if (!VirtualProtect(slot, sizeof *slot, PAGE_READWRITE, &old)) return false;
+    *slot = value;
+    VirtualProtect(slot, sizeof *slot, old, &old);
+    return true;
+}
+
+// Mouse buttons and hotkeys are asked for with GetAsyncKeyState: the module's own calls get "nothing is pressed".
+bool hideAsyncKeys(uintptr_t base) {
+    const auto real = reinterpret_cast<uintptr_t>(g_asyncKey);
+    const IMAGE_DATA_DIRECTORY& imports = headers(base)->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+    bool done = false;
+    if (!imports.VirtualAddress) return false;
+    for (auto* d = reinterpret_cast<const IMAGE_IMPORT_DESCRIPTOR*>(base + imports.VirtualAddress); d->Name; d++)
+        for (auto* slot = reinterpret_cast<uintptr_t*>(base + d->FirstThunk); *slot; slot++)
+            if (*slot == real) done = put(slot, reinterpret_cast<uintptr_t>(&asyncKey)) || done;
+    return done;
+}
+
+bool besideTheGame(HMODULE module, const wchar_t* folder, size_t length) {
+    wchar_t path[1024];
+    return GetModuleFileNameW(module, path, 1024) && _wcsnicmp(path, folder, length) == 0;
+}
+}  // namespace
+
+int tablesIn(void* module) { return findTablesGuarded(reinterpret_cast<uintptr_t>(module), nullptr, 0); }
+
+int install() {
+    static bool done;
+    if (done) return g_count;
+    done = true;
+    g_asyncKey = reinterpret_cast<AsyncKeyFn>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetAsyncKeyState"));
+    wchar_t folder[1024];
+    const DWORD length = GetModuleFileNameW(nullptr, folder, 1024);
+    size_t keep = length;
+    while (keep && folder[keep - 1] != L'\\') keep--;
+    HMODULE modules[1024];
+    DWORD bytes = 0;
+    if (!keep || !K32EnumProcessModules(GetCurrentProcess(), modules, sizeof modules, &bytes)) return 0;
+    for (DWORD i = 0; i < bytes / sizeof(HMODULE) && i < 1024 && g_count < kMaxTables; i++) {
+        if (!besideTheGame(modules[i], folder, keep)) continue;
+        uintptr_t* found[1];
+        const auto base = reinterpret_cast<uintptr_t>(modules[i]);
+        if (findTablesGuarded(base, found, 1) != 1) continue;   // none, or not sure which
+        uintptr_t* t = found[0];
+        Table& mine = g_tables[g_count];
+        mine = {t, reinterpret_cast<KeyCountFn>(t[kKeyCount]), reinterpret_cast<KeyStateFn>(t[kKeyState]), reinterpret_cast<PadStateFn>(t[kPadState])};
+        g_count++;   // the originals are in place before the first call can arrive
+        const bool ok = put(&t[kKeyCount], reinterpret_cast<uintptr_t>(&keyCount)) && put(&t[kKeyState], reinterpret_cast<uintptr_t>(&keyState)) &&
+                        put(&t[kPadState], reinterpret_cast<uintptr_t>(&padState));
+        const bool keys = hideAsyncKeys(base);
+        wchar_t path[1024];
+        GetModuleFileNameW(modules[i], path, 1024);
+        log("input: %ls: %s%s", path + keep, ok ? "held back while the store is open" : "could not be changed", keys ? ", with its mouse buttons and hotkeys" : "");
+    }
+    if (!g_count) log("input: no source of the game's input was found; buttons will reach the game behind the store");
+    return g_count;
+}
+
+void heartbeat() { g_beat = GetTickCount64(); }
+
+void set(bool turnOn) {
+    heartbeat();
+    if (g_on && !turnOn) g_keysUntil = GetTickCount64() + kQuiet;
+    g_on = turnOn;
+}
+
+bool lastPad(Pad& out) {
+    AcquireSRWLockShared(&g_lock);
+    out = g_seen;
+    const bool fresh = g_seenAt && GetTickCount64() - g_seenAt < 500;
+    ReleaseSRWLockShared(&g_lock);
+    return fresh;
+}
+}  // namespace ms::input_block

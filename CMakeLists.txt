@@ -13,10 +13,10 @@ add_compile_options(/utf-8 /Brepro "$<$<COMPILE_LANGUAGE:CXX>:/W4;/EHsc;/permiss
 add_link_options(/Brepro)
 
 # Everything except DllMain, so the tests can use it without the game.
-file(GLOB CORE_SOURCES CONFIGURE_DEPENDS src/app.cpp src/core/*.cpp src/game/*.cpp)
+file(GLOB CORE_SOURCES CONFIGURE_DEPENDS src/app.cpp src/core/*.cpp src/game/*.cpp src/ui/*.cpp src/screens/*.cpp)
 add_library(modstore_core STATIC ${CORE_SOURCES})
 target_include_directories(modstore_core PUBLIC src)
-target_link_libraries(modstore_core PUBLIC user32)
+target_link_libraries(modstore_core PUBLIC user32 gdi32 d2d1 dwrite)
 
 add_library(ModStore SHARED src/main.cpp)
 target_link_libraries(ModStore PRIVATE modstore_core)
@@ -24,3 +24,7 @@ target_link_libraries(ModStore PRIVATE modstore_core)
 file(GLOB TEST_SOURCES CONFIGURE_DEPENDS tests/*.cpp)
 add_executable(modstore_tests ${TEST_SOURCES})
 target_link_libraries(modstore_tests PRIVATE modstore_core)
+
+# The store in an ordinary window, without the game: for looking at the design.
+add_executable(modstore_preview preview/main.cpp)
+target_link_libraries(modstore_preview PRIVATE modstore_core)

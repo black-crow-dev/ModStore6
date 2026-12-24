@@ -28,7 +28,7 @@ void load() {
     const auto file = paths::data() / L"settings.ini";
     if (GetFileAttributesW(file.c_str()) == INVALID_FILE_ATTRIBUTES)
         if (FILE* f = _wfopen(file.c_str(), L"wb")) {
-            fputs("; Mod Store\r\n[Keys]\r\n; Opens the store at any time: F1 to F24, Insert, Delete, Home, End, PageUp, PageDown, or Off\r\nOpen=End\r\n", f);
+            fputs("; Mod Store\r\n[Keys]\r\n; Opens the store while the game is paused: F1 to F24, Insert, Delete, Home, End, PageUp, PageDown, or Off\r\nOpen=End\r\n", f);
             fclose(f);
         }
     wchar_t value[32];
