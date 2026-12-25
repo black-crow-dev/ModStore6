@@ -6,8 +6,11 @@
 
 namespace ms::files {
 std::optional<std::string> read(const std::filesystem::path& file, size_t most) {
-    FILE* f = _wfsopen(file.c_str(), L"rb", _SH_DENYNO);
-    if (!f) return std::nullopt;
+    FILE* f = nullptr;
+    for (int i = 0; !(f = _wfsopen(file.c_str(), L"rb", _SH_DENYNO)); i++) {   // a virus scanner may hold it for a moment
+        if (GetLastError() != ERROR_SHARING_VIOLATION || i == 20) return std::nullopt;
+        Sleep(50);
+    }
     std::string out;
     char buffer[65536];
     size_t n;

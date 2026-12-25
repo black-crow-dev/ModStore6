@@ -69,6 +69,7 @@ bool isPlayers(std::string_view path) {   // only ever settings, never a mod's o
     const std::string s = placeKey(path);
     return s.ends_with(".ini") || s.ends_with(".cfg") || s.ends_with(".conf") || s.ends_with(".toml");
 }
+bool g_blind = false;   // installed.json is there and can't be read: nothing is changed, or it would be written over
 bool changed(const Installed& m, const PlacedFile& f) { return hash::sha256(at(fileNow(m, f))) != f.sha256; }
 
 std::string text(const json& j, const char* key) { const auto i = j.find(key); return i != j.end() && i->is_string() ? i->get<std::string>() : ""; }
@@ -89,6 +90,8 @@ bool save(const Library& l, const std::string& last) {
 std::shared_ptr<Library> load() {
     auto l = std::make_shared<Library>();
     const auto data = files::read(record());
+    g_blind = !data && there(record());
+    if (g_blind) log("library: installed.json is held by another program; nothing can be changed until the next start");
     if (!data) return l;
     const json j = json::parse(*data, nullptr, false);
     if (!j.is_object() || !j.contains("mods") || !j["mods"].is_array()) {
@@ -144,6 +147,8 @@ public:
 
     // On failure everything is as before, and `blocked` names the file.
     bool make(const Library& after, fs::path& blocked) {
+        blocked = record();
+        if (g_blind) return false;
         blocked = journal();
         if (!recover()) return false;   // files of an earlier change were only now put back: this one was planned without them
         json moves = json::array();
@@ -273,10 +278,10 @@ void start() {
     g_later.clear();
     g_last.clear();
     auto l = load();
-    recover();
+    if (!g_blind) recover();
     std::error_code e;
     for (const wchar_t* folder : {L"trash", L"staging", L"downloads"})
-        if (!there(journal())) fs::remove_all(paths::data() / folder, e);   // they may hold what has still to be put back
+        if (!g_blind && !there(journal())) fs::remove_all(paths::data() / folder, e);   // they may hold what has still to be put back
     const Owners owners(*l);
     std::erase_if(g_later, [&](const std::string& f) { return owners.of(f) || !there(at(f)) || DeleteFileW(at(f).c_str()); });
     show(l);

@@ -1,4 +1,5 @@
 // VISE or ViceHook: choosing one, mixing mods of both, and going from one to the other. The downloads are there already.
+#include <thread>
 #include <windows.h>
 #include <algorithm>
 #include <filesystem>
@@ -310,14 +311,41 @@ TEST("base: the power goes in the middle of a change") {
         library::start();
         vise::look();
         auto now = w.files();
+        // Neither the store nor the tests make .tmp files. With a virus scanner that watches a new program, one shows up now and then, and goes.
+        for (int i = 0; i < 40 && std::any_of(now.begin(), now.end(), [](const auto& f) { return f.first.ends_with(".tmp"); }); i++) { Sleep(50); now = w.files(); }
         for (auto i = now.begin(); i != now.end();) i = i->second == "(folder)" && !before.contains(i->first) ? now.erase(i) : std::next(i);
         CHECK(now == before);
         for (const auto& [f, data] : before) if (!now.contains(f) || now.at(f) != data) printf("  cut %d: %s is %s\n", cut, f.c_str(), now.contains(f) ? "another" : "gone");
-        for (const auto& [f, data] : now) if (!before.contains(f)) printf("  cut %d: %s is new\n", cut, f.c_str());
+        for (const auto& [f, data] : now) if (!before.contains(f)) printf("  cut %d: %s is new, with \"%s\"\n", cut, f.c_str(), data.substr(0, 60).c_str());
         CHECK(base() == Base::ViceHook);
         CHECK(wrong(w) == "");
         CHECK(w.use(Base::Vise) && base() == Base::Vise && wrong(w).empty());
     }
+}
+
+TEST("base: the store's own records are held when the game starts") {
+    World w;
+    CHECK(w.install("hud", Base::ViceHook));
+    const auto before = w.files();
+    const std::string record = w.get("mods/ModStore/installed.json");
+    const auto hold = [&](const char* f) { return CreateFileW((w.root / f).c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr); };
+    HANDLE h = hold("mods/ModStore/installed.json");
+    library::start();
+    CHECK(library::now()->mods.empty() && !w.use(Base::Vise) && !w.install("plain"));
+    CloseHandle(h);
+    CHECK(w.get("mods/ModStore/installed.json") == record && w.files() == before);
+    library::start();
+    CHECK(is("hud") && w.install("plain") && wrong(w) == "" && library::remove("plain").ok);
+    // For a moment only, as a virus scanner does: the cut change is still undone.
+    const auto full = [&](const char* f) { return narrow((w.root / fs::path(wide(f))).make_preferred().wstring()); };
+    fs::create_directories(w.root / "plugins");
+    fs::rename(w.root / "mods/Hud.asi", w.root / "plugins/Hud.asi");
+    w.put("mods/ModStore/journal.json", json{{"change", "cut"}, {"moves", json::array({json::array({full("mods/Hud.asi"), full("plugins/Hud.asi")})})}}.dump());
+    HANDLE a = hold("mods/ModStore/journal.json"), b = hold("mods/ModStore/installed.json");
+    std::thread later([&] { Sleep(300); CloseHandle(a); CloseHandle(b); });
+    library::start();
+    later.join();
+    CHECK(w.get("mods/Hud.asi") == "hud" && !w.has("mods/ModStore/journal.json") && is("hud") && wrong(w) == "");
 }
 
 TEST("base: settings they had put there themselves stay, unless they changed the mod's") {
