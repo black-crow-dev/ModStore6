@@ -141,6 +141,7 @@ void Ui::moveFocus() {
 void Ui::end() {
     const auto find = [this] { return std::find_if(m_items.begin(), m_items.end(), [this](const Item& i) { return i.id == m_focus; }); };
     auto now = find();
+    if (std::none_of(m_items.begin(), m_items.end(), [this](const Item& i) { return i.id == m_first; })) m_first = 0;   // a page may name a button it doesn't have
     if (in.move != Move::None || in.accept || (in.device == Device::Mouse && m_hover)) m_given = false;
     if (m_given && m_first && m_focus != m_first) now = m_items.end();   // the page has got its content now
     if (now == m_items.end() && !m_items.empty()) {

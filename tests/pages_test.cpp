@@ -4,6 +4,7 @@
 #include "store/pictures.h"
 #include "test.h"
 #include "ui/canvas.h"
+#include "ui/ui.h"
 
 using namespace ms;
 using namespace ms::store;
@@ -120,4 +121,25 @@ TEST("search finds all the words anywhere, names first, within the filters") {
     CHECK(text.empty());
     type(text, std::wstring(500, L'x'));
     CHECK(text.size() == 60);
+}
+
+TEST("a page that names a button it doesn't have comes to rest") {
+    ui::Canvas c;
+    CHECK(c.start() && c.resize(200, 200));
+    ui::Ui u(c);
+    ui::Input pad;
+    pad.device = ui::Device::Pad;
+    const auto frame = [&](bool button) {
+        c.begin();
+        u.begin(pad);
+        u.item(ui::id("tab"), {0, 0, 50, 50});
+        u.firstFocus(ui::id("main"));
+        if (button) u.item(ui::id("main"), {100, 100, 50, 50});
+        u.end();
+        c.end();
+    };
+    for (int i = 0; i < 3; i++) frame(false);
+    CHECK(!u.again() && u.focused() == ui::id("tab"));
+    for (int i = 0; i < 3; i++) frame(true);   // it is there now, and gets the focus after all
+    CHECK(!u.again() && u.focused() == ui::id("main"));
 }
