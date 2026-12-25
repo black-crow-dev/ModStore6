@@ -1,5 +1,5 @@
 #pragma once
-#define MODSTORE_VERSION "0.19.0"
+#define MODSTORE_VERSION "0.19.1"
 #define MODSTORE_WIDE2(text) L##text
 #define MODSTORE_WIDE(text) MODSTORE_WIDE2(text)
 #define MODSTORE_VERSION_W MODSTORE_WIDE(MODSTORE_VERSION)

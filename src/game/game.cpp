@@ -25,6 +25,18 @@ bool isGame(uintptr_t at) {
            nt.FileHeader.TimeDateStamp == kTimeStamp && nt.OptionalHeader.SizeOfImage == kImageSize;
 }
 
+// The port can have copies of the game's file in memory too, with the same header. Only the one that runs has its addresses set
+// to where it is, so a few places that hold one of its functions are compared. One of them may have been changed by a mod.
+constexpr uintptr_t kHoldVisible[] = {0x061B0278, 0x061BC478, 0x061BC978};
+bool runsAt(uintptr_t at) {
+    int right = 0;
+    for (const uintptr_t place : kHoldVisible) {
+        uint64_t is;
+        right += memory::read(at + place, is) && is == at + kHudVisible;
+    }
+    return right >= 2;
+}
+
 uintptr_t component(uint32_t hash) {
     uint64_t manager, entries;
     uint16_t count;
@@ -57,8 +69,8 @@ uintptr_t find() {
         const auto start = reinterpret_cast<uintptr_t>(info.BaseAddress);
         if (info.State != MEM_COMMIT || (info.Protect & (PAGE_NOACCESS | PAGE_GUARD)) || start % kStep) continue;
         const bool second = info.AllocationBase == info.BaseAddress && info.RegionSize > kStep;
-        if (isGame(start)) return start;
-        if (second && isGame(start + kStep)) return start + kStep;
+        if (isGame(start) && runsAt(start)) return start;
+        if (second && isGame(start + kStep) && runsAt(start + kStep)) return start + kStep;
     }
     return 0;
 }

@@ -1,0 +1,1 @@
+Corrige a linha "Mod Store" que não aparecia no menu de pausa. Se você tem a 0.19.0 e a linha não aparece, a loja não consegue se atualizar: coloque este ModStore.dll na sua pasta mods à mão.
