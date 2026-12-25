@@ -78,7 +78,8 @@ TEST("a new, a changed and a removed mod are applied by a reload") {
     const auto then = library::states();
     CHECK(then.size() == 3);
     reload::ask();
-    CHECK(reload::asked() && !reload::finished());
+    CHECK(reload::asked() && !reload::started() && !reload::finished());   // nothing yet: the store is still open
+    CHECK(reload::plugins().size() == 1 && reload::start() && !reload::finished());
     const ULONGLONG until = GetTickCount64() + 5000;
     bool done = false;
     while (!done && GetTickCount64() < until) { Sleep(50); done = reload::finished(); }

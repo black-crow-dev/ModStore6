@@ -19,7 +19,7 @@ using ReloadFn = void (*)();
 using CountFn = int (*)();
 using InfoFn = int (*)(int, char*, int, uint32_t*);
 
-std::atomic<bool> g_asked;
+std::atomic<bool> g_asked, g_started;
 std::set<std::wstring> g_before, g_seen;   // the loaded .asi modules: when it was asked, and at the last look
 ULONGLONG g_same, g_playing;
 
@@ -54,19 +54,24 @@ std::set<std::wstring> loaded() {
 
 bool possible() { return function<ReloadFn>("pluginsReload") && function<CountFn>("getPluginCount") && function<InfoFn>("getPluginInfo") && !hook::onPlugin() && !input_block::onPlugin(); }
 
-void ask() {
-    if (g_asked || !possible()) return;
+void ask() { g_asked = g_asked || possible(); }
+bool asked() { return g_asked; }
+bool started() { return g_started; }
+
+bool start() {
+    if (!g_asked || g_started) return g_started;
+    if (!possible()) { log("reload: it can't be done any more"); g_asked = false; return false; }
     g_before = loaded();
     g_seen.clear();
     g_same = g_playing = 0;
-    g_asked = true;
+    g_started = true;
     log("reload: asked ViceHook to load its %zu mods again", g_before.size());
     function<ReloadFn>("pluginsReload")();
+    return true;
 }
-bool asked() { return g_asked; }
 
 bool finished() {
-    if (!g_asked) return false;
+    if (!g_started) return false;
     if (game::pauseMenuOpen()) { g_playing = 0; return false; }
     const ULONGLONG now = GetTickCount64();
     if (!g_playing) g_playing = now;
@@ -75,7 +80,7 @@ bool finished() {
     const bool fresh = std::none_of(g_before.begin(), g_before.end(), [](const std::wstring& p) { return g_seen.contains(p); }) && !(g_before.empty() && g_seen.empty());
     const bool late = now - g_playing > kPatience;   // it loads from the mods folder itself, or there was nothing to load
     if (!(fresh && now - g_same > kSettled) && !late) return false;
-    g_asked = false;
+    g_asked = g_started = false;
     hook::repair();
     log("reload: %s, %zu mods", fresh ? "done" : "no sign of it after 20 seconds of play", g_seen.size());
     return true;

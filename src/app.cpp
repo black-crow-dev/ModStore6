@@ -9,6 +9,7 @@
 #include "game/reload.h"
 #include "game/text.h"
 #include "screens/store.h"
+#include "store/installer.h"
 #include "store/library.h"
 #include "ui/window.h"
 
@@ -38,13 +39,17 @@ void open(const char* from) {
     input_block::set(false);
     ResetEvent(g_open);
 }
-// The player asked for changes to be applied. ViceHook does it once the game goes on.
+// The player asked for changes to be applied. It is done once the game goes on and no files are being moved.
 void watchReload() {
     static ULONGLONG next;
     static std::map<std::string, std::string> then;
     if (!reload::asked() || GetTickCount64() < next) return;
     next = GetTickCount64() + 250;
-    if (game::pauseMenuOpen() || then.empty()) then = store::library::states();   // what was in place when the game went on
+    if (!reload::started()) {
+        if (game::pauseMenuOpen() || store::installer::busy()) return;
+        then = store::library::states();   // what is in place now is what will be loaded
+        if (!reload::start()) return;
+    }
     if (!reload::finished()) return;
     std::vector<std::string> broken;
     for (const reload::Plugin& p : reload::plugins())

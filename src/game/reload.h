@@ -7,9 +7,11 @@
 
 namespace ms::reload {
 bool possible();      // ViceHook is there and can do it, and nothing of ours leans on a mod that would go
-void ask();           // it happens when the player is back in the game: ViceHook does nothing while the game is paused
+void ask();           // the player wants it; it begins with start(), back in the game
 bool asked();         // and it hasn't happened yet
-bool finished();      // to be called now and then while asked; true once, when it has happened
+bool start();         // tells ViceHook; false when that can't be done any more, and then it is no longer asked for
+bool started();
+bool finished();      // to be called now and then once started; true once, when it has happened
 
 struct Plugin { std::string file; uint32_t error; };   // error 0: it is loaded
 std::vector<Plugin> plugins();   // what ViceHook loaded last

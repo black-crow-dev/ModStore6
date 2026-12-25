@@ -20,8 +20,8 @@ A mod that is both waits for a restart.
 
 ## When it happens
 
-ViceHook works on the game's script thread, which stands still while the game is paused. So the player presses the button in
-the store, and the change comes when they go back to the game. The store is always closed by then.
+The player presses the button in the store, and the store tells ViceHook when they are back in the game and no files are
+being moved any more. What is in place at that moment is what gets loaded, also what was installed after the button.
 
 The store sees that it is done because none of the copies from before is loaded any more. It then asks ViceHook what loaded.
 A mod that did not goes on waiting for a restart, and `ModStore.log` has the error.
