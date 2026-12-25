@@ -1,3 +1,0 @@
-- A loja agora se atualiza sozinha. Ela procura uma versão nova uma vez por dia, quando você a abre.
-- Funciona nos outros ports da família Larp: LarpCity e larp-more-better.
-- A linha no menu de pausa funciona junto com mods que tiram linhas, como o Remove Store.

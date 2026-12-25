@@ -1,0 +1,8 @@
+Primeira versão pública.
+
+- Veja, busque e instale cerca de 350 mods da lista do aVIary, pelo menu de pausa do jogo.
+- Atualize, desative, remova ou volte uma versão. A loja também pode assumir mods que você instalou à mão.
+- Mods feitos para o VISE rodam pelo ViceHook. A loja olha o que cada um usa e avisa antes de instalar se faltar alguma coisa.
+- Feita para o Vodka e os outros ports. Até agora, só foi testada no jogo com o Vodka.
+
+Antes, faça uma cópia da sua pasta mods e dos seus saves.
