@@ -131,6 +131,7 @@ float actions(Screens& s, Ui& ui, const Mod& m, float x, float y, float w) {
 }
 
 void answer(Screens& s, Ui& ui) {
+    if (s.dialog.kind == Dialog::Self) return answerSelf(s, ui);
     const Dialog d = s.dialog;
     const Mod* m = s.find(d.id);
     const auto have = library::now();

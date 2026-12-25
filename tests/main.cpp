@@ -8,6 +8,15 @@ namespace test {
 std::vector<Case>& cases() { static std::vector<Case> all; return all; }
 int& failures() { static int n; return n; }
 std::wstring gamePath;
+void removeAll(const std::filesystem::path& folder) {
+    std::error_code e;
+    for (int i = 0; i < 20; i++) {
+        std::filesystem::remove_all(folder, e);
+        if (!std::filesystem::exists(folder, e)) return;
+        Sleep(50);
+    }
+    printf("  left behind: %ls\n", folder.c_str());
+}
 }
 
 int wmain(int count, wchar_t** args) {
@@ -17,6 +26,7 @@ int wmain(int count, wchar_t** args) {
     ms::paths::initTo(folder);
     int failed = 0;
     for (const auto& one : test::cases()) {
+        ms::paths::initTo(folder);   // a test may have pointed it at a folder that is gone
         const int before = test::failures();
         one.run();
         const bool ok = test::failures() == before;
@@ -24,7 +34,6 @@ int wmain(int count, wchar_t** args) {
         failed += !ok;
     }
     printf("%zu tests, %d failed%s\n", test::cases().size(), failed, test::gamePath.empty() ? " (without the game file)" : "");
-    std::error_code ignored;
-    std::filesystem::remove_all(folder, ignored);
+    test::removeAll(folder);
     return failed ? 1 : 0;
 }

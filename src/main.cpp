@@ -8,6 +8,7 @@
 #include "core/version.h"
 #include "game/game.h"
 #include "store/library.h"
+#include "store/self.h"
 
 namespace {
 DWORD WINAPI run(void* module) {
@@ -16,6 +17,7 @@ DWORD WINAPI run(void* module) {
     ms::log("Mod Store " MODSTORE_VERSION " started");
     if (ms::port::now().name.empty()) ms::log("port: not one the store knows; it may not work here");
     else ms::log("port: %s", ms::port::now().name.c_str());
+    if (!ms::store::self::begin(ms::paths::dll())) return 0;
     ms::store::library::start();
 
     // The game is mapped a moment after the mods load. Look often at first, then rarely.
@@ -25,6 +27,7 @@ DWORD WINAPI run(void* module) {
         const ULONGLONG waited = GetTickCount64() - started;
         if (waited > 60000 && !told) {
             told = true;
+            ms::store::self::started();   // as far as it can get here
             ms::log("game: no supported game found after a minute (Xbox Series 1.0.2.1 is needed); the mod stays off");
         }
         Sleep(waited < 60000 ? 250 : 5000);

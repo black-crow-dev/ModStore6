@@ -24,7 +24,7 @@ struct Folder {
         paths::initTo(root);
         library::start();
     }
-    ~Folder() { std::error_code e; fs::remove_all(root.parent_path(), e); }
+    ~Folder() { test::removeAll(root.parent_path()); }
 };
 library::Result put(const Folder& m, const char* id, const char* version, const std::vector<std::pair<std::string, std::string>>& content) {
     const fs::path from = m.root / "ModStore" / "staging" / id;

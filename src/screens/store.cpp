@@ -4,6 +4,7 @@
 #include "store/installer.h"
 #include "store/list.h"
 #include "store/pictures.h"
+#include "store/self.h"
 #include "ui/window.h"
 
 namespace ms::store {
@@ -30,6 +31,7 @@ void run(HWND game, void (*tick)(), int width, int height) {
     pictures::open(wake);
     installer::open(wake);
     list::open(wake);
+    self::open(wake);
     const HANDLE woken = wakeEvent();
     ui::Device device = ui::Device::Mouse;
     bool drawn = false;
@@ -71,6 +73,7 @@ void run(HWND game, void (*tick)(), int width, int height) {
     pictures::close();
     installer::close();   // what is being installed goes on
     list::close();
+    self::close();
     log("store: closed (slowest drawing: %d ms)", slowest);
 }
 }  // namespace ms::store

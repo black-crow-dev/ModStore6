@@ -26,7 +26,7 @@ struct Mods {   // a mods folder of its own for each test
         paths::initTo(root);
         library::start();
     }
-    ~Mods() { std::error_code e; fs::remove_all(root.parent_path(), e); }
+    ~Mods() { test::removeAll(root.parent_path()); }
     void put(const char* place, std::string_view data) { files::write(root / place, data); }
     std::string get(const char* place) { return files::read(root / place).value_or("(none)"); }
     bool has(const char* place) { return fs::exists(root / place); }

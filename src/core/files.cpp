@@ -17,6 +17,15 @@ std::optional<std::string> read(const std::filesystem::path& file, size_t most) 
     return out;
 }
 
+bool move(const std::filesystem::path& from, const std::filesystem::path& to) {
+    for (int i = 0;; i++) {
+        if (MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return true;
+        const DWORD error = GetLastError();
+        if ((error != ERROR_SHARING_VIOLATION && error != ERROR_ACCESS_DENIED) || i == 20) return false;
+        Sleep(50);
+    }
+}
+
 bool write(const std::filesystem::path& file, std::string_view data) {
     std::error_code ignored;
     std::filesystem::create_directories(file.parent_path(), ignored);
@@ -25,7 +34,7 @@ bool write(const std::filesystem::path& file, std::string_view data) {
     FILE* f = _wfopen(part.c_str(), L"wb");
     if (!f) return false;
     const bool ok = fwrite(data.data(), 1, data.size(), f) == data.size() && fflush(f) == 0 && _commit(_fileno(f)) == 0;
-    if (fclose(f) != 0 || !ok || !MoveFileExW(part.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+    if (fclose(f) != 0 || !ok || !move(part, file)) {
         DeleteFileW(part.c_str());
         return false;
     }

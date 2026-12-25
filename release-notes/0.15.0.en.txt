@@ -1,0 +1,3 @@
+- The store can update itself. It looks for a new version once a day, when you open it.
+- It runs on the other ports of the Larp family: LarpCity and larp-more-better.
+- The pause menu row works together with mods that take rows out, such as Remove Store.

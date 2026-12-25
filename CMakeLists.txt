@@ -32,6 +32,10 @@ add_library(standin_mod MODULE tests/standin/mod.cpp)
 set_target_properties(standin_mod PROPERTIES SUFFIX ".asi")
 add_dependencies(modstore_tests standin_hook standin_mod)
 
+# For whoever releases the store: makes the key, and signs with it.
+add_executable(modstore_sign tools/sign.cpp)
+target_link_libraries(modstore_sign PRIVATE modstore_core)
+
 # The store in an ordinary window, without the game: for looking at the design.
 add_executable(modstore_preview preview/main.cpp)
 target_link_libraries(modstore_preview PRIVATE modstore_core)

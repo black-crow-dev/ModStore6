@@ -110,6 +110,12 @@ Lang systemLang();
     T(UpdateTo, "Update to {0} ({1})", "Atualizar para {0} ({1})") \
     T(UpdateAll, "Update all ({0})", "Atualizar todos ({0})") \
     T(UpdateReady, "Version {0} is out", "Saiu a versão {0}") \
+    T(SelfOut, "Mod Store {0} is out", "Mod Store {0} disponível") \
+    T(SelfReady, "Mod Store {0} is ready", "Mod Store {0} pronta") \
+    T(SelfRestart, "It is installed. Restart the game to use it.", "Já está instalada. Reinicie o jogo para usar.") \
+    T(SelfFailed, "The update didn't work, and nothing was changed. Try again later.", "A atualização não deu certo e nada foi mudado. Tente de novo mais tarde.") \
+    T(SelfAlone, "From now on, update without asking", "De agora em diante, atualizar sem perguntar") \
+    T(NotNow, "Not now", "Agora não") \
     T(GoBack, "Go back to {0}", "Voltar para a {0}") \
     T(AskGoBack, "Go back to {0} {1}?", "Voltar para {0} {1}?") \
     T(GoBackBody, "Your settings are kept. The store won't offer version {0} again, only the ones after it.", "Suas configurações são mantidas. A loja não vai mais oferecer a versão {0}, só as que vierem depois.") \

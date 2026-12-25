@@ -1,6 +1,7 @@
 // A few lines instead of a test framework.
 #pragma once
 #include <cstdio>
+#include <filesystem>
 #include <functional>
 #include <string>
 #include <vector>
@@ -10,6 +11,7 @@ struct Case { const char* name; std::function<void()> run; };
 std::vector<Case>& cases();
 int& failures();
 extern std::wstring gamePath;   // --game: the player's own game file, "" when not given
+void removeAll(const std::filesystem::path& folder);   // waits a moment for a virus scanner to let go of its files
 struct Add { Add(const char* name, std::function<void()> run) { cases().push_back({name, std::move(run)}); } };
 }
 

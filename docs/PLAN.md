@@ -18,6 +18,7 @@ Small parts, each its own pull request on top of the one before. The first ten w
 | | 12 | Changes to `.asi` mods without restarting, through ViceHook |
 | | 13 | Mods made for VISE, run by ViceHook, with a warning about versions |
 | | 14 | The other ports of the Larp family |
+| | 15 | Updates of the store itself |
 
 ## Not in the first version
 

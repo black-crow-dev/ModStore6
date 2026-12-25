@@ -36,7 +36,7 @@ struct Shelves {                     // what is worked out once from a list
 };
 
 struct Dialog {                      // a question over the page
-    enum Kind { None, Install, Replace, Remove, Disable, GoBack } kind = None;
+    enum Kind { None, Install, Replace, Remove, Disable, GoBack, Self } kind = None;
     std::string id;                  // of the mod
     ui::Id focus = 0;                // where the focus was
     bool keeps = false;              // Remove: some settings stay
@@ -81,6 +81,10 @@ float actions(Screens& s, ui::Ui& ui, const Mod& m, float x, float y, float widt
 void toggle(Screens& s, ui::Ui& ui, const std::string& id, bool on);   // enables or disables, asking first where it matters
 void ask(Screens& s, ui::Ui& ui, Dialog::Kind kind, const std::string& id);
 void answer(Screens& s, ui::Ui& ui);            // draws the question that is open
+
+// self.cpp: the new version of the store itself
+float selfButton(Screens& s, ui::Ui& ui, float right, float y);   // its width, 0 when there is none
+void answerSelf(Screens& s, ui::Ui& ui);
 
 // parts.cpp
 constexpr int kColumns = 5;

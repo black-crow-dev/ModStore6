@@ -11,6 +11,7 @@
 #include "screens/store.h"
 #include "store/installer.h"
 #include "store/library.h"
+#include "store/self.h"
 #include "ui/window.h"
 
 namespace ms::app {
@@ -74,6 +75,7 @@ void run() {
             if (row == pause_row::State::Waiting && GetTickCount64() - started > kRowPatience) row = pause_row::State::Off;
             if (row == pause_row::State::Ready) log("ready: a row in the pause menu, and %s while it is open", settings::openKeyName());
             if (row == pause_row::State::Off) log("ready: %s in the pause menu. Its code is not as expected, so it gets no row", settings::openKeyName());
+            if (row != pause_row::State::Waiting) store::self::started();
         }
         watchReload();
         if (WaitForSingleObject(g_open, kTick) == WAIT_OBJECT_0) open("pause menu");

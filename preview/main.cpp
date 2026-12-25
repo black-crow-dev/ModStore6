@@ -10,7 +10,10 @@
 #include <vector>
 #include "core/log.h"
 #include "core/paths.h"
+#include "core/files.h"
+#include "core/jobs.h"
 #include "core/port.h"
+#include "core/settings.h"
 #include "core/strings.h"
 #include "core/text.h"
 #include "net/http.h"
@@ -19,6 +22,7 @@
 #include "store/library.h"
 #include "store/list.h"
 #include "store/pictures.h"
+#include "store/self.h"
 #include "ui/ui.h"
 #include "ui/window.h"
 
@@ -63,6 +67,7 @@ int shot(const std::wstring& file, int w, int h, const std::string& keys, int wa
     store::Screens* screens = store::makeScreens();
     store::pictures::open(nullptr);
     store::list::open(nullptr);
+    store::self::open(nullptr);
     LARGE_INTEGER rate, from, to;
     QueryPerformanceFrequency(&rate);
     double worst = 0, last = 0;
@@ -202,14 +207,32 @@ int wmain(int count, wchar_t** args) {
         if (name == L"--under") under = _wcstoui64(value.c_str(), nullptr, 10);
         if (name == L"--load") LoadLibraryW((mods / value).c_str());   // a stand-in for ViceHook in that folder: give --mods first
         if (name == L"--port") port::pretend(narrow(value));
+        if (name == L"--self") {   // a release in a folder, instead of the one on the internet: update.json, its .sig, ModStore.dll and key.txt
+            const std::filesystem::path from = value;
+            store::self::pretend({files::read(from / L"key.txt").value_or(""), "0.0.1", [from](const net::Request& r, std::string& body) {
+                net::Reply reply;
+                const auto data = files::read(from / r.url.substr(r.url.rfind('/') + 1));
+                body = data.value_or("");
+                reply.status = data ? 200 : 404;
+                if (!data) reply.error = "status 404";
+                return reply;
+            }});
+        }
         if (name == L"--wait") waitMs = _wtoi(value.c_str());
     }
     paths::initTo(mods);
     openLog();
+    settings::load();
+    store::self::begin(paths::dll());
     store::library::start();
     setLang(language);
     if (parts > 0) return installAll(part, parts, under, only);
-    if (!picture.empty()) return shot(picture, w, h, keys, waitMs);
+    if (!picture.empty()) {
+        const int result = shot(picture, w, h, keys, waitMs);
+        jobs::forget();
+        while (!jobs::idle()) Sleep(10);   // what is still being fetched uses things that go away with the program
+        return result;
+    }
     if (stand) return over(w, h);
     store::run(nullptr, nullptr, w, h);
     return 0;

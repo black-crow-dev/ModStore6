@@ -87,6 +87,7 @@ void header(Screens& s, Ui& ui, float x, float w, bool& stay) {
     const std::string label = tr(deep ? S::Back : S::Close);
     const float button = ui.buttonWidth(label, deep);
     if (ui.button(id("leave"), {x + w - button, 34, button, 48}, label, false, deep ? "\uE72B" : nullptr) && !s.back(ui)) stay = false;
+    selfButton(s, ui, x + w - button - 14, 34);
 }
 
 int today() {
