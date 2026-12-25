@@ -312,10 +312,27 @@ TEST("base: the power goes in the middle of a change") {
         auto now = w.files();
         for (auto i = now.begin(); i != now.end();) i = i->second == "(folder)" && !before.contains(i->first) ? now.erase(i) : std::next(i);
         CHECK(now == before);
+        for (const auto& [f, data] : before) if (!now.contains(f) || now.at(f) != data) printf("  cut %d: %s is %s\n", cut, f.c_str(), now.contains(f) ? "another" : "gone");
+        for (const auto& [f, data] : now) if (!before.contains(f)) printf("  cut %d: %s is new\n", cut, f.c_str());
         CHECK(base() == Base::ViceHook);
         CHECK(wrong(w) == "");
         CHECK(w.use(Base::Vise) && base() == Base::Vise && wrong(w).empty());
     }
+}
+
+TEST("base: settings they had put there themselves stay, unless they changed the mod's") {
+    World w;
+    w.put("mods/Hud.ini", "size=7");
+    library::start();
+    CHECK(w.install("hud", Base::Vise) && w.get("plugins/Hud.ini") == "size=1" && w.use(Base::ViceHook));
+    CHECK(w.get("mods/Hud.ini") == "size=7" && !w.has("plugins/Hud.ini") && wrong(w) == "");
+    CHECK(w.use(Base::Vise) && w.get("plugins/Hud.ini") == "size=7");   // from here on they are those of the mod
+    w.put("mods/Hud.ini", "size=9");
+    w.put("plugins/Hud.ini", "size=8");
+    CHECK(w.use(Base::ViceHook) && w.get("mods/Hud.ini") == "size=8");
+    bool kept = false;
+    for (const auto& f : fs::recursive_directory_iterator(w.mods / "ModStore" / "backup")) kept = kept || (f.is_regular_file() && files::read(f.path()) == "size=9");
+    CHECK(kept);
 }
 
 TEST("base: a file is held while a cut change is undone") {

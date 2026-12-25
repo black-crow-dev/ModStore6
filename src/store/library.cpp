@@ -560,7 +560,7 @@ Result turn(const std::vector<Turn>& turns) {
     std::vector<std::string> old;
     std::set<std::string> spare;
     // A file changes places by its name only. When it is already there under the new name, that one stays if it is the same.
-    const auto carry = [&](const std::string& from, const std::string& to, const Installed* mod, bool moved) {
+    const auto carry = [&](const std::string& from, const std::string& to, const Installed* mod, bool moved, std::string_view untouched = {}) {
         if (placeKey(from) == placeKey(to) || !scene.has(from)) return true;
         if (!scene.has(to)) { scene.move(from, to); return true; }
         if (hash::sha256(scene.now(from)) == hash::sha256(scene.now(to))) { scene.move(from, change.trash(from)); return true; }
@@ -576,6 +576,10 @@ Result turn(const std::vector<Turn>& turns) {
             if (scene.has(to + kAside)) scene.move(to + kAside, change.backup(to + kAside));
             scene.move(to, to + kAside);
         } else if (moved) {
+            if (isSettings(to) && hash::sha256(scene.now(from)) == untouched) {   // settings they had there themselves, and these were never changed
+                scene.move(from, change.trash(from));
+                return true;
+            }
             scene.move(to, change.backup(to));
         } else {
             r.error = tr(S::ErrorBoth, {vise::shown(from), vise::shown(to)});
@@ -619,7 +623,7 @@ Result turn(const std::vector<Turn>& turns) {
             const PlacedFile &was = m->files[i], &is = next.files[i];
             if (fileNow(*m, was) == fileNow(next, is)) continue;
             if (const Installed* other = goes ? owners.of(was.path, t.id) : nullptr; other && !leaves(other->id)) { r.error = tr(S::ErrorSharedOff, {other->name}); return r; }
-            if (!carry(fileNow(*m, was), fileNow(next, is), &*m, moves)) return r;
+            if (!carry(fileNow(*m, was), fileNow(next, is), &*m, moves, was.sha256)) return r;
         }
         if (moves)
             for (const auto& [from, to] : written(*m, t.places, owners)) {
