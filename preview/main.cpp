@@ -154,7 +154,7 @@ int installAll(int part, int parts, uint64_t under, const std::string& only) {
 }
 // A quarter of the list, say, put in for ViceHook and changed to VISE, against the same mods put in for VISE right away: both
 // must come to the same files. Then back again, and all of it out.
-int bothWays(const std::filesystem::path& root, int part, int parts, uint64_t under) {
+int bothWays(const std::filesystem::path& root, int part, int parts, uint64_t under, const std::string& chosen) {
     using namespace store;
     namespace fs = std::filesystem;
     std::shared_ptr<const Catalogue> list;
@@ -181,7 +181,7 @@ int bothWays(const std::filesystem::path& root, int part, int parts, uint64_t un
     };
     const auto put = [&](const Mod& m, const Catalogue& in, Base base) {
         installer::install(in, m, {.anyway = true, .base = base});
-        installer::finish(120000);
+        installer::finish(400000);
         const installer::Progress p = installer::of(m.id);
         if (library::now()->find(m.id)) return true;
         printf("%s on %s: %s\n", m.id.c_str(), in.vise ? "VISE" : "ViceHook", p.error.c_str());
@@ -197,7 +197,7 @@ int bothWays(const std::filesystem::path& root, int part, int parts, uint64_t un
     std::vector<std::string> all, only;
     int n = 0;
     for (const Mod& m : hook->mods) {
-        if (m.hidden || isPart(m.id) || m.newest().size >= under || n++ % parts != part) continue;
+        if (m.hidden || isPart(m.id) || m.newest().size >= under || (!chosen.empty() && (" " + chosen + " ").find(" " + m.id + " ") == std::string::npos) || n++ % parts != part) continue;
         const Mod* there = vise->find(m.id);
         if (m.elsewhere) continue;
         if (put(m, *hook, base() == Base::None ? Base::ViceHook : Base::None)) (there && !there->elsewhere ? all : only).push_back(m.id);
@@ -206,7 +206,7 @@ int bothWays(const std::filesystem::path& root, int part, int parts, uint64_t un
     const Tree before = tree(L"a");
     const auto use = [&](Base to) {
         installer::use(*side(*list, to == Base::Vise));
-        installer::finish(120000);
+        installer::finish(400000);
         if (base() != to) { say("the change failed: " + installer::of(idOf(to)).error); installer::cancel(idOf(to)); }
     };
     const ULONGLONG began = GetTickCount64();
@@ -216,7 +216,8 @@ int bothWays(const std::filesystem::path& root, int part, int parts, uint64_t un
     int asleep = 0;
     for (const Installed& m : library::now()->mods) {
         asleep += m.disabled;
-        if (m.disabled && !isPart(m.id) && std::find(only.begin(), only.end(), m.id) == only.end()) say(m.id + " sleeps, but VISE runs it");
+        const bool hooks = std::any_of(m.files.begin(), m.files.end(), [](const PlacedFile& f) { return f.path.ends_with("ViceHook.dll"); });   // it can't be next to VISE
+        if (m.disabled && !hooks && !isPart(m.id) && std::find(only.begin(), only.end(), m.id) == only.end()) say(m.id + " sleeps, but VISE runs it");
         if (!m.disabled) continue;
         for (const PlacedFile& f : m.files) changed.erase(vise::isHome(f.path) ? vise::shown(library::fileNow(m, f)) : "mods/" + library::fileNow(m, f));
     }
@@ -334,7 +335,7 @@ int wmain(int count, wchar_t** args) {
     store::self::begin(paths::dll());
     store::library::start();
     setLang(language);
-    if (ways) return bothWays(mods, part, parts, under);
+    if (ways) return bothWays(mods, part, parts, under, only);
     if (parts > 0) return installAll(part, parts, under, only);
     if (!picture.empty()) {
         const int result = shot(picture, w, h, keys, waitMs);
