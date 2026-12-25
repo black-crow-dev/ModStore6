@@ -1,5 +1,7 @@
 # Mod Store
 
+![Mod Store](images/cover.png)
+
 Browse, install and manage mods from the game's pause menu. One DLL for the `mods` folder of
 [Vodka](https://vodka.build) or [another port](docs/PORTS.md), and it needs no other mod.
 
@@ -10,6 +12,12 @@ folder and your saves first.
 - **Install** with one button; the mods it needs come along
 - **Installed**: update, disable, remove, or go back a version. Mods you put in by hand are listed too, and left alone
 - Mouse, keyboard and controller; English and Portuguese, following Windows
+
+| In the pause menu | A mod's page |
+|---|---|
+| ![The Mod Store row in the pause menu](images/pause-menu.jpg) | ![The page of a mod](images/mod-page.jpg) |
+
+More pictures are in [images](images).
 
 ## Install it
 
