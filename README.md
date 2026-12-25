@@ -55,3 +55,7 @@ generation are not touched. The internet is used only while the store is open, o
 [The plan](docs/PLAN.md) · [The pause menu row](docs/PAUSE-ROW.md) · [Input](docs/INPUT.md) · [The store](docs/STORE.md) ·
 [Installing](docs/INSTALLING.md) · [Applying changes without a restart](docs/APPLYING.md) · [Mods made for VISE](docs/VISE.md) · [Ports](docs/PORTS.md) · [Updates and releases](docs/UPDATES.md) ·
 [Third-party notices](THIRD-PARTY.md)
+
+## License
+
+[MIT](LICENSE). Code from other projects is listed in the [third-party notices](THIRD-PARTY.md).
