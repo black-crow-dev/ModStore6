@@ -21,7 +21,8 @@ if (-not $env:VSCMD_VER) {
 }
 & $cmake -S . -B build -G Ninja "-DCMAKE_MAKE_PROGRAM=$ninja" -DCMAKE_BUILD_TYPE=Release | Out-Null
 if ($LASTEXITCODE) { throw 'CMake could not configure the project.' }
-& $cmake --build build
+$clean = @(); if ($Package) { $clean = @('--clean-first') }   # what is given to others never holds a file from an earlier build
+& $cmake --build build @clean
 if ($LASTEXITCODE) { throw 'The build failed.' }
 
 $testArgs = @(); if ($Game) { $testArgs = @('--game', $Game) }
