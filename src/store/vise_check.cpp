@@ -158,19 +158,20 @@ void load(Memory& m) {
 }
 }  // namespace
 
-std::optional<uint32_t> known(const std::string& sha256) {
-    if (reachable()) return std::nullopt;   // VISE itself lacks nothing
+// A newer VISE may have what an older one hadn't.
+static std::string keyOf(const std::string& sha256, bool onVise) { return onVise ? sha256 + " on VISE " + version() : sha256; }
+std::optional<uint32_t> known(const std::string& sha256, bool onVise) {
     Memory& m = memory();
     std::lock_guard guard(m.lock);
     load(m);
-    const auto i = m.all.find(sha256);
+    const auto i = m.all.find(keyOf(sha256, onVise));
     return i == m.all.end() ? std::nullopt : std::optional(i->second);
 }
-void remember(const std::string& sha256, uint32_t parts) {
+void remember(const std::string& sha256, bool onVise, uint32_t parts) {
     Memory& m = memory();
     std::lock_guard guard(m.lock);
     load(m);
-    m.all[sha256] = parts;
+    m.all[keyOf(sha256, onVise)] = parts;
     std::error_code e;
     fs::create_directories(m.from.parent_path(), e);
     if (!files::write(m.from, nlohmann::json{{"rules", kRules}, {"mods", m.all}}.dump())) log("vise: what was checked could not be written down");

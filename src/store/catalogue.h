@@ -12,6 +12,7 @@ namespace ms::store {
 struct Rule {
     std::string from, to;                        // from the archive (a name, a folder or a pattern) to a place in mods, "" or "sub/" or a file
     bool plugins = false;                        // meant for VISE's plugins folder: a .dll there is for a plugin, not for the game
+    bool follows = false;                        // meant for mods, and goes to VISE's plugins with a mod made for ViceHook (plan.h)
 };
 struct Version {
     std::string name, released;                  // released: 2026-12-22
@@ -27,8 +28,12 @@ struct Mod {
     std::string id, name, author, homepage, licence, summary, description, howTo, created;
     bool adult = false;                          // 18+: not on the front page
     bool framework = false;                      // made for other mods rather than for the player
-    bool vise = false;                           // made for VISE; ViceHook runs it for players who don't have that
+    bool vise = false;                           // made for VISE; ViceHook runs most of those too
     std::string viseLeast;                       // the oldest VISE it says it works with, if it says so
+    bool hook = false;                           // made for ViceHook, or for a mod that is; VISE runs most of those too
+    std::string hookLeast;                       // likewise
+    bool elsewhere = false;                      // runs only on the other one of the two
+    bool leans() const { return vise || hook; }  // it needs one of them
     bool hidden = false;                         // a part of another mod that VISE mods need: not shown by itself
     std::vector<std::string> categories, images, hotkeys, conflicts;
     std::vector<std::string> claims;             // files in mods this mod is known by, lowercase
@@ -39,7 +44,13 @@ struct Mod {
     std::string search;                          // name, author, summary and categories, without case and accents
     const Version& newest() const { return versions.front(); }
 };
+// The list has two sides: what is installed where, and what has to come along, with VISE and with ViceHook. Both are read at
+// once, so a player who has neither can be asked, and one who has either can change.
 struct Catalogue {
+    bool vise = false;                           // this is the side of VISE
+    const Catalogue* other = nullptr;            // the other side; the two live and go together
+    std::weak_ptr<const void> both;
+    std::string bridge;                          // the ViceHook that VISE does the work of
     std::string generated;                       // when the list was made: 2026-12-23T18:29:33Z
     std::vector<Mod> mods;                       // only those the store can install
     std::unordered_map<std::string, size_t> index;
@@ -48,8 +59,9 @@ struct Catalogue {
 };
 
 bool signedByAviary(std::string_view json, std::string_view signature);
-std::shared_ptr<const Catalogue> parse(std::string_view json, std::string& error);
-bool wantsNewerVise(const Mod& mod);   // than the player has, or without VISE, than the one ViceHook does the work of
+std::shared_ptr<const Catalogue> parse(std::string_view json, std::string& error);   // the side of what the player uses
+std::shared_ptr<const Catalogue> side(const Catalogue& list, bool vise);
+bool wantsNewer(const Catalogue& list, const Mod& mod);   // VISE or ViceHook than there is on this side
 int compareVersions(std::string_view a, std::string_view b);   // below, 0 or above zero, like strcmp
 bool safePath(std::string_view path);   // a plain relative path that stays where it is put
 }

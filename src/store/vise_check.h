@@ -18,7 +18,8 @@ uint32_t inFile(std::string_view file, std::string_view data);
 constexpr char kComparedWith[] = "0.31";       // the ViceHook the rules were made from
 
 // Remembered by the fingerprint of the package, so that the page of the mod can say it.
-std::optional<uint32_t> known(const std::string& sha256);
-void remember(const std::string& sha256, uint32_t parts);
+// onVise: a mod made for ViceHook, run by VISE; then it is how many functions are missing. Else a mod made for VISE, run by ViceHook.
+std::optional<uint32_t> known(const std::string& sha256, bool onVise = false);
+void remember(const std::string& sha256, bool onVise, uint32_t parts);
 std::vector<std::string> names(uint32_t parts);   // for the player
 }

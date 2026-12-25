@@ -41,8 +41,8 @@ TEST("what was found in a package is remembered") {
     paths::initTo(root);
     CHECK(vise::inFile("scripts/A.LUAU", "vise.menu.sync(x)") == vise::Menus && vise::inFile("a.txt", "vise.menu.sync(x)") == 0);
     CHECK(!vise::known("aa"));
-    vise::remember("aa", vise::Menus | vise::Phone);
-    vise::remember("bb", 0);
+    vise::remember("aa", false, vise::Menus | vise::Phone);
+    vise::remember("bb", false, 0);
     paths::initTo(root / "x");
     CHECK(!vise::known("aa"));
     paths::initTo(root);

@@ -88,7 +88,7 @@ void installed(Screens& s, Ui& ui, const Area& a) {
         Row r{m.id, m.name, m.author + kDot + m.version, s.find(m.id), m.disabled, false};
         if (s.mods && !r.mod) r.line += kDot + tr(S::NotListed);
         else if (!m.asked) r.line += kDot + tr(S::CameAlong);
-        r.fresh = r.mod && installer::hasUpdate(*r.mod, m) && installer::of(m.id).phase != installer::Phase::Installing && !installer::clashes(*s.mods, *r.mod);
+        r.fresh = r.mod && !r.mod->elsewhere && installer::hasUpdate(*r.mod, m) && installer::of(m.id).phase != installer::Phase::Installing && !installer::clashes(*s.mods, *r.mod);
         r.broken = !library::whole(m);
         store.push_back(std::move(r));
     }
@@ -98,26 +98,18 @@ void installed(Screens& s, Ui& ui, const Area& a) {
         const Mod* m = known == s.shelves.files.end() ? nullptr : known->second;
         hand.push_back({h.file, h.file, m ? tr(S::MaybeIs, {m->name}) : "", m, h.disabled, true});
     }
-    if (store.empty() && hand.empty()) { message(ui, a, tr(S::NothingInstalled), tr(S::NothingInstalledBody)); return; }
+    if (store.empty() && hand.empty() && (!s.mods || base() == Base::None) && !installer::busy()) { message(ui, a, tr(S::NothingInstalled), tr(S::NothingInstalledBody)); return; }
 
     const Rect view{a.x - 12, a.top, a.w + 24, a.bottom - a.top};
     const std::vector<const Mod*> news = s.mods ? installer::updates(*s.mods) : std::vector<const Mod*>();
     const size_t ready = library::states().size();
     const bool apply = ready && !reload::asked() && reload::possible();
-    const float top = news.empty() && !apply ? 0.f : 70.f, warns = installer::bothHooks() ? 96.f : 0.f;
+    const float top = news.empty() && !apply ? 0.f : 70.f, warns = s.mods && (base() != Base::None || installer::of("vise").phase != installer::Phase::None || installer::of("vicehook").phase != installer::Phase::None) ? 96.f : 0.f;
     const float tall = 12 + warns + top + store.size() * kStep + (hand.empty() ? 0 : 96 + hand.size() * kStep) + 20;
     float y = view.y + 12 + ui.scroll(id("installed"), view, tall);
-    ui.firstFocus(id(store.empty() ? hand[0].id : store[0].id, 300));
-    if (warns > 0) {
-        const std::string off = tr(S::HookOff);
-        const float w = ui.buttonWidth(off);
-        const Rect box{a.x, y, a.w, 80};
-        ui.c.fill(box, kCard, kRadius);
-        ui.c.outline(box, kWarn, 1, kRadius);
-        ui.c.text({box.x + 24, y, a.w - w - 72, 80}, tr(S::BothHooks), {.size = 18, .color = kWarn, .weight = 600, .lines = 3, .middle = true});
-        if (ui.button(id("hookoff"), {box.right() - w - 16, y + 15, w, 50}, off, true)) toggle(s, ui, have->find("vicehook") ? "vicehook" : "ViceHook.dll", false);
-        y += warns;
-    }
+    if (!store.empty() || !hand.empty()) ui.firstFocus(id(store.empty() ? hand[0].id : store[0].id, 300));
+    else ui.firstFocus(id("way", 0));
+    if (warns > 0) y += running(s, ui, a.x, y, a.w);
     if (!news.empty()) {
         const std::string all = tr(S::UpdateAll, {std::to_string(news.size())});
         ui.firstFocus(id("updateall"));

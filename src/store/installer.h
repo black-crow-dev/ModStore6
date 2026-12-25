@@ -14,8 +14,9 @@ namespace ms::store::installer {
 enum class Replace { Ask, Own, All };
 struct Agreed {                         // what the player said yes to
     Replace replace = Replace::Ask;
-    bool anyway = false;                // they know what ViceHook lacks for this mod made for VISE
+    bool anyway = false;                // they know what this mod uses that isn't there: it was made for the other one
     bool newHook = false;               // the newest ViceHook comes along, also over one that was put in by hand
+    Base base = Base::None;             // their mods run on this one from now on; the list is the side of that
 };
 enum class Phase { None, Waiting, Downloading, Installing, Asks, Failed };
 struct Progress {
@@ -24,7 +25,7 @@ struct Progress {
     std::string mod;                    // the one being worked on: it may be one the chosen mod needs
     std::string error;                  // Failed
     std::vector<std::string> files;     // Asks: files that are there and didn't come from the store
-    uint32_t lacks = 0;                 // Asks: parts of VISE it uses and ViceHook doesn't have (vise_check.h)
+    uint32_t lacks = 0;                 // Asks: parts of VISE it uses and ViceHook doesn't have (vise_check.h), or how many functions of ViceHook VISE hasn't
     Agreed agreed;                      // what the player had said yes to before
 };
 Progress of(std::string_view id);
@@ -51,6 +52,22 @@ const Version* earlier(const Mod& mod, const Installed& is);  // the version bef
 void goBack(const Mod& mod);             // to that one
 bool isByHand(const Mod& mod);          // its main files are there, but not from the store
 std::string handVersion(const Mod& mod);   // the version those files give for themselves, "" when they don't
+
+// Going from VISE to ViceHook or back, or taking the first of the two. The mods that need one go along: their files move, and
+// those that run only on the other one sleep until the player comes back to it.
+struct Shift {
+    std::vector<library::Turn> turns;
+    std::vector<const Mod*> parts;            // to be downloaded first
+    uint64_t size = 0;
+    size_t carried = 0;                       // mods that go along
+    std::vector<std::string> parked, woken;   // names of those that are turned off, and on again
+    std::vector<std::string> doubtful;        // that ask for more than the other one has
+    std::vector<std::string> left;            // put in by hand, or no longer in the list: the store doesn't move them, and they stop
+    bool forward = false;                     // some of the player's mods are still set up for the other one
+};
+Shift shift(const Catalogue& to);             // the side of the one it goes to
+void use(const Catalogue& to);
+size_t behind(const Catalogue& list);         // how many mods are still set up for the other one
 
 // VISE brings a ViceHook of its own, and two of them in one game crash it. So next to VISE the store never adds, updates or
 // enables ViceHook, whatever asks for it.

@@ -78,9 +78,9 @@ TEST("with VISE, mods made for it go into its folders and need no ViceHook") {
         CHECK(vise::there() && vise::reachable() && vise::version() == "0.9.5" && vise::runsScripts());
         CHECK(to(l, "plain") == "" && to(l, "plugin") == "@vise/plugins/" && to(l, "script") == "@vise/scripts/" && to(l, "package") == "@vise/packages/a/");
         CHECK(to(l, "data") == "stream/" && l->find("script")->newest().rules[1].to == "");   // VISE reads the same mods folder
-        CHECK(l->find("plugin")->needs.empty() && l->find("script")->needs.empty() && l->find("both") && l->find("both")->needs.empty());
+        CHECK(l->vise && l->find("plugin")->needs.size() == 1 && l->find("plugin")->needs[0].id == "vise" && l->find("script")->needs.size() == 1 && l->find("both") && l->find("both")->needs.size() == 1);
         CHECK(!l->find("settings") && !l->find("other") && !l->find("up") && !l->find("sly"));
-        CHECK(!wantsNewerVise(*l->find("plugin")) && wantsNewerVise(*list(all, "0.9.10")->find("plugin")) && !installer::clashes(*l, *l->find("script")));
+        CHECK(!wantsNewer(*l, *l->find("plugin")) && [&] { const auto n = list(all, "0.9.10"); return wantsNewer(*n, *n->find("plugin")); }() && !installer::clashes(*l, *l->find("script")));
         CHECK(!vise::known(std::string(64, 'a')));
     }
     {
@@ -101,7 +101,7 @@ TEST("only a rule leads to VISE's folders, never a name in the archive") {
     const auto works = [&](const char* from, const char* to, const char* file) { return plan({{from, to}}, {{file, 1, 0}}, out, error); };
     CHECK(works("x/**", "@vise/plugins/", "x/a.asi") && out[0].to == "@vise/plugins/a.asi");
     CHECK(!works("**", "", "@vise/plugins/a.asi") && !works("**", "", "@VISE/plugins/a.asi") && !works("**", "", "@vise/a.dll"));
-    CHECK(!works("**", "@vise/plugins/", "../a.asi") && !works("**", "@vise/", "a.dll") && !works("**", "@vise/", "profiles/a.json") && !works("**", "@vise/mods/", "ModStore/x.json"));
+    CHECK(!works("**", "@vise/plugins/", "../a.asi") && !works("**", "@vise/", "a.dll") && !works("**", "@vise/", "other/a.json") && !works("**", "@vise/mods/", "ModStore/x.json"));
     CHECK(works("**", "@vise/mods/", "stream/a.ytyp") && !works("**", "@vise/plugins/", "a.exe"));
 }
 
@@ -178,11 +178,12 @@ TEST("VISE's own files are never replaced or taken away") {
     CHECK(library::remove("b").ok && p.get("scripts/lib/shop.luau") == "from a new VISE" && !p.has("scripts/b.luau"));
 }
 
-TEST("a mod moves over when the player gets VISE") {
+TEST("mods set up for ViceHook are noticed when the player gets VISE") {
     Port p;
     CHECK(put("plugin", "1.0", {{"plugin.asi", "a"}, {"plugin.ini", "i"}}).ok);   // as it was put in for ViceHook
-    const auto l = list({{"plugin", {"{exe}/plugins/"}}, {"plain", {"{mods}/"}}});
-    CHECK(installer::updates(*l).size() == 1 && put("plain", "1.0", {{"p.asi", "p"}}).ok && installer::updates(*l).size() == 1);
-    CHECK(put("plugin", "1.0", {{"@vise/plugins/plugin.asi", "a"}, {"@vise/plugins/plugin.ini", "i"}}).ok && installer::updates(*l).empty());
-    CHECK(!p.has("mods/plugin.asi") && !p.has("mods/plugin.ini") && p.get("plugins/plugin.asi") == "a");
+    const auto l = list({{"vicehook", {"{mods}/"}}, {"plugin", {"{exe}/plugins/"}}, {"plain", {"{mods}/"}}});
+    CHECK(put("plain", "1.0", {{"p.asi", "p"}}).ok && installer::updates(*l).empty() && installer::behind(*l) == 1);
+    installer::use(*l);
+    CHECK(installer::finish(5000) && installer::behind(*l) == 0);
+    CHECK(!p.has("mods/plugin.asi") && !p.has("mods/plugin.ini") && p.get("plugins/plugin.asi") == "a" && p.get("plugins/plugin.ini") == "i" && p.has("mods/p.asi"));
 }

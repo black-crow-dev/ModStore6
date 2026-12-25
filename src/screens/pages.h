@@ -7,6 +7,7 @@
 #include "core/strings.h"
 #include "core/text.h"
 #include "store/catalogue.h"
+#include "store/installer.h"
 #include "store/list.h"
 #include "ui/theme.h"
 #include "ui/ui.h"
@@ -25,7 +26,7 @@ struct Page {
 struct SearchState {
     std::string text, category;      // category "": all
     Order order = Order::Popular;
-    bool alone = false, noAdult = false, noVise = false;   // only mods that need no other; none marked 18+; none made for VISE
+    bool alone = false, noAdult = false, mine = false;   // only mods that need no other; none marked 18+; none made for the one the player doesn't use
     bool keys = false;               // the on-screen keyboard is up
     enum Panel { None, Category, Sort, Filters } panel = None;   // the choices that are open under the field
 };
@@ -37,11 +38,13 @@ struct Shelves {                     // what is worked out once from a list
 };
 
 struct Dialog {                      // a question over the page
-    enum Kind { None, Install, Replace, Lacks, Remove, Disable, GoBack, Self } kind = None;
-    std::string id;                  // of the mod
+    enum Kind { None, Install, Replace, Lacks, Remove, Disable, GoBack, Self, Choose, Change } kind = None;
+    std::string id;                  // of the mod; Change: the one to install then, if any
     ui::Id focus = 0;                // where the focus was
     bool keeps = false;              // Remove: some settings stay
     bool hook = false;               // Install: update ViceHook too, where there is a newer one
+    Base base = Base::None;          // Change: to this one
+    std::shared_ptr<const installer::Shift> shift;   // what that takes
 };
 
 struct Screens {
@@ -83,6 +86,14 @@ float actions(Screens& s, ui::Ui& ui, const Mod& m, float x, float y, float widt
 void toggle(Screens& s, ui::Ui& ui, const std::string& id, bool on);   // enables or disables, asking first where it matters
 void ask(Screens& s, ui::Ui& ui, Dialog::Kind kind, const std::string& id);
 void answer(Screens& s, ui::Ui& ui);            // draws the question that is open
+void changeTo(Screens& s, ui::Ui& ui, Base base, const std::string& then = {});   // asks; then: a mod to install after it
+const char* nameOf(Base base);
+Base otherThan(Base base);
+bool canUse(const Screens& s, Base base);       // the store can put it here, or it is there
+
+// choose.cpp
+void choose(Screens& s, ui::Ui& ui);            // VISE or ViceHook, side by side
+float running(Screens& s, ui::Ui& ui, float x, float y, float w);   // what the mods run on, over the installed ones; the height
 
 // self.cpp: the new version of the store itself
 float selfButton(Screens& s, ui::Ui& ui, float right, float y);   // its width, 0 when there is none

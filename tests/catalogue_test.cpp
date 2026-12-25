@@ -115,9 +115,9 @@ TEST("mods made for VISE go where ViceHook looks for them, with what they need")
     CHECK(l && l->mods.size() == 6 && l->listed == 9);
     if (!l || l->mods.size() != 6) return;
     const Mod *plugin = l->find("plugin"), *script = l->find("script"), *luau = l->find("viceluau"), *modules = l->find("vise-modules");
-    CHECK(plugin && plugin->vise && !wantsNewerVise(*plugin) && plugin->newest().rules[0].to == "x.asi" && plugin->needs.size() == 1 && plugin->needs[0].id == "vicehook");
-    CHECK(script && wantsNewerVise(*script) && script->newest().rules[0].to == "scripts/" && script->needs.size() == 3);
-    CHECK(l->find("unknown") && !wantsNewerVise(*l->find("unknown")) && l->find("unknown")->newest().rules[0].to == "packages/a/");
+    CHECK(plugin && plugin->vise && !wantsNewer(*l, *plugin) && plugin->newest().rules[0].to == "x.asi" && plugin->needs.size() == 1 && plugin->needs[0].id == "vicehook");
+    CHECK(script && wantsNewer(*l, *script) && script->newest().rules[0].to == "scripts/" && script->needs.size() == 3);
+    CHECK(l->find("unknown") && !wantsNewer(*l, *l->find("unknown")) && l->find("unknown")->newest().rules[0].to == "packages/a/");
     CHECK(luau && luau->hidden && luau->versions.size() == 2 && luau->newest().name == "0.31.0" && luau->needs[0].least == "0.31.0");
     CHECK(luau && luau->newest().rules[0].from == "bin/ViceLuau.asi" && luau->newest().sha256 == l->find("vicehook")->newest().sha256);
     CHECK(modules && modules->hidden && modules->newest().rules[0].to == "scripts/lib/" && modules->needs[0].id == "viceluau");

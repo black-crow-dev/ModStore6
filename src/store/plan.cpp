@@ -115,20 +115,28 @@ bool ours(std::string_view path) {
 
 bool allowed(std::string_view place) {
     if (!safePath(place) || ours(place)) return false;
-    if (placeKey(head(place)) != "@vise") return true;
+    if (placeKey(head(place)) != "@vise" || vise::program(place)) return true;
     const std::string_view in = tail(place);
     const std::string folder = placeKey(head(in));
-    return !tail(in).empty() && !ours(tail(in)) && (folder == "plugins" || folder == "scripts" || folder == "packages" || folder == "mods");
+    return !tail(in).empty() && !ours(tail(in)) && (folder == "plugins" || folder == "scripts" || folder == "packages" || folder == "mods" || folder == "profiles");
+}
+
+bool stays(std::vector<Placement>& places) {
+    constexpr size_t cut = sizeof "@vise/plugins/" - 1;
+    if (std::none_of(places.begin(), places.end(), [&](const Placement& p) { return p.follows && p.to.find('/', cut) == std::string::npos && low(p.to).ends_with(".dll"); })) return false;
+    for (Placement& p : places)
+        if (p.follows) p.to.erase(0, cut);
+    return true;
 }
 
 bool plan(const std::vector<Rule>& rules, const std::vector<Zip::Entry>& files, std::vector<Placement>& out, std::string& error) {
     out.clear();
     std::unordered_map<std::string, size_t> taken;   // place -> file
-    bool home = false;   // only a rule leads to VISE's folders, never a name in the archive
+    bool follows = false, home = false;   // only a rule leads to VISE's folders, never a name in the archive
     const auto add = [&](size_t file, const std::string& to) {
         if (!allowed(to) || vise::isHome(to) != home) { error = "'" + files[file].path + "' would go to a place it may not"; return false; }
         const auto [at, fresh] = taken.emplace(placeKey(to), file);
-        if (fresh) out.push_back({file, to});
+        if (fresh) out.push_back({file, to, follows});
         else if (at->second != file) { error = "two files would go to " + to; return false; }
         return true;
     };
@@ -136,6 +144,7 @@ bool plan(const std::vector<Rule>& rules, const std::vector<Zip::Entry>& files, 
         const bool folder = rule.to.empty() || rule.to.back() == '/', many = isPattern(rule.from) || rule.from.ends_with('/');
         bool any = false;
         home = vise::isHome(rule.to);
+        follows = rule.follows;
         if (many) {
             if (!folder) { error = "'" + rule.from + "' is many files, but goes to one"; return false; }
             const std::string pattern = rule.from.ends_with('/') ? rule.from + "**" : rule.from;
@@ -162,6 +171,7 @@ bool plan(const std::vector<Rule>& rules, const std::vector<Zip::Entry>& files, 
         if (!any) { error = "'" + rule.from + "' is not in the download"; return false; }
     }
     if (out.empty()) error = "there is nothing to install";
+    stays(out);
     return !out.empty();
 }
 }  // namespace ms::store

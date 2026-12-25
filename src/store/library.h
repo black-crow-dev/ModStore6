@@ -7,6 +7,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "store/vise_home.h"
 
 namespace ms::store {
 struct PlacedFile {
@@ -19,6 +20,8 @@ struct Installed {
     std::string held;                // the version the player went back from; it isn't offered as an update again
     bool disabled = false;           // its .dll and .asi files are named .disabled, so nothing loads them
     bool all = false;                // all of its files are: scripts and data that something loads by themselves
+    bool parked = false;             // disabled by a change between VISE and ViceHook, not by the player: the way back enables it
+    Base on = Base::ViceHook;        // its files are where this one wants them; it says nothing about a mod that needs neither
     std::vector<PlacedFile> files;
     std::vector<std::string> folders = {};   // made for it; they go when they are empty
 };
@@ -54,6 +57,15 @@ struct Result {
 Result place(Installed mod, const Placing& how);
 Result remove(std::string_view id);
 Result enable(const std::vector<std::string>& ids, bool on);   // ids, or names of files put in by hand
+
+// A change between VISE and ViceHook: what is turned on and off and where the files of each mod go, all of it or nothing.
+struct Turn {
+    std::string id;                      // as above; also a file of a VISE that was put in by hand
+    bool on = true, parked = false;
+    std::vector<std::string> places;     // new ones for its files, in their order; none: they stay where they are
+    Base base = Base::None;              // whose places those are
+};
+Result turn(const std::vector<Turn>& turns);
 
 // A .dll or .asi in the mods folder that the store didn't put there.
 struct ByHand {

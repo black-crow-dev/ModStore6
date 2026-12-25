@@ -1,10 +1,17 @@
-// VISE itself, when the player has it: where it is, and which of its folders the store may fill. ViceHook doing VISE's work is
-// something else (vise_check.h).
+// What the player's mods run on: VISE or ViceHook, never both. And where VISE is, when they have it, and which of its folders
+// the store may fill.
 #pragma once
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include <vector>
 
+namespace ms::store {
+enum class Base { None, ViceHook, Vise };
+Base base();                                   // the one that is there and not turned off; VISE when both are
+const char* idOf(Base base);                   // in the list
+bool isPart(std::string_view id);              // one of the two, or something that is of no use without ViceHook
+}
 namespace ms::store::vise {
 // A place that starts with this is in a folder beside the game's program, not in mods: "@vise/plugins/x.asi".
 constexpr char kHome[] = "@vise/";
@@ -17,5 +24,10 @@ bool reachable();                              // and its folders are where the 
 std::string version();                         // "" when it doesn't say
 bool runsScripts();                            // its part for scripts is there
 bool own(std::string_view place);              // a file that VISE brings, which no mod may replace or take away
+bool program(std::string_view place);          // one of VISE that lies beside the game's program, with .disabled or the like or not
+bool canBe();                                  // the store could put VISE here
+std::vector<std::string> byHand(bool on);      // the files that load a VISE which didn't come from the store, when it is on (or off)
+bool sleeps();                                 // it is there and on since before the game started, and the game hasn't loaded it
+void look();                                   // something has changed there
 void pretend(bool there);                      // for the tests and the preview
 }

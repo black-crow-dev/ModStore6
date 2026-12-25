@@ -59,7 +59,7 @@ Lang systemLang();
     T(All, "All", "Todos") \
     T(AllMods, "All mods", "Todos os mods") \
     T(UpdatedShort, "Updated", "Atualizados") \
-    T(NoVise, "Hide VISE mods", "Ocultar mods do VISE") \
+    T(FitsMine, "Made for what I use", "Feitos para o que eu uso") \
     T(MadeForVise, "Made for VISE", "Feito para o VISE") \
     T(ViseRuns, "It was made for VISE. ViceHook runs it here, and parts of it may not work.", "Ele foi feito para o VISE. Aqui quem o roda é o ViceHook, e partes dele podem não funcionar.") \
     T(ViseNewer, "It asks for VISE {0}. ViceHook does what VISE 0.8 does, so this mod may not work.", "Ele pede o VISE {0}. O ViceHook faz o que o VISE 0.8 faz, então este mod pode não funcionar.") \
@@ -84,12 +84,46 @@ Lang systemLang();
     T(PartCore, "what needs VISE's own program", "o que precisa do programa do VISE") \
     T(PartOther, "other functions of VISE", "outras funções do VISE") \
     T(ViseIsThere, "You have VISE, but the store can't put mods into its folders here. This one has to be installed by hand.", "Você tem o VISE, mas aqui a loja não consegue colocar mods nas pastas dele. Este precisa ser instalado à mão.") \
-    T(ViseHome, "It was made for VISE, which you have. The store puts it into VISE's folders.", "Ele foi feito para o VISE, que você tem. A loja coloca ele nas pastas do VISE.") \
     T(ViseOlder, "It asks for VISE {0}, and you have {1}. Update VISE, or this mod may not work.", "Ele pede o VISE {0}, e você tem o {1}. Atualize o VISE, ou este mod pode não funcionar.") \
     T(ViseNoScripts, "It runs on VISE's plugins\\vise-luau.asi, which is missing or turned off. Without it this mod does nothing.", "Ele roda no plugins\\vise-luau.asi do VISE, que falta ou está desligado. Sem ele, este mod não faz nada.") \
+    T(ChooseTitle, "What should run your mods?", "O que vai rodar os seus mods?") \
+    T(ChooseBody, "{0} needs VISE or ViceHook. Both run mods inside the game, and only one can be on. You can change later in Installed.", "{0} precisa do VISE ou do ViceHook. Os dois rodam mods dentro do jogo, e só um pode ficar ligado. Dá para trocar depois em Instalados.") \
+    T(MadeForThis, "This mod was made for it.", "Este mod foi feito para ele.") \
+    T(RunsToo, "It runs this mod too, but parts of it may not work.", "Ele também roda este mod, mas partes dele podem não funcionar.") \
+    T(AsksNewer, "This mod asks for something newer than it has, so it may not work.", "Este mod pede algo mais novo do que ele tem, então pode não funcionar.") \
+    T(CantRun, "It can't run this mod.", "Ele não roda este mod.") \
+    T(CantBe, "The store can't put it beside the game here.", "Aqui a loja não consegue colocá-lo ao lado do jogo.") \
+    T(RunsCount, "{0} mods in the list were made for it. It also runs {1} made for the other one.", "{0} mods da lista foram feitos para ele. Ele também roda {1} feitos para o outro.") \
+    T(UseIt, "Use {0}", "Usar o {0}") \
+    T(RunsOn, "Your mods run on {0}.", "Seus mods rodam no {0}.") \
+    T(ChangeTo, "Change to {0}", "Trocar para o {0}") \
+    T(KeepOne, "Keep {0}", "Ficar com o {0}") \
+    T(AskChange, "Change to {0}?", "Trocar para o {0}?") \
+    T(AskUse, "Use {0}?", "Usar o {0}?") \
+    T(ChangeOff, "{0} is turned off. Nothing of it is deleted, and you can change back in Installed.", "O {0} é desligado. Nada dele é apagado, e dá para voltar em Instalados.") \
+    T(ChangeMoves, "{0} of your mods go along, with their settings.", "{0} dos seus mods vão junto, com as configurações.") \
+    T(ChangeMovesOne, "One of your mods goes along, with its settings.", "Um dos seus mods vai junto, com as configurações.") \
+    T(ChangeParked, "These run only on {0} and stay off until you change back: {1}.", "Estes só rodam no {0} e ficam desligados até você voltar: {1}.") \
+    T(ChangeWoken, "These are turned on again: {0}.", "Estes são ligados de novo: {0}.") \
+    T(ChangeDoubt, "These ask for more than {0} has and may not work: {1}.", "Estes pedem mais do que o {0} tem e podem não funcionar: {1}.") \
+    T(ChangeLeft, "The store didn't put these in, so it can't move them. They don't run until you change back: {0}.", "A loja não instalou estes, então não consegue movê-los. Eles não rodam até você voltar: {0}.") \
+    T(ChangeRestart, "It applies the next time you start the game.", "Vale a partir da próxima vez que você abrir o jogo.") \
+    T(ChangeGet, "Change ({0})", "Trocar ({0})") \
+    T(Change, "Change", "Trocar") \
+    T(MadeForHook, "Made for ViceHook", "Feito para o ViceHook") \
+    T(HookRuns, "It was made for ViceHook. VISE runs it here, and parts of it may not work.", "Ele foi feito para o ViceHook. Aqui quem o roda é o VISE, e partes dele podem não funcionar.") \
+    T(HookNewer, "It asks for ViceHook {0}. VISE does what ViceHook {1} does, so this mod may not work.", "Ele pede o ViceHook {0}. O VISE faz o que o ViceHook {1} faz, então este mod pode não funcionar.") \
+    T(HookFits, "It was made for ViceHook. The store looked at its files: VISE has every function it calls.", "Ele foi feito para o ViceHook. A loja olhou os arquivos: o VISE tem todas as funções que ele chama.") \
+    T(HookLacks, "It was made for ViceHook. Functions it calls that VISE doesn't have: {0}. It will probably not start.", "Ele foi feito para o ViceHook. Funções que ele chama e o VISE não tem: {0}. Provavelmente ele não vai iniciar.") \
+    T(ChooseLater, "You haven't chosen what runs your mods yet. The store asks when you install this one.", "Você ainda não escolheu o que roda os seus mods. A loja pergunta quando você instalar este.") \
+    T(OnlyOn, "This mod runs only on {0}, and you use {1}.", "Este mod só roda no {0}, e você usa o {1}.") \
+    T(OnlyOnThis, "This mod runs only on {0}.", "Este mod só roda no {0}.") \
+    T(Either, "VISE or ViceHook", "VISE ou ViceHook") \
+    T(Behind, "{0} of your mods are still set up for {1}, and you use {2}. They don't run like this.", "{0} dos seus mods ainda estão preparados para o {1}, e você usa o {2}. Assim eles não rodam.") \
+    T(MoveThem, "Move them to {0}", "Mover para o {0}") \
+    T(ViseSleeps, "VISE is on, but this game didn't load it, so its mods aren't running. You can change to ViceHook here.", "O VISE está ligado, mas este jogo não o carregou, então os mods dele não estão rodando. Você pode trocar para o ViceHook aqui.") \
     T(HookAndVise, "You have VISE. ViceHook can't run next to it: the game may crash. So the store doesn't add or turn on ViceHook here, nor mods that need it. If you no longer use VISE, remove its files (vise_core.dll and the others) from beside the game.", "Você tem o VISE. O ViceHook não pode rodar junto com ele: o jogo pode travar. Por isso a loja não adiciona nem ativa o ViceHook aqui, nem mods que precisam dele. Se você não usa mais o VISE, remova os arquivos dele (vise_core.dll e os outros) de perto do jogo.") \
-    T(BothHooks, "VISE and ViceHook are both on. Together they can crash the game or stop other mods from working.", "O VISE e o ViceHook estão ligados ao mesmo tempo. Juntos, eles podem travar o jogo ou impedir que outros mods funcionem.") \
-    T(HookOff, "Turn ViceHook off", "Desligar o ViceHook") \
+    T(BothHooks, "VISE and ViceHook are both on. Together they can crash the game or stop other mods from working. Which one do you want to keep?", "O VISE e o ViceHook estão ligados ao mesmo tempo. Juntos, eles podem travar o jogo ou impedir que outros mods funcionem. Com qual você quer ficar?") \
     T(ViseMany, "ViceHook runs 16 mods made for VISE at a time. With this one you would have {0}.", "O ViceHook roda até 16 mods feitos para o VISE por vez. Com este, você teria {0}.") \
     T(HookOlder, "{0}, which you installed by hand, is too old for this mod. The store replaces it with {1} and keeps a copy.", "{0}, que você instalou à mão, é antigo demais para este mod. A loja troca pelo {1} e guarda uma cópia.") \
     T(HookAlso, "Update ViceHook too: {0} to {1}", "Atualizar também o ViceHook: {0} para {1}") \

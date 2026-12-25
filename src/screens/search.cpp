@@ -78,7 +78,7 @@ std::vector<const Mod*> find(const Catalogue& mods, const SearchState& q) {
     }
     std::vector<const Mod*> out = choose(mods, q.category, q.order);
     std::erase_if(out, [&](const Mod* m) {
-        if ((q.alone && !m->needs.empty()) || (q.noAdult && m->adult) || (q.noVise && m->vise)) return true;
+        if ((q.alone && !m->needs.empty()) || (q.noAdult && m->adult) || (q.mine && (m->elsewhere || (mods.vise ? m->hook : m->vise)))) return true;
         return std::any_of(words.begin(), words.end(), [&](const std::string& w) { return m->search.find(w) == std::string::npos; });
     });
     if (!words.empty()) {   // those with it in the name first; the chosen order holds within each part
@@ -144,7 +144,9 @@ float picks(Screens& s, Ui& ui, float x, float y, float w) {
     size_t at = 0;
     for (size_t i = 0; i < s.shelves.categories.size(); i++)
         if (s.shelves.categories[i].first == q.category) at = i + 1;
-    const int filters = q.alone + q.noAdult + q.noVise;
+    const bool chosen = base() != Base::None;
+    if (!chosen) q.mine = false;
+    const int filters = q.alone + q.noAdult + q.mine;
     float cx = x;
     if (pick(ui, id("pick", SearchState::Category), cx, y, tr(S::CategoryWord), q.category.empty() ? tr(S::AnyCategory) : categoryName(q.category), q.category.empty() ? nullptr : lookOf(q.category).icon,
              q.panel == SearchState::Category, !q.category.empty())) open(SearchState::Category, id("in", at));
@@ -156,7 +158,7 @@ float picks(Screens& s, Ui& ui, float x, float y, float w) {
         if (link(ui, id("reset"), cx + ui.c.measure(tr(S::Clear), {.size = 18, .weight = 600}).w + 28, y + 5, tr(S::Clear))) {
             q.category.clear();
             q.order = Order::Popular;
-            q.alone = q.noAdult = q.noVise = false;
+            q.alone = q.noAdult = q.mine = false;
             ui.focus(id("pick", SearchState::Category));
             ui.redraw();
         }
@@ -178,8 +180,8 @@ float picks(Screens& s, Ui& ui, float x, float y, float w) {
             for (int i = 0; i < 4; i++)
                 if (choice(ui, id("order", i), place(i), tr(kOrders[i]), "", static_cast<int>(q.order) == i ? "\uE73E" : " ", static_cast<int>(q.order) == i)) { q.order = static_cast<Order>(i); done(); }
         } else {
-            const struct { S name; bool& on; } all[] = {{S::Alone, q.alone}, {S::NoAdult, q.noAdult}, {S::NoVise, q.noVise}};
-            for (int i = 0; i < 3; i++)
+            const struct { S name; bool& on; } all[] = {{S::Alone, q.alone}, {S::NoAdult, q.noAdult}, {S::FitsMine, q.mine}};
+            for (int i = 0; i < (chosen ? 3 : 2); i++)
                 if (choice(ui, id("only", i), place(i), tr(all[i].name), "", nullptr, all[i].on)) { all[i].on = !all[i].on; ui.redraw(); }
         }
     }

@@ -42,11 +42,21 @@ bool has(const json& o, const char* key) {
 bool ends(const std::string& s, const char* with) { return s.ends_with(with); }
 
 // "{mods}/x" to "x". Anything else is outside the mods folder, but VISE's own folders have a counterpart there for ViceHook.
-bool inMods(const std::string& place, std::string& out, bool vise = false) {
+struct Reads { bool onVise = false, vise = false, hook = false, itself = false; };   // the side; made for one of the two; it is VISE
+bool inMods(const std::string& place, std::string& out, const Reads& how) {
+    const bool vise = how.vise;
     if (place.starts_with("{mods}/")) {
         out = place.substr(7);
         if (vise::isHome(out)) return false;
-    } else if (vise && place.starts_with("{exe}/") && vise::reachable()) {   // the player has VISE: right there
+        // The scripts of ViceHook are not those of VISE.
+        if (how.onVise && how.hook) {
+            if (lower(out).starts_with("scripts/")) return false;
+            out = std::string(vise::kHome) + "plugins/" + out;
+        }
+    } else if (how.itself && place.starts_with("{exe}/")) {
+        out = vise::kHome + place.substr(6);
+        if (out == vise::kHome) return true;
+    } else if (vise && place.starts_with("{exe}/") && how.onVise) {   // right there
         const std::string in = place.substr(6), folder = in.substr(0, in.find('/') + 1);
         if (folder != "plugins/" && folder != "scripts/" && folder != "packages/" && folder != "mods/") return false;
         out = vise::home(in);
@@ -59,7 +69,7 @@ bool inMods(const std::string& place, std::string& out, bool vise = false) {
     return plain.empty() || safePath(plain);
 }
 
-bool readVersion(const json& j, Version& v, bool vise) {
+bool readVersion(const json& j, Version& v, const Reads& how) {
     if (!j.is_object() || has(j, "installer") || has(j, "launch") || has(j, "ini")) return false;
     if (const auto a = j.find("available"); a != j.end() && a->is_boolean() && !a->get<bool>()) return false;
     v.name = str(j, "version");
@@ -89,13 +99,17 @@ bool readVersion(const json& j, Version& v, bool vise) {
         if (!r.is_object() || has(r, "program") || has(r, "web")) return false;   // programs of their own
         Rule rule{str(r, "from"), {}};
         const std::string to = str(r, "to");
-        if (rule.from.empty() || !inMods(to, rule.to, vise)) return false;
+        if (rule.from.empty() || !inMods(to, rule.to, how)) return false;
+        rule.follows = how.onVise && how.hook && to.starts_with("{mods}/");
         rule.plugins = to.starts_with("{exe}/plugins/") && !vise::isHome(rule.to);
         if (rule.plugins && rule.to.find('/') == std::string::npos && ends(lower(rule.to.empty() ? rule.from : rule.to), ".dll")) return false;
         v.rules.push_back(std::move(rule));
     }
     for (const std::string& k : strings(j, "keep_on_update"))
-        if (std::string in; inMods(k, in, vise) && !in.empty()) v.keep.push_back(lower(in));
+        if (std::string in; inMods(k, in, how) && !in.empty()) {
+            v.keep.push_back(lower(in));
+            if (how.onVise && how.hook && k.starts_with("{mods}/")) v.keep.push_back(lower(k.substr(7)));   // where it stays in mods
+        }
     v.changes = english(j, "changelog");
     return true;
 }
@@ -103,10 +117,6 @@ bool readVersion(const json& j, Version& v, bool vise) {
 // ViceHook runs VISE's plugins since 0.13.0. Its ViceLuau.asi runs VISE's scripts, which may use the modules that come with VISE.
 constexpr char kLuau[] = "viceluau", kModules[] = "vise-modules";
 bool throughHook(Mod& m, const json& newest) {
-    if (vise::reachable()) {   // VISE runs it itself, and has a ViceHook of its own for those that ask for both
-        std::erase_if(m.needs, [](const Need& n) { return n.id == "vicehook"; });
-        return true;
-    }
     bool any = false, scripts = false;
     for (const json& r : newest["install"]) {
         any = any || str(r, "to").starts_with("{exe}/");
@@ -155,7 +165,7 @@ json part(const json& whole, const char* id, const char* name, const char* summa
     return out;
 }
 
-bool readMod(const json& j, Mod& m) {
+bool readMod(const json& j, Mod& m, bool onVise, const std::unordered_set<std::string>& hooked) {
     if (!j.is_object()) return false;
     m.id = str(j, "id");
     m.name = str(j, "name");
@@ -180,10 +190,14 @@ bool readMod(const json& j, Mod& m) {
             if (str(n, "id") == "vise") { m.vise = true; m.viseLeast = str(n, "min"); }
             else m.needs.push_back({str(n, "id"), str(n, "min")});
         }
+    const bool itself = m.id == "vise", hooks = hooked.contains(m.id);
+    if ((itself && !onVise) || (m.id == "vicehook" && onVise)) return false;   // each belongs to its own side
+    m.hook = hooks && !m.vise;
+    const Reads how{onVise, m.vise, hooks, itself};
     if (const auto c = j.find("claims"); c != j.end() && c->is_object()) {
         m.hotkeys = strings(*c, "hotkeys");
         for (const std::string& f : strings(*c, "files"))
-            if (std::string in; inMods(f, in, m.vise) && !in.empty()) m.claims.push_back(lower(in));
+            if (std::string in; inMods(f, in, how) && !in.empty()) m.claims.push_back(lower(in));
     }
     m.conflicts = strings(j, "conflicts");
     m.downloads = number(j, "downloads");
@@ -202,10 +216,14 @@ bool readMod(const json& j, Mod& m) {
     });
     for (size_t i = 0; i < order.size() && m.versions.size() < 5; i++) {
         Version v;
-        if (readVersion(*order[i], v, m.vise)) m.versions.push_back(std::move(v));
+        if (readVersion(*order[i], v, how)) m.versions.push_back(std::move(v));
         else if (i == 0) return false;
     }
-    if (m.versions.empty() || (m.vise && !throughHook(m, *order[0]))) return false;
+    if (m.versions.empty() || (m.vise && !onVise && !throughHook(m, *order[0]))) return false;
+    if (onVise && !itself) {   // VISE has a ViceHook of its own for those that ask for that
+        std::erase_if(m.needs, [](const Need& n) { return n.id == "vicehook"; });
+        if (m.vise || hooks) m.needs.insert(m.needs.begin(), {"vise", m.viseLeast});
+    }
     const std::string said = lower(m.name + " " + m.summary + " " + m.description);
     for (const char* word : {"18+", "nude", "nudity", "nsfw", "naked"}) m.adult = m.adult || said.find(word) != std::string::npos;
     m.sortName = lower(m.name);
@@ -220,9 +238,14 @@ const Mod* Catalogue::find(std::string_view id) const {
     return i == index.end() ? nullptr : &mods[i->second];
 }
 
-bool wantsNewerVise(const Mod& mod) {
-    if (mod.vise && vise::reachable()) return !mod.viseLeast.empty() && !vise::version().empty() && compareVersions(mod.viseLeast, vise::version()) > 0;
+bool wantsNewer(const Catalogue& list, const Mod& mod) {
+    if (list.vise && mod.vise) return !mod.viseLeast.empty() && !vise::version().empty() && compareVersions(mod.viseLeast, vise::version()) > 0;
+    if (list.vise) return mod.hook && !mod.hookLeast.empty() && !list.bridge.empty() && compareVersions(mod.hookLeast, list.bridge) > 0;
     return mod.vise && compareVersions(mod.viseLeast, "0.9") >= 0;   // ViceHook 0.31 does what VISE 0.8 does
+}
+std::shared_ptr<const Catalogue> side(const Catalogue& list, bool vise) {
+    const Catalogue* is = list.vise == vise || !list.other ? &list : list.other;
+    return {list.both.lock(), is};
 }
 
 bool signedByAviary(std::string_view json, std::string_view signature) { return hash::ed25519(json, signature, kAviaryKey); }
@@ -276,27 +299,48 @@ int compareVersions(std::string_view a, std::string_view b) {
     return 0;
 }
 
-std::shared_ptr<const Catalogue> parse(std::string_view text, std::string& error) {
-    const json j = json::parse(text, nullptr, false);
-    if (!j.is_object() || !j.contains("mods") || !j["mods"].is_array()) { error = "it is not a list of mods"; return nullptr; }
-    if (number(j, "schema") != 1) { error = "it is in a newer format; the store needs an update"; return nullptr; }
-    auto list = std::make_shared<Catalogue>();
-    list->generated = str(j, "generated");
+namespace {
+struct Both { Catalogue hook, vise; };
+
+// The mods that need ViceHook, or a mod that does, and the newest ViceHook that takes.
+std::unordered_set<std::string> onHook(const json& mods, std::unordered_map<std::string, std::string>& least) {
+    std::unordered_set<std::string> out;
+    for (bool more = true; more;) {
+        more = false;
+        for (const json& m : mods) {
+            if (!m.is_object()) continue;
+            const auto needs = m.find("requires");
+            if (needs == m.end() || !needs->is_array()) continue;
+            const std::string id = str(m, "id");
+            for (const json& n : *needs) {
+                if (!n.is_object()) continue;
+                const std::string of = str(n, "id"), min = of == "vicehook" ? str(n, "min") : least[of];
+                if (of != "vicehook" && !out.contains(of)) continue;
+                more = out.insert(id).second || more;
+                if (std::string& has = least[id]; !min.empty() && (has.empty() || compareVersions(min, has) > 0)) { has = min; more = true; }
+            }
+        }
+    }
+    return out;
+}
+
+void fill(Catalogue& list, const json& mods, const std::unordered_set<std::string>& hooked, const std::unordered_map<std::string, std::string>& least) {
     std::vector<Mod> all;
     std::unordered_map<std::string, size_t> at;
     const auto add = [&](const json& entry, bool hidden) {
         Mod m;
-        if (!readMod(entry, m) || at.contains(m.id)) return;
+        if (!readMod(entry, m, list.vise, hooked) || at.contains(m.id)) return;
         m.hidden = hidden;
+        if (const auto i = least.find(m.id); i != least.end()) m.hookLeast = i->second;
         at.emplace(m.id, all.size());
         all.push_back(std::move(m));
     };
-    for (const json& entry : j["mods"]) {
-        list->listed++;
+    for (const json& entry : mods) {
+        list.listed++;
         add(entry, false);
     }
-    for (const json& entry : j["mods"]) {
-        if (!entry.is_object()) continue;
+    for (const json& entry : mods) {
+        if (!entry.is_object() || list.vise) continue;
         if (str(entry, "id") == "vicehook") add(part(entry, kLuau, "ViceLuau", "The part of ViceHook that runs scripts made for VISE."), true);
         if (str(entry, "id") == "vise") add(part(entry, kModules, "VISE script modules", "Modules from VISE that scripts made for it can use."), true);
     }
@@ -306,7 +350,10 @@ std::shared_ptr<const Catalogue> parse(std::string_view text, std::string& error
         int& state = known[id];
         if (state) return state != 3;
         const auto i = at.find(id);
-        if (i == at.end()) { state = 3; return false; }
+        if (i == at.end()) {   // a player who has VISE needs no list for that
+            state = list.vise && id == "vise" && vise::reachable() ? 2 : 3;
+            return state == 2;
+        }
         state = 1;
         bool ok = true;
         for (const Need& n : all[i->second].needs) ok = fine(n.id) && ok;
@@ -314,9 +361,49 @@ std::shared_ptr<const Catalogue> parse(std::string_view text, std::string& error
         return ok;
     };
     for (Mod& m : all)
-        if (fine(m.id)) list->mods.push_back(m);
-    for (size_t i = 0; i < list->mods.size(); i++) list->index.emplace(list->mods[i].id, i);
-    if (list->mods.empty()) { error = "none of its mods can be installed"; return nullptr; }
-    return list;
+        if (fine(m.id)) list.mods.push_back(m);
+}
+void index(Catalogue& list) {
+    for (size_t i = 0; i < list.mods.size(); i++) list.index.emplace(list.mods[i].id, i);
+}
+void lend(Catalogue& to, const Catalogue& from, size_t count) {   // what only runs on the other one is shown too
+    for (size_t i = 0; i < count; i++) {
+        if (from.mods[i].hidden || to.find(from.mods[i].id)) continue;
+        to.mods.push_back(from.mods[i]);
+        to.mods.back().elsewhere = true;
+    }
+}
+}  // namespace
+
+std::shared_ptr<const Catalogue> parse(std::string_view text, std::string& error) {
+    const json j = json::parse(text, nullptr, false);
+    if (!j.is_object() || !j.contains("mods") || !j["mods"].is_array()) { error = "it is not a list of mods"; return nullptr; }
+    if (number(j, "schema") != 1) { error = "it is in a newer format; the store needs an update"; return nullptr; }
+    std::unordered_map<std::string, std::string> least;
+    const std::unordered_set<std::string> hooked = onHook(j["mods"], least);
+    auto both = std::make_shared<Both>();
+    both->vise.vise = true;
+    both->vise.other = &both->hook;
+    both->hook.other = &both->vise;
+    for (const json& m : j["mods"])
+        if (m.is_object() && str(m, "id") == "vise")
+            if (const auto all = m.find("versions"); all != m.end() && all->is_array())
+                for (const json& v : *all)
+                    if (const auto p = v.is_object() ? v.find("provides") : v.end(); v.is_object() && p != v.end() && p->is_array())
+                        for (const json& one : *p)
+                            if (one.is_object() && str(one, "id") == "vicehook" && compareVersions(str(one, "version"), both->vise.bridge) > 0) both->vise.bridge = str(one, "version");
+    for (Catalogue* list : {&both->hook, &both->vise}) {
+        list->generated = str(j, "generated");
+        list->both = both;
+        fill(*list, j["mods"], hooked, least);
+        index(*list);
+    }
+    const size_t hooks = both->hook.mods.size(), vises = both->vise.mods.size();
+    lend(both->hook, both->vise, vises);
+    lend(both->vise, both->hook, hooks);
+    index(both->hook);
+    index(both->vise);
+    if (both->hook.mods.empty()) { error = "none of its mods can be installed"; return nullptr; }
+    return {both, vise::reachable() ? &both->vise : &both->hook};
 }
 }  // namespace ms::store

@@ -13,12 +13,14 @@
 #include "core/hash.h"
 #include "core/log.h"
 #include "core/paths.h"
+#include "core/pe.h"
 #include "core/port.h"
 #include "core/strings.h"
 #include "core/text.h"
 #include "core/zip.h"
 #include "net/http.h"
 #include "store/library.h"
+#include "store/list.h"
 #include "store/plan.h"
 #include "store/vise_check.h"
 #include "store/vise_home.h"
@@ -32,6 +34,8 @@ struct Task {
     std::vector<Mod> mods;              // the version to install is the first of each
     std::string held;
     enum { Install, Remove, Switch } kind = Install;
+    std::shared_ptr<const Catalogue> list;   // of Install
+    std::vector<std::string> came;      // parts of the new base that this has put in, still asleep
     Agreed agreed;
     bool on = true;
     std::vector<std::string> wake;      // mods to switch: those needed, and for Switch the mod itself
@@ -122,14 +126,19 @@ bool bringsHook(const std::vector<std::string>& ids) {   // enabling these: mods
     });
 }
 bool bringsHook(const Mod& m) {
-    return m.id == "vicehook" || std::any_of(m.newest().rules.begin(), m.newest().rules.end(), [](const Rule& r) {
+    return m.id != "vise" && (m.id == "vicehook" || std::any_of(m.newest().rules.begin(), m.newest().rules.end(), [](const Rule& r) {
         return isHook(r.to.empty() || r.to.back() == '/' ? r.to + r.from.substr(r.from.rfind('/') + 1) : r.to);
-    });
+    }));
 }
 // The pages don't offer this. Here it is made sure of, also for "Update all" and for what is enabled along with something else.
 void guard(const Task& t) {
-    if (!vise::there() || t.kind == Task::Remove || (t.kind == Task::Switch && !t.on)) return;
+    if (!vise::there() || t.agreed.base == Base::ViceHook || t.kind == Task::Remove || (t.kind == Task::Switch && !t.on)) return;
     if (bringsHook(t.wake) || std::any_of(t.mods.begin(), t.mods.end(), [](const Mod& m) { return bringsHook(m); })) throw Problem{tr(S::HookAndVise), {}};
+}
+void guardVise(const Task& t) {   // and the other way round
+    if (t.agreed.base != Base::None || t.kind == Task::Remove || (t.kind == Task::Switch && !t.on) || base() != Base::ViceHook) return;
+    const bool wakes = std::find(t.wake.begin(), t.wake.end(), "vise") != t.wake.end();
+    if (wakes || std::any_of(t.mods.begin(), t.mods.end(), [](const Mod& m) { return m.id == "vise"; })) throw Problem{tr(S::BothHooks), {}};
 }
 
 struct Package {
@@ -154,28 +163,43 @@ void read(Package& p, const Mod& m, const fs::path& file) {
     if (!plan(v.rules, p.entries, p.places, error)) bad();
 }
 
-// A mod made for VISE is looked at before anything else is downloaded, so the player can still say no.
+// What a mod made for ViceHook calls and the ViceHook of VISE hasn't got: it would not start.
+uint32_t missing(std::string_view plugin, const std::unordered_set<std::string>& has) {
+    uint32_t n = 0;
+    if (!has.empty())
+        for (const std::string& f : pe::imports(plugin, "ViceHook.dll")) n += !has.contains(f);
+    return n;
+}
+// A mod made for the other one is looked at before it changes anything, so the player can still say no.
 void check(Task& t) {
+    if (!t.list || t.mods.empty() || t.mods.back().id != t.id || !t.mods.back().leans()) return;
     const Mod& m = t.mods.back();
-    if (!m.vise || m.id != t.id || vise::reachable()) return;
-    report(t, Phase::Downloading, m.name, 0);
+    const bool onVise = t.list->vise;
+    if (onVise == m.vise) return;
+    std::unordered_set<std::string> has;
+    if (onVise) {
+        for (const char* tail : {"", ".disabled"})
+            if (has.empty()) has = pe::exports(files::read(library::where(std::string("@vise/ViceHook.dll") + tail), 32u << 20).value_or(""));
+    }
+    report(t, Phase::Downloading, m.name, t.before);
     const fs::path file = download(t, m, m.newest());
     Package p;
     read(p, m, file);
     uint32_t lacks = 0;
     for (const Placement& place : p.places) {
         const Zip::Entry& entry = p.entries[place.file];
-        if (!vise::matters(place.to) || entry.size > (32u << 20)) continue;
+        if (!(onVise ? isPlugin(place.to) : vise::matters(place.to)) || entry.size > (32u << 20)) continue;
         std::string data;
         if (!p.packed) data = files::read(file).value_or("");
         else if (!p.zip.extract(entry, [&](const void* part, size_t size) { data.append(static_cast<const char*>(part), size); return true; })) continue;
-        lacks |= vise::inFile(place.to, data);
+        if (onVise) lacks += missing(data, has);
+        else lacks |= vise::inFile(place.to, data);
     }
-    vise::remember(m.newest().sha256, lacks);
+    vise::remember(m.newest().sha256, onVise, lacks);
     if (lacks && !t.agreed.anyway && !library::now()->find(m.id)) throw Problem{{}, {}, false, lacks};
 }
 
-void one(Task& t, const Mod& m) {
+void one(Task& t, const Mod& m, bool asleep = false) {   // asleep: a part of the new base, which is turned on together with the change
     const Version& v = m.newest();
     report(t, Phase::Downloading, m.name, t.before);
     const fs::path file = download(t, m, v);
@@ -184,17 +208,17 @@ void one(Task& t, const Mod& m) {
     Package package;
     read(package, m, file);
     auto& [zip, packed, entries, places] = package;
-    if (vise::there() && std::any_of(places.begin(), places.end(), [](const Placement& p) { return isHook(p.to); })) throw Problem{tr(S::HookAndVise), {}};
+    if (vise::there() && !asleep && m.id != "vise" && std::any_of(places.begin(), places.end(), [](const Placement& p) { return isHook(p.to); })) throw Problem{tr(S::HookAndVise), {}};
 
     const fs::path staging = paths::data() / L"staging" / wide(m.id);
     std::error_code e;
     fs::remove_all(staging, e);
-    Installed mod{m.id, m.name, m.author, v.name, v.released, m.id == t.id, m.id == t.id ? t.held : "", false, false, {}, {}};
+    Installed mod{m.id, m.name, m.author, v.name, v.released, m.id == t.id, m.id == t.id ? t.held : "", asleep, asleep && m.id == "vise", false, (t.list ? t.list->vise : vise::reachable()) ? Base::Vise : Base::ViceHook, {}, {}};
     const auto have = library::now();
     const Installed* had = have->find(m.id);
     for (const Placement& p : places) {
-        // Some bring copies of VISE's own files. Those of the player's VISE stay as they are.
-        if (vise::own(p.to) && GetFileAttributesW(library::where(p.to).c_str()) != INVALID_FILE_ATTRIBUTES &&
+        // Some bring copies of VISE's own files. Those that are there, with VISE or with ViceHook, stay as they are.
+        if (!isPart(m.id) && (vise::own(p.to) || (m.vise && vise::own(vise::kHome + p.to))) && GetFileAttributesW(library::where(p.to).c_str()) != INVALID_FILE_ATTRIBUTES &&
             !(had && std::any_of(had->files.begin(), had->files.end(), [&](const PlacedFile& f) { return placeKey(f.path) == placeKey(p.to); }))) continue;
         if (t.cancelled) { fs::remove_all(staging, e); throw Problem{{}, {}, true}; }
         const fs::path to = staging / fs::path(wide(p.to)).make_preferred();
@@ -211,14 +235,29 @@ void one(Task& t, const Mod& m) {
         if (!ok) { fs::remove_all(staging, e); throw Problem{tr(S::ErrorUnpack), {}}; }
         mod.files.push_back({p.to, packed ? sum.done() : v.sha256, entries[p.file].size});
     }
-    const library::Result r = library::place(std::move(mod), {staging, v.keep, t.agreed.replace == Replace::All || (t.agreed.replace == Replace::Own && m.id == t.id) || (t.agreed.newHook && m.id == "vicehook")});
+    const library::Result r = library::place(std::move(mod), {staging, v.keep, asleep || t.agreed.replace == Replace::All || (t.agreed.replace == Replace::Own && m.id == t.id) || (t.agreed.newHook && m.id == "vicehook")});
     fs::remove_all(staging, e);
     if (!r.byHand.empty()) throw Problem{{}, r.byHand};
     // Two can come from one download, such as ViceHook and ViceLuau.
     const bool again = std::any_of(&m + 1, std::as_const(t.mods).data() + t.mods.size(), [&](const Mod& other) { return other.newest().sha256 == v.sha256; });
-    if (!again || !r.ok) DeleteFileW(file.c_str());
+    if (!asleep && (!again || !r.ok)) DeleteFileW(file.c_str());   // of those asleep the player may yet be asked about the mod
     if (!r.ok) throw Problem{r.error, {}};
+    if (asleep && !had) t.came.push_back(m.id);
     if (!again) t.before += v.size;
+}
+
+void drop(const Mod& m) { DeleteFileW((paths::data() / L"downloads" / wide(m.newest().sha256)).c_str()); }
+
+// The change itself, once everything it takes is there: all of it at once.
+void change(Task& t) {
+    if (t.agreed.base == Base::None) return;
+    Shift s = shift(*t.list);
+    for (const std::string& id : t.came)   // also what only the mod that is still to come needs
+        if (std::none_of(s.turns.begin(), s.turns.end(), [&](const library::Turn& x) { return x.id == id; })) s.turns.push_back({id, true});
+    if (s.turns.empty()) return;
+    const library::Result r = library::turn(s.turns);
+    if (!r.ok) throw Problem{r.error, {}};
+    log("install: mods run on %s from the next start; %zu go along, %zu sleep", idOf(t.agreed.base), s.carried, s.parked.size());
 }
 
 void work() {
@@ -241,6 +280,7 @@ void work() {
         bool done = false;
         try {
             guard(*t);
+            guardVise(*t);
             if (t->kind == Task::Switch) {
                 const library::Result r = library::enable(t->wake, t->on);
                 done = r.ok;
@@ -250,8 +290,18 @@ void work() {
                 done = r.ok;
                 problem.text = r.error;
             } else {
-                check(*t);
+                const bool changes = t->agreed.base != Base::None;
+                const bool onVise = t->list && t->list->vise;
+                if (!onVise) check(*t);
+                // What the new base brings comes first, and does nothing until the change.
+                if (changes)
+                    for (const Mod& m : t->mods)
+                        if (isPart(m.id)) one(*t, m, true);
+                if (onVise) check(*t);   // this one takes a look at the ViceHook that VISE brings
+                change(*t);
+                t->came.clear();
                 for (const Mod& m : t->mods) {
+                    if (changes && isPart(m.id)) { drop(m); continue; }
                     // Another task may have brought what this one needs in the meantime.
                     const auto have = library::now();
                     const Installed* is = m.id == t->id ? nullptr : have->find(m.id);
@@ -268,6 +318,7 @@ void work() {
             log("install: %s: %s", t->id.c_str(), e.what());
             problem.text = tr(S::ErrorWrite);
         }
+        if (!done) for (const std::string& id : t->came) library::remove(id);   // nothing has changed yet, and nothing is left of it
         {
             std::lock_guard lock(s.lock);
             if (done || problem.quiet) s.progress.erase(t->id);
@@ -280,7 +331,7 @@ void work() {
                 p.agreed = t->agreed;
             }
         }
-        if (!done) log("install: %s: %s", t->id.c_str(), problem.quiet ? "cancelled" : problem.lacks ? "ViceHook doesn't have all it uses; asking" : problem.files.empty() ? "failed" : "files put there by hand are in the way; asking");
+        if (!done) log("install: %s: %s", t->id.c_str(), problem.quiet ? "cancelled" : problem.lacks ? "not all it uses is there; asking" : problem.files.empty() ? "failed" : "files put there by hand are in the way; asking");
         tell();
     }
 }
@@ -320,6 +371,7 @@ bool finish(unsigned ms) {
 
 namespace {
 fs::path hookFile() { return paths::mods() / L"ViceHook.dll"; }
+bool there(const fs::path& p) { return GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES; }
 }  // namespace
 
 bool bothHooks() { return vise::there() && GetFileAttributesW(hookFile().c_str()) != INVALID_FILE_ATTRIBUTES; }
@@ -353,16 +405,13 @@ bool isByHand(const Mod& mod) {
 
 bool hasUpdate(const Mod& mod, const Installed& is) {
     const Version& v = mod.newest();
-    // Installed for ViceHook, and now the player has VISE, or the other way round: it has to go to the other folders.
-    const auto home = [](const auto& all, auto place) { return std::any_of(all.begin(), all.end(), [&](const auto& x) { return vise::isHome(place(x)); }); };
-    if (mod.vise && home(v.rules, [](const Rule& r) { return r.to; }) != home(is.files, [](const PlacedFile& f) { return f.path; })) return true;
     return v.name != is.version && v.name != is.held && (v.released != is.released ? v.released > is.released : compareVersions(v.name, is.version) > 0);
 }
 std::vector<const Mod*> updates(const Catalogue& list) {
     std::vector<const Mod*> out;
     const auto have = library::now();
     for (const Installed& is : have->mods)
-        if (const Mod* m = is.disabled ? nullptr : list.find(is.id); m && hasUpdate(*m, is) && !clashes(list, *m)) out.push_back(m);
+        if (const Mod* m = is.disabled ? nullptr : list.find(is.id); m && !m->elsewhere && hasUpdate(*m, is) && !clashes(list, *m)) out.push_back(m);
     return out;
 }
 const Version* earlier(const Mod& mod, const Installed& is) {
@@ -380,6 +429,7 @@ void goBack(const Mod& mod) {
     t->held = mod.newest().name;
     t->total = to->size;
     t->mods.push_back(mod);
+    t->list = list::now().mods;
     t->mods[0].versions = {*to};
     add(std::move(t));
 }
@@ -437,8 +487,11 @@ Outline outline(const Catalogue& list, const Mod& mod) {
                     if (id != m.id && std::find(o.asleep.begin(), o.asleep.end(), id) == o.asleep.end()) o.asleep.push_back(id);
                 return;
             }
-            if (!is && isByHand(m)) {
-                const std::string has = m.id == "vicehook" ? files::version(hookFile()) : "";
+            if (!is && m.id == "vise" && (!vise::byHand(true).empty() || !vise::byHand(false).empty())) return;   // theirs, whatever its version
+            fs::path hook = hookFile();
+            if (m.id == "vicehook" && !there(hook)) hook += L".disabled";   // put in by hand, and off while VISE is on
+            if (!is && (isByHand(m) || (m.id == "vicehook" && there(hook)))) {
+                const std::string has = m.id == "vicehook" ? files::version(hook) : "";
                 if (has.empty()) o.byHand.push_back(least.empty() ? m.name : m.name + " " + least);
                 if (has.empty() || compareVersions(has, least) >= 0) return;
                 o.older.push_back(m.name + " " + has);
@@ -451,7 +504,7 @@ Outline outline(const Catalogue& list, const Mod& mod) {
     };
     visit(mod);
     const auto comes = [&](std::string_view id) { return std::any_of(o.mods.begin(), o.mods.end(), [&](const Mod* m) { return m->id == id; }); };
-    if (const Mod* hook = list.find("vicehook"); hook && leasts.contains("vicehook") && !comes("vicehook") && !vise::there()) {
+    if (const Mod* hook = list.find("vicehook"); hook && !list.vise && leasts.contains("vicehook") && !comes("vicehook") && base() == Base::ViceHook) {
         const Installed* is = have->find("vicehook");
         o.hookHas = is ? is->version : isByHand(*hook) ? files::version(hookFile()) : "";
         if (!o.hookHas.empty() && compareVersions(hook->newest().name, o.hookHas) > 0) {
@@ -463,7 +516,7 @@ Outline outline(const Catalogue& list, const Mod& mod) {
                 if (counted.insert(m->newest().sha256).second) o.hookSize += m->newest().size;
         }
     }
-    if (mod.vise && !vise::reachable() && !have->find(mod.id)) {
+    if (mod.vise && !list.vise && !have->find(mod.id)) {
         int plugins = 1;
         for (const Installed& is : have->mods)
             if (const Mod* m = is.disabled ? nullptr : list.find(is.id); m && m->vise)
@@ -471,6 +524,7 @@ Outline outline(const Catalogue& list, const Mod& mod) {
         if (plugins > 16) o.vise = plugins;
     }
     for (const Installed& is : have->mods) {
+        if (is.id == (list.vise ? "vicehook" : "vise")) continue;   // off on this side
         const Mod* other = list.find(is.id);
         const bool clash = std::any_of(o.mods.begin(), o.mods.end(), [&](const Mod* m) {
             return m->id != is.id && (std::find(m->conflicts.begin(), m->conflicts.end(), is.id) != m->conflicts.end() ||
@@ -481,18 +535,160 @@ Outline outline(const Catalogue& list, const Mod& mod) {
     return o;
 }
 
+namespace {
+// Where a file of a mod goes on the other side: by the rule that brought it, which is the same one in both lists.
+std::string carried(const std::vector<Rule>& from, const std::vector<Rule>& to, const std::string& place) {
+    const std::string key = placeKey(place), name = key.substr(key.rfind('/') + 1);
+    size_t best = 0, which = from.size();
+    for (size_t i = 0; i < from.size() && i < to.size(); i++) {
+        const std::string a = placeKey(from[i].to);
+        const bool folder = a.empty() || a.back() == '/';
+        if (folder ? !key.starts_with(a) : key != a) continue;
+        const std::string last = from[i].from.substr(from[i].from.rfind('/') + 1);
+        const size_t score = 1 + a.size() * 2 + (!folder ? 4000 : placeKey(last) == name ? 2000 : last.empty() || matches(last, name) ? 1 : 0);
+        if (score > best) { best = score; which = i; }
+    }
+    if (which == from.size()) return place;
+    const std::string& a = from[which].to, &b = to[which].to;
+    return a.empty() || a.back() == '/' ? b + (b.empty() || b.back() == '/' ? place.substr(a.size()) : "") : b;
+}
+const Version& versionOf(const Mod& m, const std::string& name) {
+    for (const Version& v : m.versions)
+        if (v.name == name) return v;
+    return m.newest();
+}
+std::vector<std::string> placesOn(const Mod& from, const Mod& to, const Installed& is) {
+    const Version &a = versionOf(from, is.version), &b = versionOf(to, is.version);
+    std::vector<Placement> out;
+    std::vector<std::string> places;
+    for (const PlacedFile& f : is.files) {
+        const std::string place = carried(a.rules, b.rules, f.path);
+        out.push_back({0, place, vise::isHome(place) && !vise::isHome(f.path) && std::any_of(b.rules.begin(), b.rules.end(), [](const Rule& r) { return r.follows; })});
+    }
+    stays(out);
+    for (Placement& p : out) places.push_back(std::move(p.to));
+    return places;
+}
+bool leans(const Catalogue& list, const std::string& id) {
+    const Mod* m = list.find(id);
+    return m && m->leans();
+}
+}  // namespace
+
+size_t behind(const Catalogue& list) {
+    const Base now = base();
+    if (now == Base::None || (now == Base::Vise) != list.vise) return 0;
+    size_t n = 0;
+    for (const Installed& is : library::now()->mods)
+        n += !is.disabled && is.on != now && !isPart(is.id) && leans(list, is.id) && !list.find(is.id)->elsewhere;
+    return n;
+}
+
+Shift shift(const Catalogue& to) {
+    Shift s;
+    if (!to.other) return s;
+    const Catalogue& from = *to.other;
+    const Base base = to.vise ? Base::Vise : Base::ViceHook;
+    const auto have = library::now();
+    std::vector<library::Turn> off, on, move, park;
+    std::set<std::string> counted, wanted{idOf(base)};
+    const auto part = [&](const Mod& m) {
+        if (!counted.insert(m.id).second) return;
+        s.parts.push_back(&m);
+        if (counted.insert(m.newest().sha256).second) s.size += m.newest().size;
+    };
+    // The one it goes to, from the store or from the player's own hand.
+    const bool hookFileOn = GetFileAttributesW(hookFile().c_str()) != INVALID_FILE_ATTRIBUTES;
+    const bool hookFileOff = GetFileAttributesW((hookFile().wstring() + L".disabled").c_str()) != INVALID_FILE_ATTRIBUTES;
+    const bool byStore = have->find(idOf(base)) != nullptr;
+    const std::vector<std::string> viseOn = vise::byHand(true), viseOff = vise::byHand(false);
+    const bool byHand = to.vise ? !viseOn.empty() || !viseOff.empty() : hookFileOn || hookFileOff;
+    if (const Mod* m = to.find(idOf(base)); m && !byStore && !byHand) part(*m);
+    if (to.vise) {
+        if (hookFileOn && !have->find("vicehook")) off.push_back({"ViceHook.dll", false});
+        if (!byStore && viseOn.empty()) for (const std::string& f : viseOff) on.push_back({f, true});
+    } else {
+        for (const std::string& f : viseOn) off.push_back({f, false});
+        if (!byStore && !hookFileOn && hookFileOff) on.push_back({"ViceHook.dll", true});
+    }
+    for (const Installed& is : have->mods) {
+        if (isPart(is.id)) continue;
+        const Mod *there = to.find(is.id), *here = from.find(is.id);
+        if (!there && !here) {
+            if (is.on != base && !is.disabled && std::any_of(is.files.begin(), is.files.end(), [](const PlacedFile& f) { return placeKey(f.path).ends_with(".asi"); })) s.left.push_back(is.name);
+            continue;
+        }
+        if (!leans(to, is.id) && !leans(from, is.id)) continue;
+        const bool runs = there && !there->elsewhere, wakes = is.disabled && is.parked;
+        if (!runs) {
+            if (!is.disabled) { park.push_back({is.id, false, true}); s.parked.push_back(is.name); }
+            continue;
+        }
+        library::Turn t{is.id, !is.disabled || wakes, false, {}, base};
+        if (is.on != base && here) t.places = placesOn(*here, *there, is);
+        if (t.on) {
+            if (is.on != base) s.carried++;
+            if (wakes) s.woken.push_back(is.name);
+            if (is.on != base && wantsNewer(to, *there)) s.doubtful.push_back(is.name);
+            const Outline o = outline(to, *there);
+            for (const Mod* m : o.mods)
+                if (m != there && isPart(m->id)) part(*m);
+            for (const Need& n : there->needs) {   // scripts need the part of ViceHook that runs them
+                wanted.insert(n.id);
+                if (const Mod* m = to.find(n.id)) for (const Need& also : m->needs) wanted.insert(also.id);
+            }
+        }
+        if (is.on != base || wakes) move.push_back(std::move(t));
+    }
+    for (const Installed& is : have->mods) {
+        if (!isPart(is.id)) continue;
+        const bool mine = (is.id == "vise") == to.vise, wants = mine && (wanted.contains(is.id) || is.parked);
+        if (wants && is.disabled) on.push_back({is.id, true});
+        else if (!mine && !is.disabled) off.push_back({is.id, false, true});
+    }
+    if (to.vise)
+        for (const library::ByHand& h : library::byHand())
+            if (!h.disabled && placeKey(h.file).ends_with(".asi")) s.left.push_back(h.file);
+    // First what goes, so that what comes finds its place free. Those that sleep are last: a file they share goes with the others.
+    for (auto* group : {&off, &on, &move, &park}) for (library::Turn& t : *group) s.turns.push_back(std::move(t));
+    return s;
+}
+
+void use(const Catalogue& to) {
+    auto t = std::make_shared<Task>();
+    t->list = side(to, to.vise);
+    t->agreed.base = to.vise ? Base::Vise : Base::ViceHook;
+    t->id = idOf(t->agreed.base);
+    const Shift s = shift(to);
+    t->total = s.size;
+    for (const Mod* m : s.parts) t->mods.push_back(*m);
+    add(std::move(t));
+}
+
 void install(const Catalogue& list, const Mod& mod, const Agreed& agreed) {
     auto t = std::make_shared<Task>();
     const Outline o = outline(list, mod);
     t->id = mod.id;
+    t->list = side(list, list.vise);
     t->agreed = agreed;
     t->total = o.size;
     t->wake = o.asleep;
+    if (agreed.base != Base::None)   // what the mods that are there already need on that side comes first
+        for (const Mod* m : shift(list).parts)
+            if (std::find(o.mods.begin(), o.mods.end(), m) == o.mods.end()) { t->mods.push_back(*m); t->total += m->newest().size; }
     if (agreed.newHook && !o.hookNew.empty()) {
         for (const Mod* m : newHook(list)) t->mods.push_back(*m);
         t->total += o.hookSize;
     }
-    for (const Mod* m : o.mods) t->mods.push_back(*m);
+    const auto have = library::now();
+    const Installed* is = have->find(mod.id);
+    const bool stays = agreed.base != Base::None && is && is->version == mod.newest().name;   // it only goes along
+    for (const Mod* m : o.mods)
+        if (m != &mod || !stays) t->mods.push_back(*m);
+    if (stays) {
+        t->total -= std::min(t->total, mod.newest().size);
+        if (is->disabled) t->wake.push_back(mod.id);
+    }
     add(std::move(t));
 }
 void remove(const std::string& id) {

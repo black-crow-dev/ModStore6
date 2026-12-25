@@ -79,9 +79,9 @@ Shelves arrange(const Catalogue& mods, int day) {
     s.popular = front(Order::Popular);
     // Featured: three of the fifteen most downloaded that have a picture, others each day.
     std::vector<const Mod*> good;
-    const auto fits = [](const Mod& m) {   // for this player: those made for VISE, or those that need ViceHook
-        if (!vise::there()) return !m.vise;
-        return m.vise ? vise::reachable() : std::none_of(m.needs.begin(), m.needs.end(), [](const Need& n) { return n.id == "vicehook"; });
+    const Base now = base();
+    const auto fits = [&](const Mod& m) {   // for this player: none made for the one they don't use; before they have chosen, all
+        return now == Base::None || !(m.elsewhere || (now == Base::Vise ? m.hook || (m.vise && !mods.vise) : m.vise));
     };
     for (const Mod* m : s.popular)
         if (!m->images.empty() && !m->framework && fits(*m) && good.size() < 15) good.push_back(m);

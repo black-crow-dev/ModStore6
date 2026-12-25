@@ -11,6 +11,7 @@ struct Case { const char* name; std::function<void()> run; };
 std::vector<Case>& cases();
 int& failures();
 extern std::wstring gamePath;   // --game: the player's own game file, "" when not given
+extern int rounds, seed;               // --rounds, --seed: how long the random tests go on, and where they begin
 void removeAll(const std::filesystem::path& folder);   // waits a moment for a virus scanner to let go of its files
 struct Add { Add(const char* name, std::function<void()> run) { cases().push_back({name, std::move(run)}); } };
 }

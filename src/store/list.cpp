@@ -6,6 +6,7 @@
 #include "core/log.h"
 #include "core/paths.h"
 #include "net/http.h"
+#include "store/vise_home.h"
 
 namespace ms::store::list {
 namespace {
@@ -123,8 +124,10 @@ void begin(bool withCopy) {
 }
 }  // namespace
 
-State now() {
+State now() {   // the side changes with what the player uses
+    const bool vise = vise::reachable();
     std::lock_guard lock(g_lock);
+    if (g_state.mods && g_state.mods->vise != vise) g_state.mods = side(*g_state.mods, vise);
     return g_state;
 }
 void open(void (*changed)()) {
