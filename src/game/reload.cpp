@@ -36,7 +36,8 @@ template <class F> F function(const char* name) {
     return m ? reinterpret_cast<F>(reinterpret_cast<void*>(GetProcAddress(m, name))) : nullptr;
 }
 
-// ViceHook loads copies from a folder that is new each time, so after a reload none of the paths from before is left.
+// ViceHook loads copies from a folder that is new each time, so after a reload none of the paths from before is left. It makes
+// GetModuleFileName say that a copy is the file in mods, so Windows is asked which file is behind the module's memory.
 std::set<std::wstring> loaded() {
     std::set<std::wstring> out;
     std::vector<HMODULE> modules(2048);
@@ -45,7 +46,7 @@ std::set<std::wstring> loaded() {
     modules.resize(std::min<size_t>(modules.size(), bytes / sizeof(HMODULE)));
     for (const HMODULE m : modules) {
         wchar_t path[1024];
-        const DWORD n = GetModuleFileNameW(m, path, 1024);
+        const DWORD n = K32GetMappedFileNameW(GetCurrentProcess(), m, path, 1024);
         if (n > 4 && n < 1024 && _wcsicmp(path + n - 4, L".asi") == 0) out.insert(path);
     }
     return out;

@@ -45,7 +45,7 @@ void* stack(const char* type = "rage__fwuiStackPanel") {
 void* layout(const char* outer = "rage__fwuiStackPanel") {
     void *holder = stack(outer), *list = make();
     append(holder, list);
-    for (int i = 0; i < 6; i++) append(list, element(i == 5 ? "pm_setting" : "pm_another", i == 5 ? kSettingsLabel : 0x1000 + i));
+    for (int i = 0; i < 6; i++) append(list, element(i == 5 ? "pm_setting" : "pm_another", kGameLabels[i]));
     append(list, stack());
     return list;
 }
@@ -100,6 +100,13 @@ void* widgets(void* list) {
     std::vector<void*> all = g_rows;
     all.push_back(panel(0x631AD00, {}));
     return panel(0x631AD00, all);
+}
+void takeOut(size_t i) {   // as Remove Store does: the widget leaves the list that is on the screen
+    void* list = g_list;
+    void** children = at<void**>(list, kChildren);
+    for (size_t k = i; k + 1 < at<uint32_t>(list, kChildCount); k++) children[k] = children[k + 1];
+    at<uint32_t>(list, kChildCount)--;
+    g_rows.erase(g_rows.begin() + i);
 }
 uint32_t labelOf(size_t i) { return at<uint32_t>(at<void**>(g_rows[i], kChildren)[2], kLabel); }
 uint32_t iconOf(size_t i) { return at<uint32_t>(at<void**>(g_rows[i], kChildren)[1], kTexture); }
@@ -163,6 +170,27 @@ TEST("only a press on our own row is taken") {
     CHECK(g_reachedGame == 7 && g_presses == 1);
     select(99);                                 // nothing selected
     CHECK(route(nullptr, accept()) == 0 && g_presses == 1);
+}
+
+TEST("our row works when another mod takes rows of the game out") {
+    reset();
+    open(layout());
+    for (size_t left = 6; left-- > 2;) {   // Store first, as Remove Store does, then more of them
+        takeOut(left == 5 ? 2 : 0);
+        for (size_t i = 0; i < left; i++) { select(i); CHECK(route(nullptr, accept()) == 0); }
+        g_presses = 0;
+        select(left);
+        CHECK(labelOf(left) == text::kRow && route(nullptr, accept()) == 1 && g_presses == 1);
+    }
+    // Taken out before we look for the list.
+    reset();
+    void* list = layout();
+    parse(nullptr, list, nullptr);
+    at<void*>(child(list, 1), kNextSibling) = child(list, 3);
+    attach(nullptr, panel(0x631AD00, {widgets(list)}), 0);
+    CHECK(g_rows.size() == 6 && labelOf(5) == text::kRow && labelOf(4) == kSettingsLabel);
+    select(5);
+    CHECK(route(nullptr, accept()) == 1 && g_presses == 1);
 }
 
 TEST("rows of other mods stay theirs") {

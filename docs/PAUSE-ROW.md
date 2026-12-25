@@ -14,6 +14,8 @@ Several mods add rows with the same functions of the game, so:
 - our row goes last, after the rows of other mods;
 - its name ends in `~MS`, because two rows with one name light up together;
 - our row is found by its label, never by its place;
+- a mod may take out rows of the game (Remove Store does). Which row is selected is told from those that are left, known by
+  their labels;
 - it is given its text after the other mods are done, and the rows of others are never touched.
 
 If any check fails, the pause menu stays as the game makes it, the log says why, and the hotkey still opens the store.

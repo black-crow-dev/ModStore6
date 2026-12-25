@@ -31,6 +31,8 @@ constexpr size_t kChildCount = 0x16C, kChildren = 0x170, kLabel = 0x198, kResolv
 constexpr LONG kSelectedLook = 0x2000;
 
 constexpr uint32_t kSettingsLabel = 0x2226FB22;
+// The game's own rows, in their order; the third is Store. The labels are the same in every language.
+constexpr uint32_t kGameLabels[] = {0x8860E613, 0xA08ABCF1, 0x487E79D9, 0x0D50921B, 0x343AA933, kSettingsLabel};
 constexpr uint64_t kIconSet = 0xF12C8D5E71C5119B;
 constexpr uint32_t kSettingsIcon[2] = {0xEEEF2841, 0xB832F9A3}, kOurIcon[2] = {0x49F450F8, 0x93D02962};   // plain, selected
 constexpr char kMark[] = "~MS";   // the end of our copy's name; tells it from every other row
@@ -151,6 +153,19 @@ bool shows(void* row, uint32_t label) {
     return each(row, 0, visit);
 }
 
+// Which of the game's own rows this is; -1 for a row of a mod.
+int gameRow(void* row) {
+    int which = -1;
+    auto visit = [&which](void* w) {
+        if (kind(w) != kTextKind && kind(w) != kTextKind2) return false;
+        for (int i = 0; i < kGameRows; i++)
+            if (at<uint32_t>(w, kLabel) == kGameLabels[i]) which = i;
+        return which >= 0;
+    };
+    each(row, 0, visit);
+    return which;
+}
+
 void* findList(void* widget, int depth, int& looked) {
     if (!widget || depth > 32 || ++looked > 4096 || !g_isPanel(widget)) return nullptr;
     const uint32_t n = at<uint32_t>(widget, kChildCount);
@@ -163,7 +178,7 @@ void* findList(void* widget, int depth, int& looked) {
             rows++;
             settings = settings || shows(children[i], kSettingsLabel);
         }
-    if (rows >= kGameRows && settings) return widget;
+    if (rows >= 3 && settings) return widget;   // a mod may have taken some of the game's rows out already
     for (uint32_t i = 0; i < n; i++)
         if (void* found = findList(children[i], depth + 1, looked)) return found;
     return nullptr;
@@ -201,7 +216,8 @@ void dress(void* list) {
 }
 
 // A row's first child is its highlight bar. The bars of rows that aren't selected all have one style; the selected one's
-// differs. Only the game's own rows are compared: a row of another mod may have a look of its own.
+// differs. Only the game's own rows are compared: a row of another mod may have a look of its own. Not all six have to be
+// there: Remove Store takes one out.
 bool styleOf(void* row, uint32_t& style) {
     if (!isRow(row) || at<uint32_t>(row, kChildCount) < 1) return false;
     void** children = at<void**>(row, kChildren);
@@ -214,19 +230,21 @@ bool ourRowIsSelected() {
     if (!list || !g_isPanel(list)) return false;
     const uint32_t n = at<uint32_t>(list, kChildCount);
     void** children = at<void**>(list, kChildren);
-    if (!children || n < kGameRows + 1 || n > 64) return false;
-    uint32_t plain = 0, ours = 0;
+    if (!children || n < 3 || n > 64) return false;
+    uint32_t plain = 0, ours = 0, seen = 0;   // seen: one bit for each of the game's rows
     int rows = 0;
     bool found = false;
     for (uint32_t i = 0; i < n; i++) {
         uint32_t style;
         if (!styleOf(children[i], style)) continue;
         if (shows(children[i], text::kRow)) { ours = style; found = true; continue; }
-        if (rows >= kGameRows) continue;
+        const int which = gameRow(children[i]);
+        if (which < 0 || (seen & (1u << which))) continue;   // the second Settings is a copy that a mod made
+        seen |= 1u << which;
         if (rows++ == 0) plain = style;
         else if (style != plain) return false;   // one of the game's rows is the selected one
     }
-    return found && rows == kGameRows && ours != plain;
+    return found && rows >= 2 && ours != plain;   // of one alone, it can't be told which of the two is selected
 }
 
 // ---- the hooks: each step guarded, and the game's own function always called ----
