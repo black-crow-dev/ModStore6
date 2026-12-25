@@ -26,7 +26,10 @@ void draw(Screens& s, Ui& ui, const Row& row, const Rect& r) {
     const float sww = std::max(ui.buttonWidth(tr(S::Enable)), ui.buttonWidth(tr(S::Disable))), rw = ui.buttonWidth(remove, true);
     const std::string update = tr(S::Update);
     const float uw = row.fresh ? ui.buttonWidth(update) + 12 : 0;
-    const float buttons = row.hand ? sww : uw + sww + 12 + rw;
+    const std::string adopt = tr(S::Adopt);
+    const bool can = row.hand && row.mod && !row.disabled && installer::isByHand(*row.mod) && !(row.mod->vise && installer::viseThere());
+    const float aw = can ? ui.buttonWidth(adopt) + 12 : 0;
+    const float buttons = row.hand ? aw + sww : uw + sww + 12 + rw;
     const Id me = id(row.id, 300);
     const Rect open{r.x, r.y, r.w - buttons - 40, r.h};
     c.fill(r, row.mod && ui.lit(me) ? kCardHover : kCard, kRadius);
@@ -42,7 +45,7 @@ void draw(Screens& s, Ui& ui, const Row& row, const Rect& r) {
     c.text({x, r.y + 16, w, 32}, row.name, {.size = 22, .color = row.disabled ? kSoft : kText, .weight = 600});
     c.text({x, r.y + 50, w, 26}, row.line, {.size = 17, .color = kFaint});
 
-    const installer::Progress p = installer::of(row.id);
+    const installer::Progress p = installer::of(row.hand && row.mod ? row.mod->id : row.id);
     std::string state;
     Color ink = kSoft;
     if (p.phase == installer::Phase::Failed) { state = p.error; ink = kBad; }
@@ -69,7 +72,8 @@ void draw(Screens& s, Ui& ui, const Row& row, const Rect& r) {
         if (installer::outline(*s.mods, *row.mod).mods.size() > 1) ask(s, ui, Dialog::Install, row.id);
         else installer::install(*s.mods, *row.mod);
     }
-    bx += uw;
+    if (can && ui.button(id(row.id, 304), {bx, by, aw - 12, 50}, adopt)) ask(s, ui, Dialog::Install, row.mod->id);
+    bx += uw + aw;
     if (ui.button(id(row.id, 301), {bx, by, sww, 50}, sw)) toggle(s, ui, row.id, row.disabled);
     if (!row.hand && ui.button(id(row.id, 302), {bx + sww + 12, by, rw, 50}, remove, false, "\uE74D")) ask(s, ui, Dialog::Remove, row.id);
 }

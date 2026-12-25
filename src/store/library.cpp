@@ -56,6 +56,10 @@ bool isSettings(std::string_view path) {
         if (s.ends_with(e)) return true;
     return false;
 }
+bool isPlayers(std::string_view path) {   // only ever settings, never a mod's own data
+    const std::string s = placeKey(path);
+    return s.ends_with(".ini") || s.ends_with(".cfg") || s.ends_with(".conf") || s.ends_with(".toml");
+}
 bool changed(const Installed& m, const PlacedFile& f) { return hash::sha256(at(fileNow(m, f))) != f.sha256; }
 
 std::string text(const json& j, const char* key) { const auto i = j.find(key); return i != j.end() && i->is_string() ? i->get<std::string>() : ""; }
@@ -343,6 +347,9 @@ Result place(Installed mod, const Placing& how) {
     }
     Result r;
     Change change;
+    const auto kept = [&how](const std::string& path) {
+        return std::any_of(how.keep.begin(), how.keep.end(), [&](const std::string& p) { return matches(p.ends_with('/') ? p + "**" : p, path); });
+    };
     std::set<std::string> stays;
     for (const PlacedFile& f : mod.files) {
         const std::string key = placeKey(f.path), place = fileNow(mod, f);
@@ -356,12 +363,13 @@ Result place(Installed mod, const Placing& how) {
             const auto mine = old.find(key);
             if (const Installed* other = ownerOf(*before, place, mod.id)) { r.error = tr(S::ErrorShared, {other->name, f.path}); return r; }
             if (mine == old.end()) {
+                // What the player set up before the store came stays as it is. Data such as .json has to fit the new version.
+                if (kept(f.path) || isPlayers(f.path)) continue;
                 if (!how.replace) { r.byHand.push_back(place); continue; }
                 change.move(target, at(change.backup(place)));
             } else {
-                const bool keep = std::any_of(how.keep.begin(), how.keep.end(), [&](const std::string& p) { return matches(p.ends_with('/') ? p + "**" : p, f.path); });
                 const bool touched = is != mine->second->sha256;
-                if (keep || (touched && isSettings(f.path))) continue;   // the player's settings
+                if (kept(f.path) || (touched && isSettings(f.path))) continue;   // the player's settings
                 change.move(target, at(touched ? change.backup(place) : change.trash(place)));
             }
         }

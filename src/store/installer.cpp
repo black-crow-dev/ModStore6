@@ -28,7 +28,8 @@ struct Task {
     std::vector<Mod> mods;              // the version to install is the first of each
     std::string held;
     enum { Install, Remove, Switch } kind = Install;
-    bool replace = false, on = true;
+    Replace replace = Replace::Ask;
+    bool on = true;
     std::vector<std::string> wake;      // mods to switch: those needed, and for Switch the mod itself
     uint64_t total = 0, before = 0;     // before: bytes of the mods that are done
     std::atomic<bool> cancelled{false};
@@ -149,7 +150,7 @@ void one(Task& t, const Mod& m) {
         if (!ok) { fs::remove_all(staging, e); throw Problem{tr(S::ErrorUnpack), {}}; }
         mod.files.push_back({p.to, packed ? sum.done() : v.sha256, entries[p.file].size});
     }
-    const library::Result r = library::place(std::move(mod), {staging, v.keep, t.replace});
+    const library::Result r = library::place(std::move(mod), {staging, v.keep, t.replace == Replace::All || (t.replace == Replace::Own && m.id == t.id)});
     fs::remove_all(staging, e);
     if (!r.byHand.empty()) throw Problem{{}, r.byHand};
     // Two can come from one download, such as ViceHook and ViceLuau.
@@ -294,6 +295,15 @@ bool viseThere() {
     return there;
 }
 
+std::string handVersion(const Mod& mod) {
+    if (mod.id == "vicehook") return fileVersion(hookFile());
+    for (const Rule& r : mod.newest().rules) {
+        if (!isPlugin(r.from) || r.from.find_first_of("*?[{") != std::string::npos) continue;
+        return fileVersion(paths::mods() / wide(r.to.empty() || r.to.back() == '/' ? r.to + r.from.substr(r.from.rfind('/') + 1) : r.to));
+    }
+    return {};
+}
+
 bool isByHand(const Mod& mod) {
     if (library::now()->find(mod.id)) return false;
     if (mod.id == "vicehook") return GetFileAttributesW(hookFile().c_str()) != INVALID_FILE_ATTRIBUTES;   // its menu is a choice
@@ -409,7 +419,7 @@ Outline outline(const Catalogue& list, const Mod& mod) {
     return o;
 }
 
-void install(const Catalogue& list, const Mod& mod, bool replace) {
+void install(const Catalogue& list, const Mod& mod, Replace replace) {
     auto t = std::make_shared<Task>();
     const Outline o = outline(list, mod);
     t->id = mod.id;

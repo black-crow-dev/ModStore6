@@ -132,6 +132,24 @@ TEST("a mod is installed, updated and removed; the player's settings stay") {
     CHECK(library::waiting() == 0 && !m.has("ModStore/trash"));
 }
 
+TEST("taking over a mod that was put in by hand keeps its settings and a copy of the rest") {
+    Mods m;
+    m.put("A.dll", "by hand");
+    m.put("A/a.ini", "volume=11");
+    m.put("A/data.json", "old data");
+    m.put("A/my.txt", "mine");
+    const Content fresh = {{"A.dll", "one"}, {"A/a.ini", "volume=5"}, {"A/data.json", "new data"}, {"A/keep.dat", "x"}};
+    library::Result r = put(m, "a", "1", fresh);
+    CHECK(!r.ok && r.byHand == (std::vector<std::string>{"A.dll", "A/data.json"}) && m.get("A.dll") == "by hand");   // settings aren't asked about
+    r = put(m, "a", "1", fresh, true);
+    CHECK(r.ok && m.get("A.dll") == "one" && m.get("A/a.ini") == "volume=11" && m.get("A/data.json") == "new data" && m.get("A/my.txt") == "mine");
+    size_t copies = 0;
+    for (const auto& f : fs::recursive_directory_iterator(m.root / "ModStore" / "backup")) copies += f.is_regular_file();
+    CHECK(copies == 2);
+    CHECK(put(m, "a", "2", {{"A.dll", "two"}, {"A/a.ini", "volume=6"}, {"A/data.json", "new data"}}).ok && m.get("A/a.ini") == "volume=11");
+    CHECK(library::remove("a").ok && !m.has("A.dll") && m.get("A/a.ini") == "volume=11" && m.get("A/my.txt") == "mine");
+}
+
 TEST("files put in by hand are never replaced without a yes, and a copy is kept") {
     Mods m;
     m.put("A.dll", "by hand");

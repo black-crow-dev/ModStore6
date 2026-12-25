@@ -93,7 +93,14 @@ Lang systemLang();
     T(Waiting, "Waiting", "Na fila") \
     T(DownloadingNow, "Downloading {0}", "Baixando {0}") \
     T(InstallingNow, "Installing {0}", "Instalando {0}") \
-    T(IsByHand, "You already have this mod. It wasn't installed by the store.", "Você já tem este mod. Ele não foi instalado pela loja.") \
+    T(IsByHand, "You have this mod, installed by hand. If you replace it, the store keeps it up to date from then on.", "Você já tem este mod, instalado à mão. Se você substituir, a loja passa a cuidar das atualizações dele.") \
+    T(ReplaceWith, "Replace with {0} ({1})", "Substituir pela {0} ({1})") \
+    T(AskAdopt, "Replace your {0}?", "Substituir o seu {0}?") \
+    T(AdoptBody, "The store's version {0} takes the place of the one you installed by hand. From then on you update, disable and remove it here.", "A versão {0} da loja entra no lugar da que você instalou à mão. A partir daí você atualiza, desativa e remove por aqui.") \
+    T(AdoptFrom, "Yours is version {0}.", "A sua é a versão {0}.") \
+    T(AdoptNewer, "Yours is version {0}, newer than the one in the store. You would go back to {1}.", "A sua é a versão {0}, mais nova que a da loja. Você voltaria para a {1}.") \
+    T(AdoptKeeps, "Your .ini settings stay. The files that are replaced are kept in ModStore\\backup.", "Suas configurações em .ini ficam como estão. Os arquivos trocados ficam guardados em ModStore\\backup.") \
+    T(Adopt, "Let the store manage it", "Passar para a loja") \
     T(AskInstall, "Install {0}?", "Instalar {0}?") \
     T(AlsoInstalls, "It needs these mods, which are installed too: {0}.", "Ele precisa destes mods, que também serão instalados: {0}.") \
     T(NeedsByHand, "You already have these, installed by hand. Check that they are at least this new: {0}.", "Você já tem estes, instalados à mão. Confira se são pelo menos desta versão: {0}.") \

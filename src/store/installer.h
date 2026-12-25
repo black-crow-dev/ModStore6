@@ -37,9 +37,13 @@ std::vector<const Mod*> updates(const Catalogue& list);      // those there are,
 const Version* earlier(const Mod& mod, const Installed& is);  // the version before the installed one, if the list still has it
 void goBack(const Mod& mod);             // to that one
 bool isByHand(const Mod& mod);          // its main files are there, but not from the store
+std::string handVersion(const Mod& mod);   // the version those files give for themselves, "" when they don't
 
 bool viseThere();                       // VISE itself is beside the game: mods made for it belong there
-void install(const Catalogue& list, const Mod& mod, bool replace = false);
+// Files that didn't come from the store are only replaced with a yes: Ask stops for one, Own has it for this mod, All also for
+// the mods it needs.
+enum class Replace { Ask, Own, All };
+void install(const Catalogue& list, const Mod& mod, Replace replace = Replace::Ask);
 void remove(const std::string& id);
 void enable(const Catalogue* list, const std::string& id, bool on);   // with the disabled mods it needs, when on
 std::vector<std::string> asleep(const Catalogue* list, const std::string& id);   // those

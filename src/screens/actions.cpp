@@ -118,15 +118,16 @@ float actions(Screens& s, Ui& ui, const Mod& m, float x, float y, float w) {
         return at - y;
     }
     if (m.vise && installer::viseThere()) return note(ui, x, at, w, tr(S::ViseIsThere), kWarn);
-    if (ui.button(main, {x, at, w, tall}, tr(S::InstallSize, {sizeText(m.newest().size)}), true, "\uE896")) {
+    const bool hand = !library::waits(m.id) && installer::isByHand(m);
+    if (ui.button(main, {x, at, w, tall}, hand ? tr(S::ReplaceWith, {m.newest().name, sizeText(m.newest().size)}) : tr(S::InstallSize, {sizeText(m.newest().size)}), true, "\uE896")) {
         const installer::Outline o = installer::outline(*s.mods, m);
-        if (m.vise || o.mods.size() > 1 || !o.byHand.empty() || !o.conflicts.empty() || !o.asleep.empty()) ask(s, ui, Dialog::Install, m.id);
+        if (hand || m.vise || o.mods.size() > 1 || !o.byHand.empty() || !o.conflicts.empty() || !o.asleep.empty()) ask(s, ui, Dialog::Install, m.id);
         else installer::install(*s.mods, m);
     }
     at += tall;
     if (library::waits(m.id)) at += pending(ui, m, x, at, w, S::RestartToDrop);
     if (m.vise) at += 12 + ui.c.text({x, at + 12, w, 0}, aboutVise(m), {.size = 17, .color = wantsNewerVise(m) ? kWarn : kSoft, .lines = 5}).h;
-    if (!library::waits(m.id) && installer::isByHand(m)) at += 10 + note(ui, x, at + 10, w, tr(S::IsByHand), kWarn);
+    if (hand) at += 10 + note(ui, x, at + 10, w, tr(S::IsByHand), kWarn);
     return at - y;
 }
 
@@ -141,10 +142,19 @@ void answer(Screens& s, Ui& ui) {
     struct Line { std::string text; Color ink; };
     std::vector<Line> lines;
     std::string title, yes;
+    bool adopts = false;   // it takes the place of one that was put in by hand
     if (d.kind == Dialog::Install && m) {
         const installer::Outline o = installer::outline(*s.mods, *m);
-        title = tr(S::AskInstall, {name});
-        yes = tr(S::InstallSize, {sizeText(o.size)});
+        adopts = installer::isByHand(*m);
+        title = tr(adopts ? S::AskAdopt : S::AskInstall, {name});
+        yes = adopts ? tr(S::ReplaceWith, {m->newest().name, sizeText(o.size)}) : tr(S::InstallSize, {sizeText(o.size)});
+        if (adopts) {
+            const std::string has = installer::handVersion(*m);
+            const bool newer = !has.empty() && compareVersions(has, m->newest().name) > 0;
+            lines.push_back({tr(S::AdoptBody, {m->newest().name}) + (has.empty() || newer ? "" : " " + tr(S::AdoptFrom, {has})), kSoft});
+            if (newer) lines.push_back({tr(S::AdoptNewer, {has, m->newest().name}), kWarn});
+            lines.push_back({tr(S::AdoptKeeps), kSoft});
+        }
         std::vector<std::string> also;
         for (const Mod* one : o.mods)
             if (one != m) also.push_back(one->name + " " + one->newest().name);
@@ -194,7 +204,7 @@ void answer(Screens& s, Ui& ui) {
     for (const Line& l : lines) y += c.text({box.x + 40, y, inner, 0}, l.text, {.size = 20, .color = l.ink, .lines = 7}).h + 14;
     y = box.bottom() - 36 - 54;
     const float a = ui.buttonWidth(yes), b = ui.buttonWidth(tr(S::Cancel));
-    ui.firstFocus(d.kind == Dialog::Install ? id("yes") : id("no"));   // one press too many must not cost anything
+    ui.firstFocus(d.kind == Dialog::Install && !adopts ? id("yes") : id("no"));   // one press too many must not cost anything
     const bool agreed = ui.button(id("yes"), {box.right() - 40 - a, y, a, 54}, yes, true);
     const bool no = ui.button(id("no"), {box.right() - 40 - a - 14 - b, y, b, 54}, tr(S::Cancel)) || ui.in.back;
     if (!agreed && !no) return;
@@ -202,7 +212,7 @@ void answer(Screens& s, Ui& ui) {
     if (agreed && d.kind == Dialog::Remove) installer::remove(d.id);
     else if (agreed && d.kind == Dialog::Disable) installer::enable(s.mods.get(), d.id, false);
     else if (agreed && d.kind == Dialog::GoBack && m) installer::goBack(*m);
-    else if (agreed && m) installer::install(*s.mods, *m, d.kind == Dialog::Replace);
+    else if (agreed && m) installer::install(*s.mods, *m, d.kind == Dialog::Replace ? installer::Replace::All : adopts ? installer::Replace::Own : installer::Replace::Ask);
     s.dialog = {};
     ui.focus(d.focus);
     ui.redraw();

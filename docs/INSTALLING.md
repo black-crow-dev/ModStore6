@@ -34,3 +34,16 @@ can be installed one by one or all at once. Disabled mods aren't updated with th
 - Settings the player changed stay. If any other file was changed, a copy of it goes to `ModStore\backup`.
 - *Go back* installs the version before, as long as the list still has it. The version left behind isn't offered again.
 - A mod that keeps one of its data files open can't be updated while the game runs. Disable it, restart, then update.
+
+## Mods that were put in by hand
+
+The store recognises many of them by their main file. Their page then says **Replace with** a version instead of Install, and
+Installed has **Let the store manage it**. Both ask first, before anything is downloaded, and say which version is there when
+the file tells.
+
+- The store's files take the place of the old ones, which are kept in `ModStore\backup`.
+- Settings stay: `.ini`, `.cfg`, `.conf` and `.toml` files, and what the list says an update must leave alone. Other files that
+  the mod doesn't bring stay too.
+- `.json` and `.xml` files are replaced, because many mods keep data in them that has to fit the version.
+
+For some mods the list doesn't say which files they bring. The store finds out after the download, and asks then.
