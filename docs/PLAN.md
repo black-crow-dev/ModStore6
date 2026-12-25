@@ -19,6 +19,8 @@ Small parts, each its own pull request on top of the one before. The first ten w
 | | 13 | Mods made for VISE, run by ViceHook, with a warning about versions |
 | | 14 | The other ports of the Larp family |
 | | 15 | Updates of the store itself |
+| | 16 | Simpler filters, and signs of its own for the categories |
+| | 17 | Taking over mods that were put in by hand |
 
 ## Not in the first version
 

@@ -8,6 +8,9 @@ using namespace ui::theme;
 
 namespace {
 constexpr size_t kLongest = 60;
+constexpr S kOrders[] = {S::Popular, S::New, S::UpdatedShort, S::ByName};
+constexpr float kPick = 46, kChoice = 52;   // heights: of the buttons under the field, and of a choice in their panels
+constexpr int kAcross = 5;
 
 // A key of the on-screen keyboard.
 bool key(Ui& ui, Id me, const Rect& r, const std::string& label, bool icon = false) {
@@ -43,16 +46,15 @@ bool toggle(Ui& ui, Id me, float& x, float y, const std::string& label, bool on,
     ui.c.fill(r, on ? (ui.lit(me) ? kAccentHover : kAccent) : (ui.lit(me) ? kCardHover : kCard), 20);
     if (!on) ui.c.outline(r, kLine, 1, 20);
     ui.ring(me, r, 20);
-    if (icon) ui.c.text({x + 16, y, 22, 40}, icon, {.size = 16, .color = words.color, .middle = true, .icon = true});
+    if (icon) drawSign(ui, {x + 15, y + 11, 18, 18}, icon, words.color);
     ui.c.text({x + 17 + sign, y, w, 40}, label, words);
     x += w + 10;
     return chosen;
 }
 
 void orders(Ui& ui, float& x, float y, Order& order) {
-    constexpr S names[] = {S::Popular, S::New, S::UpdatedShort, S::ByName};
     for (int i = 0; i < 4; i++)
-        if (toggle(ui, id("order", i), x, y, tr(names[i]), static_cast<int>(order) == i)) { order = static_cast<Order>(i); ui.redraw(); }
+        if (toggle(ui, id("order", i), x, y, tr(kOrders[i]), static_cast<int>(order) == i)) { order = static_cast<Order>(i); ui.redraw(); }
 }
 
 void type(std::string& text, const std::wstring& typed) {
@@ -86,6 +88,105 @@ std::vector<const Mod*> find(const Catalogue& mods, const SearchState& q) {
     return out;
 }
 
+namespace {
+float panelHeight(const Screens& s) {
+    if (!s.search.panel) return 0;
+    const size_t choices = s.search.panel == SearchState::Category ? s.shelves.categories.size() + 1 : 1;
+    return 14 + 32 + ((choices + kAcross - 1) / kAcross) * (kChoice + 8) - 8;
+}
+
+// A button that opens its choices, and says which one holds.
+bool pick(Ui& ui, Id me, float& x, float y, const std::string& name, const std::string& value, const char* icon, bool open, bool set) {
+    const Style soft{.size = 17, .color = kFaint, .middle = true}, words{.size = 18, .color = set ? kAccent : kText, .weight = 600, .middle = true};
+    const float a = ui.c.measure(name, soft).w, b = value.empty() ? 0 : ui.c.measure(value, words).w + 10, sign_ = icon ? 28.f : 0.f, w = 20 + a + b + sign_ + 44;
+    const Rect r{x, y, w, kPick};
+    const bool chosen = ui.item(me, r);
+    ui.c.fill(r, open || ui.lit(me) ? kCardHover : kCard, 12);
+    ui.c.outline(r, set ? kAccent.with(0.6f) : kLine, 1, 12);
+    ui.ring(me, r, 12);
+    float at = x + 20;
+    ui.c.text({at, y, a + 4, kPick}, name, soft);
+    at += a + 10;
+    if (icon) { drawSign(ui, {at, y + 13, 20, 20}, icon, words.color); at += sign_; }
+    if (!value.empty()) ui.c.text({at, y, b + 4, kPick}, value, words);
+    ui.c.text({r.right() - 36, y, 20, kPick}, open ? "\uE70E" : "\uE70D", {.size = 13, .color = kFaint, .middle = true, .icon = true});
+    x += w + 12;
+    return chosen;
+}
+
+// One of the choices in a panel.
+bool choice(Ui& ui, Id me, const Rect& r, const std::string& name, const std::string& count, const char* icon, bool on) {
+    const bool chosen = ui.item(me, r);
+    if (on || ui.lit(me)) ui.c.fill(r, on ? kAccent.with(0.16f) : kCardHover, 10);
+    ui.ring(me, r, 10);
+    const Color ink = on ? kAccent : kSoft;
+    drawSign(ui, {r.x + 16, r.y + 15, 22, 22}, icon ? icon : on ? "\uE73D" : "\uE739", ink);
+    ui.c.text({r.x + 50, r.y, r.w - 100, r.h}, name, {.size = 18, .color = on ? kText : kSoft, .weight = 600, .middle = true});
+    if (!count.empty()) ui.c.text({r.x, r.y, r.w - 16, r.h}, count, {.size = 16, .color = kFaint, .align = Align::Right, .middle = true});
+    return chosen;
+}
+
+// Under the field: what to show, each behind a button, so that the mods get the room. The height.
+float picks(Screens& s, Ui& ui, float x, float y, float w) {
+    SearchState& q = s.search;
+    const auto open = [&](SearchState::Panel p, Id first) {
+        q.panel = q.panel == p ? SearchState::None : p;
+        q.keys = false;
+        if (q.panel) ui.focus(first);
+        ui.in.accept = false;   // this press is used up
+        ui.redraw();
+    };
+    const auto done = [&] {
+        ui.focus(id("pick", q.panel));
+        q.panel = SearchState::None;
+        ui.redraw();
+    };
+    size_t at = 0;
+    for (size_t i = 0; i < s.shelves.categories.size(); i++)
+        if (s.shelves.categories[i].first == q.category) at = i + 1;
+    const int filters = q.alone + q.noAdult + q.noVise;
+    float cx = x;
+    if (pick(ui, id("pick", SearchState::Category), cx, y, tr(S::CategoryWord), q.category.empty() ? tr(S::AnyCategory) : categoryName(q.category), q.category.empty() ? nullptr : lookOf(q.category).icon,
+             q.panel == SearchState::Category, !q.category.empty())) open(SearchState::Category, id("in", at));
+    if (pick(ui, id("pick", SearchState::Sort), cx, y, tr(S::SortWord), tr(kOrders[static_cast<int>(q.order)]), nullptr, q.panel == SearchState::Sort, q.order != Order::Popular))
+        open(SearchState::Sort, id("order", static_cast<int>(q.order)));
+    if (pick(ui, id("pick", SearchState::Filters), cx, y, tr(S::FiltersWord), filters ? std::to_string(filters) : "", nullptr, q.panel == SearchState::Filters, filters > 0))
+        open(SearchState::Filters, id("only", 0));
+    if (!q.category.empty() || q.order != Order::Popular || filters)
+        if (link(ui, id("reset"), cx + ui.c.measure(tr(S::Clear), {.size = 18, .weight = 600}).w + 28, y + 5, tr(S::Clear))) {
+            q.category.clear();
+            q.order = Order::Popular;
+            q.alone = q.noAdult = q.noVise = false;
+            ui.focus(id("pick", SearchState::Category));
+            ui.redraw();
+        }
+    y += kPick;
+    const float tall = panelHeight(s);
+    if (q.panel) {
+        const Rect box{x, y + 14, w, tall - 14};
+        ui.c.fill(box, kCard, kRadius);
+        ui.c.outline(box, kLine, 1, kRadius);
+        const float cell = (w - 32 - (kAcross - 1) * 8) / kAcross;
+        const auto place = [&](size_t i) { return Rect{box.x + 16 + (i % kAcross) * (cell + 8), box.y + 16 + (i / kAcross) * (kChoice + 8), cell, kChoice}; };
+        if (q.panel == SearchState::Category) {
+            if (choice(ui, id("in", 0), place(0), tr(S::AnyCategory), "", "\uF0E2", q.category.empty())) { q.category.clear(); done(); }
+            for (size_t i = 0; i < s.shelves.categories.size(); i++) {
+                const auto& [name, count] = s.shelves.categories[i];
+                if (choice(ui, id("in", i + 1), place(i + 1), categoryName(name), std::to_string(count), lookOf(name).icon, q.category == name)) { q.category = name; done(); }
+            }
+        } else if (q.panel == SearchState::Sort) {
+            for (int i = 0; i < 4; i++)
+                if (choice(ui, id("order", i), place(i), tr(kOrders[i]), "", static_cast<int>(q.order) == i ? "\uE73E" : " ", static_cast<int>(q.order) == i)) { q.order = static_cast<Order>(i); done(); }
+        } else {
+            const struct { S name; bool& on; } all[] = {{S::Alone, q.alone}, {S::NoAdult, q.noAdult}, {S::NoVise, q.noVise}};
+            for (int i = 0; i < 3; i++)
+                if (choice(ui, id("only", i), place(i), tr(all[i].name), "", nullptr, all[i].on)) { all[i].on = !all[i].on; ui.redraw(); }
+        }
+    }
+    return kPick + tall + 18;
+}
+}  // namespace
+
 void search(Screens& s, Ui& ui, const Area& a) {
     Canvas& c = ui.c;
     SearchState& q = s.search;
@@ -97,7 +198,7 @@ void search(Screens& s, Ui& ui, const Area& a) {
     const Rect field{a.x, a.top + 12, a.w, 60};
     const Id me = id("field");
     ui.firstFocus(me);
-    if (ui.item(me, field) && ui.in.device == Device::Pad) { q.keys = !q.keys; ui.redraw(); }
+    if (ui.item(me, field) && ui.in.device == Device::Pad) { q.keys = !q.keys; q.panel = SearchState::None; ui.redraw(); }
     c.fill(field, kCard, 14);
     c.outline(field, ui.lit(me) ? kFaint : kLine, 1.5f, 14);
     ui.ring(me, field, 14);
@@ -109,26 +210,14 @@ void search(Screens& s, Ui& ui, const Area& a) {
     c.fill({x + (q.text.empty() ? 0 : c.measure(q.text, style).w + 2), field.y + 16, 2, 28}, kAccent);
 
     const std::vector<const Mod*> found = find(*s.mods, q);
-    c.text({field.right() - 224, field.y, 200, field.h}, tr(S::ModCount, {std::to_string(found.size())}), {.size = 18, .color = kFaint, .align = Align::Right, .middle = true});
+    c.text({field.right() - 224, field.y, 200, field.h}, modCount(found.size()), {.size = 18, .color = kFaint, .align = Align::Right, .middle = true});
 
     const Rect view{a.x - 12, field.bottom() + 10, a.w + 24, a.bottom - field.bottom() - 10};
-    const float above = (q.keys ? 298.f : 0.f) + 118;
+    const float above = (q.keys ? 298.f : 0.f) + kPick + 18 + panelHeight(s);
     const size_t rows = (found.size() + kColumns - 1) / kColumns;
     float y = view.y + 10 + ui.scroll(id("found"), view, above + std::max<float>(1, static_cast<float>(rows)) * (kCardHeight + kGap) + 24);
     if (q.keys) y += keyboard(ui, q, a.x, y);
-    float cx = a.x;
-    if (toggle(ui, id("in", 0), cx, y, tr(S::All), q.category.empty())) { q.category.clear(); ui.redraw(); }
-    uint64_t n = 1;
-    for (const auto& [name, count] : s.shelves.categories)
-        if (toggle(ui, id("in", n++), cx, y, categoryName(name), q.category == name, lookOf(name).icon)) { q.category = q.category == name ? "" : name; ui.redraw(); }
-    y += 52;
-    cx = a.x;
-    orders(ui, cx, y, q.order);
-    cx += 24;
-    if (toggle(ui, id("alone"), cx, y, tr(S::Alone), q.alone, q.alone ? "\uE73E" : nullptr)) { q.alone = !q.alone; ui.redraw(); }
-    if (toggle(ui, id("adult"), cx, y, tr(S::NoAdult), q.noAdult, q.noAdult ? "\uE73E" : nullptr)) { q.noAdult = !q.noAdult; ui.redraw(); }
-    if (toggle(ui, id("vise"), cx, y, tr(S::NoVise), q.noVise, q.noVise ? "\uE73E" : nullptr)) { q.noVise = !q.noVise; ui.redraw(); }
-    y += 62;
+    y += picks(s, ui, a.x, y, a.w);
     if (found.empty()) c.text({a.x, y + 90, a.w, 40}, tr(S::NothingFound), {.size = 24, .color = kSoft, .align = Align::Center});
     cards(s, ui, found, a.x, y, a.w, found.size(), 11);
     ui.endScroll();

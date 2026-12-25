@@ -4,7 +4,8 @@
   are taken from the fifteen most downloaded that have a picture, and change every day.
 - **Categories** shows the categories of the list, and each opens its mods.
 - **Search** looks for all the words in the names, authors, summaries and descriptions, whatever the case or accents. Mods
-  with the word in their name come first. It can be narrowed to a category, to mods that need no other, or to hide 18+ ones.
+  with the word in their name come first. Three buttons under
+  the field open the categories, the order and the filters; they turn pink when they narrow the list, and **Clear** undoes it.
   With a controller, A on the search box opens keys on the screen. X or Ctrl+F opens Search from anywhere.
 - A mod's page has its pictures, what it does, how to use it, what changed, and the facts: version, size, hotkeys, needs.
 
@@ -19,3 +20,6 @@ kept in `ModStore\cache` (at most 250 MB, the oldest go first). Only the four ad
 
 `src/screens` has one function for each page. A page draws itself from top to bottom and asks for each item whether it was
 chosen; `src/ui` moves the focus and scrolls. Nothing is drawn while nothing changes.
+
+The signs of the categories are drawn by the store (`src/ui/icons.h`), in the style of the setting sun of Vice City. None of them
+comes from the game.

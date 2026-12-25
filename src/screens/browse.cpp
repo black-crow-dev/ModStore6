@@ -140,9 +140,9 @@ void categories(Screens& s, Ui& ui, const Area& a) {
         c.fade(r, look.from, look.to, kRadius);
         if (ui.lit(me)) c.outline(r, kText.with(0.5f), 1.5f, kRadius);
         ui.ring(me, r, kRadius);
-        c.text({r.right() - 128, r.y, 100, r.h}, look.icon, {.size = 74, .color = kText.with(0.2f), .align = Align::Right, .middle = true, .icon = true});
+        sunset(ui, {r.right() - 172, r.y + 21, 148, 148}, look.icon);
         c.text({r.x + 28, r.bottom() - 90, r.w - 150, 40}, categoryName(all[i].first), {.size = 27, .color = kText, .weight = 700});
-        c.text({r.x + 28, r.bottom() - 52, r.w - 150, 28}, tr(S::ModCount, {std::to_string(all[i].second)}), {.size = 18, .color = kText.with(0.75f)});
+        c.text({r.x + 28, r.bottom() - 52, r.w - 150, 28}, modCount(all[i].second), {.size = 18, .color = kText.with(0.75f)});
     }
     ui.endScroll();
 }
@@ -153,7 +153,7 @@ void grid(Screens& s, Ui& ui, const Area& a) {
     float x = a.x;
     x += ui.c.text({x, a.top + 8, a.w * 0.5f, 46}, category.empty() ? tr(S::AllMods) : categoryName(category), {.size = 32, .color = kText, .weight = 700}).w + 18;
     const std::vector<const Mod*> mods = choose(*s.mods, category, p.order);
-    x += ui.c.text({x, a.top + 20, 200, 30}, tr(S::ModCount, {std::to_string(mods.size())}), {.size = 19, .color = kFaint}).w + 34;
+    x += ui.c.text({x, a.top + 20, 200, 30}, modCount(mods.size()), {.size = 19, .color = kFaint}).w + 34;
     orders(ui, x, a.top + 14, p.order);
     const Rect view{a.x - 12, a.top + 66, a.w + 24, a.bottom - a.top - 66};
     const float y = view.y + 12 + ui.scroll(id("grid" + category), view, 24 + static_cast<float>((mods.size() + kColumns - 1) / kColumns) * (kCardHeight + kGap));

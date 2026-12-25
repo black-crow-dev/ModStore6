@@ -103,6 +103,59 @@ void Canvas::fade(const Rect& r, Color top, Color bottom, float radius, bool sid
     else m_target->FillRoundedRectangle({p, radius * m_scale, radius * m_scale}, made.Get());
 }
 
+ID2D1PathGeometry* Canvas::path(const char* svg) {   // M, L, H, V, C, A and Z, all with absolute places
+    Com<ID2D1PathGeometry>& g = m_paths[svg];
+    if (g) return g.Get();
+    Com<ID2D1GeometrySink> to;
+    if (FAILED(m_d2d->CreatePathGeometry(&g)) || FAILED(g->Open(&to))) return nullptr;
+    to->SetFillMode(D2D1_FILL_MODE_ALTERNATE);
+    D2D1_POINT_2F at{};
+    bool open = false;
+    char what = 0;
+    const char* c = svg;
+    const auto number = [&c] { char* end; const float v = strtof(c, &end); if (end == c) c += *c != 0; else c = end; return v; };
+    const auto point = [&] { const float x = number(), y = number(); return D2D1_POINT_2F{x, y}; };
+    while (*c) {
+        if (*c == ' ') { c++; continue; }
+        if (*c >= 'A' && *c <= 'Z') what = *c++;
+        switch (what) {
+        case 'M':
+            if (open) to->EndFigure(D2D1_FIGURE_END_CLOSED);
+            to->BeginFigure(at = point(), D2D1_FIGURE_BEGIN_FILLED);
+            open = true;
+            break;
+        case 'L': to->AddLine(at = point()); break;
+        case 'H': at.x = number(); to->AddLine(at); break;
+        case 'V': at.y = number(); to->AddLine(at); break;
+        case 'C': { const auto a = point(), b = point(); to->AddBezier({a, b, at = point()}); break; }
+        case 'A': {
+            const float rx = number(), ry = number(), turn = number();
+            const bool large = number() != 0, clockwise = number() != 0;
+            to->AddArc({at = point(), {rx, ry}, turn, clockwise ? D2D1_SWEEP_DIRECTION_CLOCKWISE : D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE,
+                        large ? D2D1_ARC_SIZE_LARGE : D2D1_ARC_SIZE_SMALL});
+            break;
+        }
+        case 'Z': if (open) to->EndFigure(D2D1_FIGURE_END_CLOSED); open = false; break;
+        default: c++;
+        }
+    }
+    if (open) to->EndFigure(D2D1_FIGURE_END_CLOSED);
+    to->Close();
+    return g.Get();
+}
+void Canvas::shape(const Rect& box, const char* svg, Color top, Color bottom) {
+    ID2D1PathGeometry* g = path(svg);
+    const D2D1_GRADIENT_STOP stops[2] = {{0, d2d(top)}, {1, d2d(bottom)}};
+    Com<ID2D1GradientStopCollection> list;
+    Com<ID2D1LinearGradientBrush> made;
+    if (!g || FAILED(m_target->CreateGradientStopCollection(stops, 2, D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP, &list)) ||
+        FAILED(m_target->CreateLinearGradientBrush({{0, 2}, {0, 46}}, D2D1::BrushProperties(), list.Get(), &made)))
+        return;
+    const float size = std::min(box.w, box.h) * m_scale / 48;
+    m_target->SetTransform(D2D1::Matrix3x2F(size, 0, 0, size, box.midX() * m_scale - 24 * size, box.midY() * m_scale - 24 * size));
+    m_target->FillGeometry(g, made.Get());
+    m_target->SetTransform(D2D1::Matrix3x2F::Identity());
+}
 void Canvas::outline(const Rect& r, Color c, float thickness, float radius) {
     D2D1_RECT_F p = px(r);
     const float line = std::max(1.f, std::round(thickness * m_scale));

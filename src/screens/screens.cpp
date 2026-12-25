@@ -121,6 +121,7 @@ bool draw(Screens& s, Ui& ui) {
         ui.in.wheel = 0;
     } else if (ui.in.back) {
         if (searching && s.search.keys) { s.search.keys = false; ui.focus(id("field")); ui.redraw(); }
+        else if (searching && s.search.panel) { ui.focus(id("pick", s.search.panel)); s.search.panel = SearchState::None; ui.redraw(); }
         else if (!s.back(ui)) stay = false;
     }
     if (ui.in.extra && s.mods) { s.tab(ui, PageKind::Search); ui.focus(id("field")); }

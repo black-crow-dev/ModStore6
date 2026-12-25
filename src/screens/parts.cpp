@@ -3,6 +3,7 @@
 #include "screens/pages.h"
 #include "store/library.h"
 #include "store/pictures.h"
+#include "ui/icons.h"
 
 namespace ms::store {
 using namespace ui;
@@ -10,20 +11,32 @@ using namespace ui::theme;
 
 Look lookOf(const std::string& category) {
     static const struct { const char* id; Look look; } all[] = {
-        {"gameplay", {"\uE7FC", {0x4A2C5E}, {0x2A1D42}, S::Gameplay}}, {"vehicles", {"\uE804", {0x1F4A63}, {0x16283F}, S::Vehicles}},
-        {"menus", {"\uE8FD", {0x5A3A2A}, {0x35211F}, S::Menus}},       {"tools", {"\uE90F", {0x2F4F46}, {0x1A2E30}, S::Tools}},
-        {"camera", {"\uE722", {0x5C2F45}, {0x331D31}, S::Camera}},     {"music", {"\uE8D6", {0x5B2C2C}, {0x331A22}, S::Music}},
-        {"characters", {"\uE716", {0x2B3B69}, {0x1B2341}, S::Characters}}};
+        {"gameplay", {icons::kGamepad, {0x7D2F8F}, {0x2A154D}, S::Gameplay}},   {"vehicles", {icons::kCar, {0x12789A}, {0x11254D}, S::Vehicles}},
+        {"menus", {icons::kMenu, {0xB9502F}, {0x43183A}, S::Menus}},            {"tools", {icons::kWrench, {0x1E8069}, {0x0F2D3D}, S::Tools}},
+        {"camera", {icons::kCamera, {0xAE3579}, {0x331549}, S::Camera}},        {"music", {icons::kTape, {0xB8304C}, {0x3A123D}, S::Music}},
+        {"characters", {icons::kPeople, {0x3F55BF}, {0x1B1B52}, S::Characters}}, {"multiplayer", {icons::kLinked, {0x6048C4}, {0x211A54}, S::Multiplayer}},
+        {"coop", {icons::kLinked, {0x6048C4}, {0x211A54}, S::Coop}},             {"trainers", {icons::kBolt, {0xA87322}, {0x451D38}, S::Trainers}},       {"weapons", {icons::kPistol, {0x93394A}, {0x291631}, S::Weapons}}};
     for (const auto& one : all)
         if (category == one.id) return one.look;
-    return {"\uE8F1", {0x343A4C}, {0x20242F}, S::Other};
+    return {icons::kBox, {0x4A5170}, {0x20242F}, S::Other};
 }
+void drawSign(Ui& ui, const Rect& box, const char* icon, Color ink) {
+    if (*icon == 'M') ui.c.shape(box, icon, ink, ink);
+    else ui.c.text(box, icon, {.size = box.h * 0.86f, .color = ink, .align = Align::Center, .middle = true, .icon = true});
+}
+std::string modCount(size_t n) { return n == 1 ? tr(S::OneMod) : tr(S::ModCount, {std::to_string(n)}); }
 std::string categoryName(const std::string& category) {
     const Look look = lookOf(category);
     if (look.name != S::Other || category.empty()) return tr(look.name);
     std::string name = category;   // one the store has no word for yet
     name[0] = static_cast<char>(toupper(static_cast<unsigned char>(name[0])));
     return name;
+}
+
+void sunset(Ui& ui, const Rect& box, const char* icon) {
+    ui.c.shape(box, icons::kSun, {0xFFB45E}, {0xFF4E8C});
+    const float in = std::min(box.w, box.h) * 0.17f;
+    ui.c.shape(box.inset((box.w - std::min(box.w, box.h)) / 2 + in, (box.h - std::min(box.w, box.h)) / 2 + in), icon, {0x2A1140}, {0x170A28});
 }
 
 float cardWidth(float width) { return std::floor((width - (kColumns - 1) * kGap) / kColumns); }
@@ -40,7 +53,7 @@ void picture(Ui& ui, const Mod& m, size_t which, const Rect& r, float radius) {
     const Look look = lookOf(m.categories.empty() ? "" : m.categories.front());
     c.fade(r, look.from, look.to, radius);
     if (which >= m.images.size() || pictures::failed(m.images[which]))
-        c.text(r, look.icon, {.size = std::min(r.h * 0.36f, 96.f), .color = kText.with(0.34f), .align = Align::Center, .middle = true, .icon = true});
+        sunset(ui, {r.x, r.y + r.h * 0.16f, r.w, r.h * 0.68f}, look.icon);
 }
 
 bool card(Ui& ui, const Mod& m, const Rect& r, uint64_t shelf) {
@@ -85,7 +98,7 @@ float chip(Ui& ui, float x, float y, const std::string& text, Color ink, const c
     const float words = ui.c.measure(text, style).w, sign = icon ? 24.f : 0.f, w = words + sign + 28;
     ui.c.fill({x, y, w, 34}, kCard, 17);
     ui.c.outline({x, y, w, 34}, kLine, 1, 17);
-    if (icon) ui.c.text({x + 13, y, 20, 34}, icon, {.size = 15, .color = ink, .middle = true, .icon = true});
+    if (icon) drawSign(ui, {x + 13, y + 8, 18, 18}, icon, ink);
     ui.c.text({x + 14 + sign, y, words + 4, 34}, text, style);
     return w;
 }

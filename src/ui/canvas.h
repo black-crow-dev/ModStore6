@@ -42,6 +42,8 @@ public:
 
     void fill(const Rect& r, Color c, float radius = 0);
     void fade(const Rect& r, Color top, Color bottom, float radius = 0, bool sideways = false);
+    // One of icons.h, as large as fits in the middle of `box`. The path has to stay where it is: it is remembered by its address.
+    void shape(const Rect& box, const char* path, Color top, Color bottom);
     void outline(const Rect& r, Color c, float thickness, float radius = 0);
     Size text(const Rect& r, const std::string& utf8, const Style& style);   // what it took
     Size measure(const std::string& utf8, const Style& style, float width = 10000);
@@ -55,6 +57,7 @@ private:
     struct Laid { Com<IDWriteTextLayout> layout; Size size; };
     struct Kept { Com<ID2D1Bitmap> bitmap; std::weak_ptr<const Pixels> from; };
     Laid lay(const std::string& utf8, const Style& style, float width);
+    ID2D1PathGeometry* path(const char* svg);
     ID2D1SolidColorBrush* brush(Color c);
     D2D1_RECT_F px(const Rect& r) const;
 
@@ -63,6 +66,7 @@ private:
     Com<ID2D1DCRenderTarget> m_target;
     Com<ID2D1SolidColorBrush> m_brush;
     std::unordered_map<std::string, Laid> m_laid;
+    std::unordered_map<const char*, Com<ID2D1PathGeometry>> m_paths;
     std::unordered_map<const Pixels*, Kept> m_bitmaps;
     std::wstring m_textFont, m_iconFont;
     HDC m_dc = nullptr;

@@ -27,6 +27,7 @@ struct SearchState {
     Order order = Order::Popular;
     bool alone = false, noAdult = false, noVise = false;   // only mods that need no other; none marked 18+; none made for VISE
     bool keys = false;               // the on-screen keyboard is up
+    enum Panel { None, Category, Sort, Filters } panel = None;   // the choices that are open under the field
 };
 
 struct Shelves {                     // what is worked out once from a list
@@ -99,6 +100,9 @@ void message(ui::Ui& ui, const Area& a, const std::string& title, const std::str
 
 struct Look { const char* icon; ui::Color from, to; S name; };
 Look lookOf(const std::string& category);
+void drawSign(ui::Ui& ui, const ui::Rect& box, const char* icon, ui::Color ink);   // one of icons.h, or of the system's icon font
+void sunset(ui::Ui& ui, const ui::Rect& box, const char* icon);                // one of icons.h, dark before a setting sun
+std::string modCount(size_t n);
 std::string categoryName(const std::string& category);
 
 // words.cpp

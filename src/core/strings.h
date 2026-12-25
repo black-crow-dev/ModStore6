@@ -66,6 +66,15 @@ Lang systemLang();
     T(ViseIsThere, "You have VISE itself. The store can't add mods to it yet, so this one has to be installed by hand.", "Você tem o próprio VISE. A loja ainda não adiciona mods a ele, então este precisa ser instalado à mão.") \
     T(ViseMany, "ViceHook runs 16 mods made for VISE at a time. With this one you would have {0}.", "O ViceHook roda até 16 mods feitos para o VISE por vez. Com este, você teria {0}.") \
     T(HookOlder, "{0}, which you installed by hand, is too old for this mod. The store will ask before replacing it.", "{0}, que você instalou à mão, é antigo demais para este mod. A loja vai perguntar antes de substituí-lo.") \
+    T(OneMod, "1 mod", "1 mod") \
+    T(CategoryWord, "Category", "Categoria") \
+    T(AnyCategory, "All", "Todas") \
+    T(SortWord, "Sort by", "Ordem") \
+    T(FiltersWord, "Filters", "Filtros") \
+    T(Multiplayer, "Multiplayer", "Multijogador") \
+    T(Coop, "Co-op", "Cooperativo") \
+    T(Trainers, "Trainers", "Trainers") \
+    T(Weapons, "Weapons", "Armas") \
     T(Alone, "Needs no other mod", "Não precisa de outro mod") \
     T(NoAdult, "Hide 18+", "Ocultar 18+") \
     T(Space, "Space", "Espaço") \
