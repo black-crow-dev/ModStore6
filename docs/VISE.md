@@ -1,7 +1,8 @@
 # Mods made for VISE
 
-VISE is another way of loading mods, with folders of its own beside the game. The store doesn't install VISE. ViceHook can
-run many mods made for it, so the store installs those for ViceHook. On 25 December 2026 that made 355 of the list's 412 mods
+VISE is another way of loading mods, with folders of its own beside the game. The store doesn't install VISE. For a player who
+has it, mods made for it go [into its own folders](#a-player-who-has-vise-itself). For everybody else, ViceHook can run many of
+them, so the store installs those for ViceHook. On 25 December 2026 that made 355 of the list's 412 mods
 installable, up from 215.
 
 ## Where the files go
@@ -55,17 +56,33 @@ update it too. It is on for mods made for VISE. One that was put in by hand is r
 
 ## A player who has VISE itself
 
-VISE brings a ViceHook of its own, and two of them in one game crash it or stop each other's mods. So when `vise_core.dll` is
-beside the game (or beside the mods folder, or loaded):
+When `vise_core.dll` is beside the program that runs the game, mods made for VISE go where the list says, and VISE runs them:
 
-- mods made for VISE aren't installed: they belong in VISE's own folders, which the store doesn't fill yet;
+| In the list | Here |
+|---|---|
+| `{exe}/plugins/`, `{exe}/scripts/`, `{exe}/packages/` | the same folder of VISE |
+| `{exe}/mods/` | the same; with ports such as Vodka that is `mods` itself |
+
+- In `installed.json` a place in VISE's folders starts with `@vise/`. Updating, turning off, removing and undoing work there as
+  they do in `mods`. Only a rule of the signed list can lead there, never a name inside a download, and only into those four
+  folders: a mod that wants to be anywhere else beside the game, or to change VISE's settings, still isn't offered.
+- Many of these mods are scripts and data without a plugin. Turning one off adds `.disabled` to all of its files.
+- VISE's own plugins and script modules are never replaced or removed. Some mods bring copies; the player's stay.
+- The page warns when the mod asks for a newer VISE (`vise-bundle.json` says which one is there), or when it has scripts and
+  `plugins\vise-luau.asi` is missing.
+- A mod that was installed for ViceHook before the player got VISE is offered as an update, which moves it over. The same goes
+  for the other way round.
+- When `vise_core.dll` is somewhere else, or on another drive than `mods`, these mods have to be installed by hand.
+
+VISE brings a ViceHook of its own, and two of them in one game crash it or stop each other's mods. So with VISE:
+
 - ViceHook isn't installed, updated or enabled, and neither is a mod that would bring it along or has one in its package. The
-  page of such a mod says why;
+  page of such a mod says why. A mod that asks for both VISE and ViceHook is fine: VISE does the work of both;
 - when both are there already, the Installed tab says so and offers to turn ViceHook off.
 
 `guard` in `src/store/installer.cpp` makes sure of it, whichever button was pressed. All other mods work as always.
 
 ## Checked
 
-127 of these mods were installed and removed again for real, with nothing left behind. That says the files are right. It
+127 of these mods were installed for ViceHook and 137 into VISE's folders, and removed again for real, with nothing left behind. That says the files are right. It
 doesn't say that each mod works in the game.

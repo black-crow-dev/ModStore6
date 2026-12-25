@@ -1,0 +1,1 @@
+Se você usa o VISE, agora dá para instalar pela loja os mods feitos para ele, como o Real Florida Overhaul. Eles vão direto para as pastas do VISE, e você atualiza, desativa e remove como qualquer outro mod. A loja avisa quando um mod pede um VISE mais novo. Também corrige a desativação de mods que são só scripts: eles continuavam rodando.
