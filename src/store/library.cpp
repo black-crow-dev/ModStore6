@@ -570,7 +570,10 @@ Result turn(const std::vector<Turn>& turns) {
         if (!scene.has(to)) { scene.move(from, to); return true; }
         if (hash::sha256(scene.now(from)) == hash::sha256(scene.now(to))) { scene.move(from, change.trash(from)); return true; }
         const Installed* other = mod ? owners.of(to, mod->id) : nullptr;
-        if (mod && !isPart(mod->id) && ((other && isPart(other->id)) || vise::own(to))) {   // its own copy of a part of VISE: that part stays
+        const bool part = std::any_of(after->mods.begin(), after->mods.end(), [&](const Installed& x) {   // also one that this change turns on
+            return isPart(x.id) && !x.disabled && std::any_of(x.files.begin(), x.files.end(), [&](const PlacedFile& f) { return placeKey(f.path) == placeKey(to); });
+        });
+        if (mod && !isPart(mod->id) && (part || (other && isPart(other->id)) || vise::own(to))) {   // its own copy of a part of VISE: that part stays
             scene.move(from, change.trash(from));
             spare.insert(placeKey(to));
             return true;

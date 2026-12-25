@@ -24,8 +24,9 @@ any of it fails, also after a power cut (`library::turn`):
 1. the old one is turned off: its files get `.disabled` at the end;
 2. what lies in the way of VISE beside the game, such as another `xinput1_4.dll`, becomes `xinput1_4.dll.aside`, and comes back
    when VISE is turned off or removed;
-3. the mods move to where the new one looks for them, with their settings and what they wrote into their own folders;
-4. mods that run only on the old one are turned off. Changing back turns them on again.
+3. the mods move to where the new one looks for them, with their settings and what they wrote into their own folders. Settings
+   that the player had put there by hand stay, unless those of the mod were changed too: then a copy is kept;
+4. mods that run only on the old one, or bring a ViceHook of their own, are turned off. Changing back turns them on again.
 
 Mods put in by hand stay where they are; the question names those that will stop. It all applies at the next start of the game.
 
@@ -118,5 +119,6 @@ whichever button was pressed. A mod that brings its own `ViceHook.dll` isn't ins
 
 ## Checked
 
-127 of these mods were installed for ViceHook and 137 into VISE's folders, and removed again for real, with nothing left behind. That says the files are right. It
-doesn't say that each mod works in the game.
+About 350 mods of the list, all but the largest, were installed for ViceHook, changed to VISE, compared with the same mods
+installed for VISE right away, changed back and removed, with nothing left behind. That says the files are right. It doesn't
+say that each mod works in the game.

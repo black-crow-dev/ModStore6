@@ -323,6 +323,30 @@ TEST("base: the power goes in the middle of a change") {
     }
 }
 
+TEST("base: what 0.19 wrote down goes along") {
+    World w;
+    CHECK(w.install("trainer", Base::ViceHook) && w.install("jobs") && w.install("plain") && library::enable({"plain"}, false).ok);
+    json j = json::parse(w.get("mods/ModStore/installed.json"));
+    for (auto& m : j["mods"]) { m.erase("on"); m.erase("parked"); }
+    w.put("mods/ModStore/installed.json", j.dump());
+    library::start();
+    const auto before = w.files();
+    CHECK(library::now()->mods.size() == 6 && base() == Base::ViceHook && installer::behind(*w.list()) == 0 && wrong(w) == "");
+    CHECK(w.use(Base::Vise) && w.get("plugins/T.asi") == "trainer" && w.get("scripts/jobs.luau") == "print(1)" && is("plain")->disabled && wrong(w) == "");
+    CHECK(w.use(Base::ViceHook) && is("plain")->disabled && wrong(w) == "");
+    for (const auto& [f, data] : before) CHECK(w.has(f));
+}
+
+TEST("base: a mod's own copy of a module, with an older VISE put in by hand") {
+    World w;
+    for (const auto& [f, data] : Content{{"xinput1_4.dll", "loads vise_core"}, {"vise_core.dll", "my core"}, {"ViceHook.dll", "my bridge"}, {"vise-bundle.json", R"({"version":"0.9.8"})"}, {"plugins/vise-luau.asi", "l"}}) w.put(f, data);
+    vise::look();
+    library::start();
+    CHECK(w.install("jobs") && w.use(Base::ViceHook) && w.use(Base::Vise) && w.install("kit") && w.get("scripts/lib/ui_kit.luau") == "its own copy");
+    CHECK(w.use(Base::ViceHook) && w.get("mods/scripts/lib/ui_kit.luau") == "kit" && wrong(w) == "");   // the real one stays
+    CHECK(w.use(Base::Vise) && wrong(w) == "" && w.use(Base::ViceHook) && w.get("mods/scripts/lib/ui_kit.luau") == "kit" && wrong(w) == "");
+}
+
 TEST("base: the store's own records are held when the game starts") {
     World w;
     CHECK(w.install("hud", Base::ViceHook));
@@ -551,7 +575,7 @@ TEST("base: a change can be cancelled, and doesn't start without its download") 
 
 // Anything a player could do, in any order, for as long as asked; after each step everything has to hold.
 TEST("base: random steps never break anything") {
-    const char* ids[] = {"plain", "hud", "trainer", "addon", "direct", "newer", "lua", "cam", "jobs", "city", "mixed", "both", "kit"};
+    const char* ids[] = {"plain", "hud", "trainer", "addon", "direct", "newer", "lua", "cam", "jobs", "city", "mixed", "both", "kit", "octane", "both-places"};
     for (int round = 0; round < test::rounds; round++) {
         const int seed = test::seed + round;
         std::mt19937 random(static_cast<unsigned>(seed));
@@ -575,13 +599,15 @@ TEST("base: random steps never break anything") {
             const Mod* x = w.list()->find(id);
             const Base now = base(), other = now == Base::None ? (any(2) ? Base::Vise : Base::ViceHook) : now == Base::Vise ? Base::ViceHook : Base::Vise;
             bool right = true;
+            const bool own = std::string_view(id) == "octane";
             HANDLE held = INVALID_HANDLE_VALUE;
             switch (any(10)) {
-            case 0: case 1: case 2: case 3: {   // install
+            case 0: case 1: case 2: case 3: {   // install; a mod with a ViceHook of its own has to be refused next to VISE
                 Base choice = now == Base::None && x->leans() ? other : x->elsewhere ? other : any(6) == 0 && x->leans() ? other : Base::None;
                 if (choice != Base::None && w.list(choice)->find(id)->elsewhere) choice = other == Base::Vise ? Base::ViceHook : Base::Vise;
                 story += std::string(" install ") + id + (choice == Base::Vise ? "/vise" : choice == Base::ViceHook ? "/hook" : "");
                 right = w.install(id, choice);
+                if (own && now == Base::Vise) { right = !right; installer::cancel(id); }
                 break;
             }
             case 4: case 5:
@@ -606,6 +632,7 @@ TEST("base: random steps never break anything") {
                     story += std::string(m->disabled ? " turn on " : " turn off ") + id;
                     installer::enable(w.list().get(), id, m->disabled);
                     right = installer::finish(5000) && installer::of(id).phase == installer::Phase::None;
+                    if (own && now == Base::Vise && m->disabled) { right = !right; installer::cancel(id); }
                 }
                 break;
             case 9:
@@ -615,6 +642,7 @@ TEST("base: random steps never break anything") {
             }
             if (held != INVALID_HANDLE_VALUE) CloseHandle(held);
             std::string bad = wrong(w);
+            if (const Installed* o = is("octane"); o && !o->disabled && base() == Base::Vise) bad = "a second ViceHook is on";
             if (!right) {
                 bad = "it was refused:";
                 for (const char* one : ids) if (!installer::of(one).error.empty()) bad += " " + installer::of(one).error;

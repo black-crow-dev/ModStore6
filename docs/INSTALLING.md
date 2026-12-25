@@ -7,7 +7,7 @@ isn't installed. Then it is unpacked in `ModStore\staging`, and only when every 
 - Changes apply when the game is restarted, or sooner [through ViceHook](APPLYING.md). Windows lets a loaded DLL be moved but not deleted, so old files go to
   `ModStore\trash`, which is emptied at the next start.
 - Every change is written to `ModStore\journal.json` before it is made. If the game or the computer stops halfway, the next
-  start puts everything back.
+  start puts everything back. While another program holds the store's own list, nothing is changed.
 - Files the player put there are never replaced without asking, and a copy is kept in `ModStore\backup`.
 - Settings the player changed are kept, both by an update and when a mod is removed.
 - A mod can't place programs, write outside the mods folder (or [VISE's folders](VISE.md#a-player-who-has-vise-itself), for
