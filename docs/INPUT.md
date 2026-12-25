@@ -8,7 +8,7 @@ for the game, though, because the window belongs to the same program. So three t
 - the pause menu's own "accept", as a last guard.
 
 A mod can answer for the game's input in Vodka's place, with a copy of the same code (Native Input does). Every module in
-the game's folder is therefore searched, not only `vodka.exe`.
+the game's folder and the mods folders is therefore searched, not only `vodka.exe`. Larp answers with the same table.
 
 Vodka also turns keys into controller buttons for the game: Backspace is B, W moves the stick. Native Input does the same with
 the player's own bindings. The store reads the controller from the same place, so while a key or a mouse button is down, and a

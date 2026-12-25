@@ -64,6 +64,20 @@ TEST("only changes that ViceHook can load again are applied without a restart") 
     CHECK(!library::waits("script") && !library::waits("both") && library::waits("dll") && library::waits("helper"));
 }
 
+TEST("a mod that the port loaded itself waits for a restart, and doesn't hold up the others") {
+    Folder m;
+    const std::string mod = files::read(m.beside / "standin_mod.asi").value_or("");
+    CHECK(put(m, "mine", "1", {{"mine.asi", mod}}).ok);
+    files::write(m.root / "hand2.asi", mod);
+    const HMODULE a = LoadLibraryW((m.root / "mine.asi").c_str()), b = LoadLibraryW((m.root / "hand2.asi").c_str());   // as Larp does
+    library::start();
+    CHECK(a && b && put(m, "mine", "2", {{"mine.asi", mod + "2"}}).ok && library::waits("mine") && !library::applies("mine"));
+    CHECK(library::enable({"hand2.asi"}, false).ok && library::waits("hand2.asi") && !library::applies("hand2.asi"));
+    CHECK(put(m, "fresh", "1", {{"fresh.asi", mod}}).ok && library::applies("fresh"));
+    FreeLibrary(a);
+    FreeLibrary(b);
+}
+
 TEST("a new, a changed and a removed mod are applied by a reload") {
     Folder m;
     CHECK(!reload::possible());

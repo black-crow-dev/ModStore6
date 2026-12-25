@@ -208,6 +208,18 @@ TEST("rows of other mods stay theirs") {
     CHECK(route(nullptr, accept()) == 1 && g_presses == 1);
 }
 
+TEST("the row that Larp adds for its own settings stays, and ours comes after it") {
+    reset();
+    void* list = layout();
+    insertAfter(element("pm_larp_settings", 0x7777), child(list, 5));
+    open(list);
+    CHECK(count(list) == 9 && labelOf(6) == 0x7777 && labelOf(7) == text::kRow);
+    select(6);
+    CHECK(route(nullptr, accept()) == 0 && g_presses == 0);
+    select(7);
+    CHECK(route(nullptr, accept()) == 1 && g_presses == 1);
+}
+
 TEST("other layouts and a menu without our row are left alone") {
     reset();
     void* grid = layout("rage__fwuiGrid");

@@ -2,6 +2,7 @@
 #include "core/hash.h"
 #include "core/jobs.h"
 #include "core/paths.h"
+#include "core/port.h"
 #include "net/http.h"
 #include "store/catalogue.h"
 #include "test.h"
@@ -69,6 +70,28 @@ TEST("the list keeps what the store can install, the newest version first") {
     CHECK(!list({mod("moved", version("2", "2026-12-05", "", "{exe}/") + "," + version("1", "2026-12-01"))}));
     const auto gone = list({mod("gone", version("2", "2026-12-05", R"(,"available":false)") + "," + version("1", "2026-12-01"))});
     CHECK(gone && gone->mods[0].newest().name == "1");
+}
+
+TEST("the marks of the port that runs the game count") {
+    const auto marked = [](const char* id, const char* builds) {
+        std::string v = version("1", "2026-12-01");
+        const std::string from = R"({"vodka":"untested"})";
+        return mod(id, v.replace(v.find(from), from.size(), builds));
+    };
+    const auto look = [&](const char* program) {
+        port::pretend(program);
+        std::string out;
+        const auto l = list({marked("a", R"({"vodka":"works","larpcity":"broken"})"), marked("b", R"({"vodka":"broken","larp-more-better":"works"})"),
+                                  marked("c", R"({"larpcity":"broken","larp-more-better":"works"})"), marked("d", "{}")});
+        for (const Mod& m : l->mods)
+            out += m.id + (m.newest().works ? "+ " : " ");
+        return out;
+    };
+    CHECK(look("VODKA.exe") == "a+ c d ");
+    CHECK(look("larp.exe") == "b+ c d " && port::now().name == "Larp");
+    CHECK(look("larp-znver5.exe") == "b+ c d ");
+    CHECK(look("larp-launcher.txt") == "a b c d " && port::now().name.empty());
+    port::pretend("vodka.exe");
 }
 
 TEST("mods made for VISE go where ViceHook looks for them, with what they need") {

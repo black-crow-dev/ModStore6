@@ -47,7 +47,8 @@ std::set<std::wstring> loaded() {
     for (const HMODULE m : modules) {
         wchar_t path[1024];
         const DWORD n = K32GetMappedFileNameW(GetCurrentProcess(), m, path, 1024);
-        if (n > 4 && n < 1024 && _wcsicmp(path + n - 4, L".asi") == 0) out.insert(path);
+        if (n <= 4 || n >= 1024 || _wcsicmp(path + n - 4, L".asi") != 0) continue;
+        if (GetModuleHandleW((paths::mods() / (wcsrchr(path, L'\\') + 1)).c_str()) != m) out.insert(path);   // else the port loaded it, and it stays
     }
     return out;
 }
@@ -66,7 +67,7 @@ bool start() {
     g_seen.clear();
     g_same = g_playing = 0;
     g_started = true;
-    log("reload: asked ViceHook to load its %zu mods again", g_before.size());
+    log("reload: asked ViceHook to load its mods again, %zu now", g_before.size());
     function<ReloadFn>("pluginsReload")();
     return true;
 }

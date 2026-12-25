@@ -17,7 +17,7 @@ struct Version {
     std::string name, released;                  // released: 2026-12-22
     std::string url, sha256;
     uint64_t size = 0;
-    bool works = false;                          // known to work on Vodka; otherwise nobody has said
+    bool works = false;                          // known to work on this port; otherwise nobody has said
     std::vector<Rule> rules;
     std::vector<std::string> keep;               // files in mods that an update leaves alone: the player's settings
     std::string changes;

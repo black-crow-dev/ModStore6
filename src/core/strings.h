@@ -40,7 +40,7 @@ Lang systemLang();
     T(About, "About", "Sobre") \
     T(HowTo, "How to use it", "Como usar") \
     T(Changes, "What's new in {0}", "Novidades da versão {0}") \
-    T(Works, "Works on Vodka", "Funciona no Vodka") \
+    T(Works, "Works on {0}", "Funciona no {0}") \
     T(VersionWord, "Version", "Versão") \
     T(Released, "Released", "Lançada em") \
     T(Size, "Download size", "Tamanho") \

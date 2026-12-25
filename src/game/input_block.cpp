@@ -1,18 +1,23 @@
 #include "game/input_block.h"
 #include <windows.h>
 #include <psapi.h>
+#include <algorithm>
 #include <atomic>
+#include <filesystem>
 #include <initializer_list>
 #include <cstring>
+#include <string>
+#include <vector>
 #include "core/log.h"
+#include "core/paths.h"
 #include "game/hook.h"
 
 // The way in comes from Vice Patch (HexAbyss, MIT); see THIRD-PARTY.md.
 //
-// The game asks for input through GameInput, and Vodka answers with an object of its own: a table of 25 functions in the
+// The game asks for input through GameInput, and Vodka and the Larp ports answer with an object of their own: a table of 25 functions in the
 // order of Microsoft's public header, most of them one shared "nothing here". That shape is what is looked for. A mod can
-// carry a copy of Vodka's input code and answer in its place (Native Input does), so every module beside the game is
-// searched, not only Vodka itself.
+// carry a copy of Vodka's input code and answer in its place (Native Input does), so every module beside the game or in
+// a folder for mods is searched, not only the port itself.
 namespace ms::input_block {
 namespace {
 constexpr int kEntries = 25, kKeyCount = 14, kKeyState = 15, kPadState = 22, kMaxTables = 4;
@@ -125,9 +130,17 @@ bool hideAsyncKeys(uintptr_t base) {
     return done;
 }
 
-bool besideTheGame(HMODULE module, const wchar_t* folder, size_t length) {
-    wchar_t path[1024];
-    return GetModuleFileNameW(module, path, 1024) && _wcsnicmp(path, folder, length) == 0;
+// The program's folder, and the folders for mods: Larp also has one beside the program's folder, and one for the Windows user.
+std::vector<std::wstring> placesToLook() {
+    wchar_t exe[1024];
+    const DWORD n = GetModuleFileNameW(nullptr, exe, 1024);
+    std::vector<std::wstring> out{paths::mods().wstring() + L"\\"};
+    if (n && n < 1024) {
+        const std::filesystem::path folder = std::filesystem::path(exe).parent_path();
+        out.push_back(folder.wstring() + L"\\");
+        out.push_back((folder.parent_path() / L"mods").wstring() + L"\\");
+    }
+    return out;
 }
 }  // namespace
 
@@ -138,15 +151,14 @@ int install() {
     if (done) return g_count;
     done = true;
     g_asyncKey = reinterpret_cast<AsyncKeyFn>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetAsyncKeyState"));
-    wchar_t folder[1024];
-    const DWORD length = GetModuleFileNameW(nullptr, folder, 1024);
-    size_t keep = length;
-    while (keep && folder[keep - 1] != L'\\') keep--;
+    const std::vector<std::wstring> places = placesToLook();
     HMODULE modules[1024];
     DWORD bytes = 0;
-    if (!keep || !K32EnumProcessModules(GetCurrentProcess(), modules, sizeof modules, &bytes)) return 0;
+    if (!K32EnumProcessModules(GetCurrentProcess(), modules, sizeof modules, &bytes)) return 0;
     for (DWORD i = 0; i < bytes / sizeof(HMODULE) && i < 1024 && g_count < kMaxTables; i++) {
-        if (!besideTheGame(modules[i], folder, keep)) continue;
+        wchar_t path[1024];
+        const DWORD length = GetModuleFileNameW(modules[i], path, 1024);
+        if (!length || length >= 1024 || std::none_of(places.begin(), places.end(), [&](const std::wstring& p) { return _wcsnicmp(path, p.c_str(), p.size()) == 0; })) continue;
         uintptr_t* found[1];
         const auto base = reinterpret_cast<uintptr_t>(modules[i]);
         if (findTablesGuarded(base, found, 1) != 1) continue;   // none, or not sure which
@@ -157,9 +169,7 @@ int install() {
         const bool ok = put(&t[kKeyCount], reinterpret_cast<uintptr_t>(&keyCount)) && put(&t[kKeyState], reinterpret_cast<uintptr_t>(&keyState)) &&
                         put(&t[kPadState], reinterpret_cast<uintptr_t>(&padState));
         const bool keys = hideAsyncKeys(base);
-        wchar_t path[1024];
-        GetModuleFileNameW(modules[i], path, 1024);
-        log("input: %ls: %s%s", path + keep, ok ? "held back while the store is open" : "could not be changed", keys ? ", with its mouse buttons and hotkeys" : "");
+        log("input: %ls: %s%s", wcsrchr(path, L'\\') + 1, ok ? "held back while the store is open" : "could not be changed", keys ? ", with its mouse buttons and hotkeys" : "");
     }
     if (!g_count) log("input: no source of the game's input was found; buttons will reach the game behind the store");
     return g_count;

@@ -10,6 +10,7 @@
 #include <vector>
 #include "core/log.h"
 #include "core/paths.h"
+#include "core/port.h"
 #include "core/strings.h"
 #include "core/text.h"
 #include "net/http.h"
@@ -186,6 +187,7 @@ int wmain(int count, wchar_t** args) {
     bool stand = false;
     std::string only;   // of the mods to install: those made for VISE, or those with scripts for it
     Lang language = systemLang();
+    port::pretend("vodka.exe");
     for (int i = 1; i + 1 < count; i += 2) {
         const std::wstring name = args[i], value = args[i + 1];
         if (name == L"--mods") mods = value;
@@ -199,6 +201,7 @@ int wmain(int count, wchar_t** args) {
         if (name == L"--only") only = narrow(value);
         if (name == L"--under") under = _wcstoui64(value.c_str(), nullptr, 10);
         if (name == L"--load") LoadLibraryW((mods / value).c_str());   // a stand-in for ViceHook in that folder: give --mods first
+        if (name == L"--port") port::pretend(narrow(value));
         if (name == L"--wait") waitMs = _wtoi(value.c_str());
     }
     paths::initTo(mods);

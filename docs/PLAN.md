@@ -17,11 +17,12 @@ Small parts, each its own pull request on top of the one before. The first ten w
 | 4. After the first test | 11 | Typing no longer presses the controller's buttons |
 | | 12 | Changes to `.asi` mods without restarting, through ViceHook |
 | | 13 | Mods made for VISE, run by ViceHook, with a warning about versions |
+| | 14 | The other ports of the Larp family |
 
 ## Not in the first version
 
 - Mods for VISE itself, with an installer of their own, or with files outside the `mods` folder ([some VISE mods](VISE.md) can)
-- Other ports of the game than Vodka
+- Ports of the game outside the Larp family ([Ports](PORTS.md))
 - Online co-op mods
 - A list of our own for mod authors, ratings and comments
 - Changes to `.dll` mods without restarting the game

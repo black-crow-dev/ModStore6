@@ -1,4 +1,5 @@
 #include <algorithm>
+#include "core/port.h"
 #include "screens/pages.h"
 
 namespace ms::store {
@@ -86,7 +87,7 @@ void details(Screens& s, Ui& ui, const Area& a) {
     };
     for (const std::string& k : m.categories) put(categoryName(k), kSoft, lookOf(k).icon);
     if (m.vise) put(tr(S::MadeForVise), wantsNewerVise(m) ? kWarn : kSoft, nullptr);
-    else if (v.works) put(tr(S::Works), kGood, "\uE73E");
+    else if (v.works) put(tr(S::Works, {port::now().name}), kGood, "\uE73E");
     ry += 56;
     ry += actions(s, ui, m, rx, ry, side) + 24;
     c.fill({rx, ry, side, 1}, kLine);

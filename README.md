@@ -13,7 +13,8 @@ it needs no other mod.
 ## Install it
 
 1. Close the game.
-2. Put `ModStore.dll` into the `mods` folder beside `vodka.exe`.
+2. Put `ModStore.dll` into the `mods` folder beside `vodka.exe`. For Larp, use the `mods` folder that already has your mods
+   ([which one, and what is supported](docs/PORTS.md)).
 3. Start the game and open the pause menu: "Mod Store" is the last row. While the pause menu is open, the End key opens it
    too (change it in `mods\ModStore\settings.ini`).
 
@@ -51,5 +52,5 @@ generation are not touched. The internet is used only while the store is open, o
 ## How it works
 
 [The plan](docs/PLAN.md) · [The pause menu row](docs/PAUSE-ROW.md) · [Input](docs/INPUT.md) · [The store](docs/STORE.md) ·
-[Installing](docs/INSTALLING.md) · [Applying changes without a restart](docs/APPLYING.md) · [Mods made for VISE](docs/VISE.md) ·
+[Installing](docs/INSTALLING.md) · [Applying changes without a restart](docs/APPLYING.md) · [Mods made for VISE](docs/VISE.md) · [Ports](docs/PORTS.md) ·
 [Third-party notices](THIRD-PARTY.md)

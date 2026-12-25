@@ -1,8 +1,10 @@
-// Mod Store: browse, install and manage mods from the pause menu. One DLL for Vodka's mods folder; it needs no other mod.
+// Mod Store: browse, install and manage mods from the pause menu. One DLL for the mods folder of Vodka or Larp; it needs no
+// other mod.
 #include <windows.h>
 #include "app.h"
 #include "core/log.h"
 #include "core/paths.h"
+#include "core/port.h"
 #include "core/version.h"
 #include "game/game.h"
 #include "store/library.h"
@@ -12,6 +14,8 @@ DWORD WINAPI run(void* module) {
     ms::paths::init(module);
     ms::openLog();
     ms::log("Mod Store " MODSTORE_VERSION " started");
+    if (ms::port::now().name.empty()) ms::log("port: not one the store knows; it may not work here");
+    else ms::log("port: %s", ms::port::now().name.c_str());
     ms::store::library::start();
 
     // The game is mapped a moment after the mods load. Look often at first, then rarely.

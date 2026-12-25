@@ -5,6 +5,7 @@
 #include <functional>
 #include <unordered_set>
 #include "core/hash.h"
+#include "core/port.h"
 #include "core/text.h"
 #include "net/http.h"
 #include "nlohmann/json.hpp"
@@ -65,9 +66,14 @@ bool readVersion(const json& j, Version& v, bool vise) {
         v.sha256.size() != 64 || v.sha256.find_first_not_of("0123456789abcdef") != std::string::npos)
         return false;
     if (const auto b = j.find("builds"); b != j.end() && b->is_object()) {
-        const std::string vodka = str(*b, "vodka");
-        if (vodka == "broken") return false;
-        v.works = vodka == "works";
+        bool works = false, broken = false;
+        for (const std::string& id : port::now().ids) {
+            const std::string mark = str(*b, id.c_str());
+            works = works || mark == "works";
+            broken = broken || mark == "broken";
+        }
+        if (broken && !works) return false;
+        v.works = works && !broken;   // two marks that disagree say nothing
     }
     const auto install = j.find("install");
     if (install == j.end() || !install->is_array() || install->empty()) return false;

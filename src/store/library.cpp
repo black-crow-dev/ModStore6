@@ -269,6 +269,9 @@ std::vector<std::string> pending() {
 }
 int waiting() { return static_cast<int>(pending().size()); }
 
+// The port itself has loaded this .asi, not ViceHook: only a restart changes it. The Larp ports do that.
+bool inPlace(std::string_view place) { return placeKey(place).ends_with(".asi") && GetModuleHandleW(at(place).c_str()); }
+
 bool applies(std::string_view id) {
     if (!waits(id) || waits("vicehook") || waits("ViceHook.dll")) return false;   // with another ViceHook, all of it waits for the restart
     const auto l = now();
@@ -277,7 +280,7 @@ bool applies(std::string_view id) {
     {
         std::lock_guard lock(g_lock);
         if (const auto then = g_atStart.find(id); then != g_atStart.end()) was = then->second;
-        else if (!m) return placeKey(id).ends_with(".asi");   // put in by hand
+        else if (!m) return placeKey(id).ends_with(".asi") && !inPlace(id);   // put in by hand
     }
     const Loaded is = m ? loadedNow(*m) : Loaded{};
     bool any = false;
@@ -288,6 +291,7 @@ bool applies(std::string_view id) {
             const bool same = a != was.files.end() && b != is.files.end() && a->second == b->second, both = a != was.files.end() && b != is.files.end();
             // One of a mod's own folder comes and goes with its .asi, but Windows keeps the old one while anything uses it.
             if (place.ends_with(".dll") && !same && (direct || both)) return false;
+            if (!same && direct && inPlace(place)) return false;
             any = any || (direct && place.ends_with(".asi")) || isScript(place);
         }
     return any;
