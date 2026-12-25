@@ -12,6 +12,7 @@
 #include "core/strings.h"
 #include "core/text.h"
 #include "miniz/miniz.h"
+#include "net/http.h"
 #include "nlohmann/json.hpp"
 #include "store/catalogue.h"
 #include "store/installer.h"
@@ -66,6 +67,8 @@ const std::vector<Entry>& all() {
         {"city", {{"vise", ""}}, {{"stream/**", "{exe}/mods/stream/"}, {"c.luau", "{exe}/scripts/"}}, {{"stream/a.ytyp", "map"}, {"c.luau", "return 2"}}},   // only on VISE
         {"mixed", {{"vise", ""}}, {{"M.asi", "{exe}/plugins/"}, {"M.dll", "{mods}/"}}, {{"M.asi", "mixed"}, {"M.dll", "its dll"}}},
         {"both", {{"vise", ""}, {"vicehook", ""}}, {{"B.asi", "{mods}/"}, {"BP.asi", "{exe}/plugins/"}}, {{"B.asi", "b"}, {"BP.asi", "bp"}}},
+        {"octane", {}, {{"mods/Octane.dll", "{mods}/"}, {"mods/Octane/**", "{mods}/Octane/"}}, {{"mods/Octane.dll", "octane"}, {"mods/Octane/ViceHook.dll", "its own hook"}, {"mods/Octane/a.txt", "a"}}},   // not next to VISE
+        {"both-places", {{"vise", ""}}, {{"mods/**", "{mods}/"}, {"plugins/**", "{exe}/plugins/"}}, {{"mods/Pad.dll", "pad"}, {"plugins/Pad.asi", "overlay"}}},
         {"kit", {{"vise", ""}}, {{"kit.luau", "{exe}/scripts/"}, {"lib/ui_kit.luau", "{exe}/scripts/lib/"}}, {{"kit.luau", "return 3"}, {"lib/ui_kit.luau", "its own copy"}}},
     };
     return list;
@@ -255,7 +258,7 @@ TEST("base: a mod that runs only on the other one takes the change with it") {
     CHECK(w.get("mods/stream/a.ytyp") == "map" && w.get("scripts/c.luau") == "return 2" && w.get("plugins/Hud.asi") == "hud");
     CHECK(w.install("lua", Base::ViceHook) && base() == Base::ViceHook && wrong(w).empty() && is("city")->parked && !w.has("mods/stream/a.ytyp") && w.has("mods/stream/a.ytyp.disabled") && w.get("mods/scripts/s/main.lua") == "lua");
     CHECK(w.use(Base::Vise) && w.get("mods/stream/a.ytyp") == "map" && !is("city")->disabled && is("lua")->parked && wrong(w).empty());
-    CHECK(library::remove("vise").ok && base() == Base::None && !w.has("vise_core.dll") && !w.has("scripts/lib"));
+    CHECK(installer::behind(*w.list()) == 0 && library::remove("vise").ok && base() == Base::None && !w.has("vise_core.dll") && !w.has("scripts/lib") && installer::behind(*w.list()) == 2);
     CHECK(w.install("cam", Base::ViceHook) && base() == Base::ViceHook && is("city")->parked && w.has("mods/Hud.asi") && wrong(w).empty());
 }
 
@@ -308,9 +311,47 @@ TEST("base: the power goes in the middle of a change") {
         vise::look();
         auto now = w.files();
         for (auto i = now.begin(); i != now.end();) i = i->second == "(folder)" && !before.contains(i->first) ? now.erase(i) : std::next(i);
-        CHECK(now == before && base() == Base::ViceHook && wrong(w).empty());
+        CHECK(now == before);
+        CHECK(base() == Base::ViceHook);
+        CHECK(wrong(w) == "");
         CHECK(w.use(Base::Vise) && base() == Base::Vise && wrong(w).empty());
     }
+}
+
+TEST("base: a file is held while a cut change is undone") {
+    World w;
+    CHECK(w.install("hud", Base::ViceHook));
+    const auto before = w.files();
+    const auto full = [&](const char* f) { return narrow((w.root / fs::path(wide(f))).make_preferred().wstring()); };
+    const json journal{{"change", "cut"}, {"moves", json::array({json::array({full("mods/Hud.asi"), full("mods/ModStore/trash/cut/Hud.asi.old")}), json::array({full("mods/Hud.ini"), full("plugins/Hud.ini")})})}};
+    fs::create_directories(w.root / "mods/ModStore/trash/cut");
+    fs::create_directories(w.root / "plugins");
+    fs::rename(w.root / "mods/Hud.asi", w.root / "mods/ModStore/trash/cut/Hud.asi.old");
+    fs::rename(w.root / "mods/Hud.ini", w.root / "plugins/Hud.ini");
+    w.put("mods/ModStore/journal.json", journal.dump());
+    HANDLE h = CreateFileW((w.root / "mods/ModStore/trash/cut/Hud.asi.old").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    library::start();
+    CHECK(w.has("mods/Hud.ini") && !w.has("mods/Hud.asi") && w.has("mods/ModStore/trash/cut/Hud.asi.old") && w.has("mods/ModStore/journal.json"));   // not thrown away
+    CHECK(!w.use(Base::Vise) && base() == Base::ViceHook);
+    CloseHandle(h);
+    library::start();
+    CHECK(w.get("mods/Hud.asi") == "hud" && !w.has("mods/ModStore/journal.json") && wrong(w) == "");
+    CHECK(w.use(Base::Vise) && w.get("plugins/Hud.asi") == "hud" && w.use(Base::ViceHook) && w.get("mods/Hud.asi") == "hud" && wrong(w) == "");
+    for (const auto& [f, data] : before) CHECK(w.has(f));
+}
+
+TEST("base: a mod with a ViceHook of its own sleeps while VISE is on") {
+    World w;
+    CHECK(w.install("octane") && w.install("hud", Base::ViceHook) && !is("octane")->disabled);
+    CHECK(w.use(Base::Vise) && is("octane")->disabled && is("octane")->parked && !w.has("mods/Octane/ViceHook.dll") && wrong(w) == "");
+    CHECK(w.use(Base::ViceHook) && !is("octane")->disabled && w.has("mods/Octane/ViceHook.dll") && w.has("mods/Octane.dll") && wrong(w) == "");
+}
+
+TEST("base: a mod with parts for both places") {
+    World w;
+    CHECK(w.install("both-places", Base::ViceHook) && w.has("mods/Pad.dll") && w.has("mods/Pad.asi"));
+    CHECK(w.use(Base::Vise) && w.get("mods/Pad.dll") == "pad" && w.get("plugins/Pad.asi") == "overlay" && !w.has("mods/Pad.asi") && wrong(w) == "");
+    CHECK(w.use(Base::ViceHook) && w.has("mods/Pad.asi") && !w.has("plugins/Pad.asi") && wrong(w) == "");
 }
 
 TEST("base: what was put in by hand is used, turned off and given back, never replaced") {
@@ -405,6 +446,64 @@ TEST("base: the functions a plugin takes are read from its file") {
     }
 }
 
+TEST("base: two mods that share a file, and one that is in the way") {
+    World w;
+    const auto place = [&](const char* id, const Content& content, Base on) {
+        const fs::path from = paths::data() / "staging" / id;
+        Installed m;
+        m.id = m.name = id;
+        m.version = "1.0";
+        m.on = on;
+        for (const auto& [path, data] : content) { files::write(from / wide(path), data); m.files.push_back({path, hash::sha256(std::string_view(data)), data.size()}); }
+        return library::place(m, {from, {}, false}).ok;
+    };
+    CHECK(w.install("trainer", Base::ViceHook) && place("addon", {{"T/add/x.json", "x"}, {"T/menu.json", "{}"}}, Base::ViceHook) && place("lua", {{"T/menu.json", "{}"}}, Base::ViceHook));
+    w.put("plugins/T.asi", "something of theirs");
+    CHECK(w.use(Base::Vise) && w.get("plugins/T/menu.json") == "{}" && w.get("plugins/T.asi") == "trainer" && is("lua")->parked && wrong(w).empty() == false);   // the shared file went with the two that go
+    bool kept = false;
+    for (const auto& f : fs::recursive_directory_iterator(w.mods / "ModStore" / "backup")) kept = kept || (f.is_regular_file() && files::read(f.path()) == "something of theirs");
+    CHECK(kept);
+    CHECK(library::remove("lua").ok);
+    CHECK(wrong(w) == "");
+    CHECK(w.use(Base::ViceHook) && w.get("mods/T/menu.json") == "{}" && !w.has("plugins/T") && wrong(w).empty());
+}
+
+TEST("base: a version the list no longer has goes along too") {
+    World w;
+    CHECK(w.install("trainer", Base::ViceHook) && w.install("jobs") && w.install("direct"));
+    json j = json::parse(w.get("mods/ModStore/installed.json"));
+    for (auto& m : j["mods"]) {   // each with a file that no rule knows
+        const std::string id = m["id"], extra = id == "trainer" ? "Old/a.txt" : id == "jobs" ? "scripts/old.luau" : id == "direct" ? "Extra.txt" : "";
+        if (extra.empty()) continue;
+        m["version"] = "0.1";
+        m["files"].push_back({{"path", extra}, {"sha256", hash::sha256(std::string_view("old"))}, {"size", 3}});
+        w.put("mods/" + extra, "old");
+    }
+    w.put("mods/ModStore/installed.json", j.dump());
+    library::start();
+    const auto before = w.files();
+    CHECK(w.use(Base::Vise) && w.get("plugins/Old/a.txt") == "old" && w.get("scripts/old.luau") == "old" && w.get("mods/Extra.txt") == "old" && w.get("mods/Direct.dll") == "loaded by the game" && w.get("plugins/T.asi") == "trainer" && wrong(w).empty());
+    CHECK(w.use(Base::ViceHook) && wrong(w).empty());
+    for (const auto& [f, data] : before) CHECK(w.has(f));
+}
+
+TEST("base: a change can be cancelled, and doesn't start without its download") {
+    World w;
+    CHECK(w.install("hud", Base::ViceHook));
+    const auto before = w.files();
+    w.fill();
+    w.lose("vise");
+    struct Offline { Offline() { net::pretendOffline(true); } ~Offline() { net::pretendOffline(false); } } offline;
+    installer::use(*w.list(Base::Vise));
+    Sleep(300);
+    CHECK(installer::of("vise").phase == installer::Phase::Downloading && installer::of("vise").mod == "vise");
+    installer::cancel("vise");
+    CHECK(installer::finish(8000) && installer::of("vise").phase == installer::Phase::None && w.files() == before);
+    w.fill();   // the base is there, the mod isn't: nothing changes for the sake of a mod that can't come
+    w.lose("lua");
+    CHECK(w.use(Base::Vise) && w.get("plugins/Hud.asi") == "hud");
+}
+
 // Anything a player could do, in any order, for as long as asked; after each step everything has to hold.
 TEST("base: random steps never break anything") {
     const char* ids[] = {"plain", "hud", "trainer", "addon", "direct", "newer", "lua", "cam", "jobs", "city", "mixed", "both", "kit"};
@@ -417,7 +516,13 @@ TEST("base: random steps never break anything") {
         if (any(2)) hand["xinput1_4.dll"] = "somebody else's";
         if (any(4) == 0) hand["scripts/lib/shop.luau"] = "an older one";
         if (any(4) == 0) hand["vise.ini"] = "from before";
+        const std::string at = w.mods == w.root / "mods" ? "mods/" : "elsewhere/mods/";
+        const size_t kind = any(4);   // what they had put in themselves
+        if (kind == 1) for (const auto& [f, data] : Content{{"xinput1_4.dll", "loads vise_core"}, {"vise_core.dll", "my core"}, {"ViceHook.dll", "my bridge"}, {"vise-bundle.json", R"({"version":"0.9.8"})"}, {"plugins/vise-luau.asi", "l"}}) hand[f] = data;
+        if (kind == 2) { hand[at + "ViceHook.dll"] = "my hook"; hand[at + "Mine.asi"] = "mine"; hand[at + "Hud.ini"] = "size=7"; }
         for (const auto& [place, data] : hand) w.put(place, data);
+        vise::look();
+        library::start();
         std::string story = "seed " + std::to_string(seed) + ":";
         for (int step = 0; step < 14; step++) {
             const char* id = ids[any(std::size(ids))];
@@ -481,6 +586,9 @@ TEST("base: random steps never break anything") {
         library::start();
         auto left = w.files();
         std::erase_if(left, [](const auto& f) { return f.second == "(folder)"; });
+        for (const auto& [f, data] : hand)   // of the two put in by hand, the one that isn't used is off
+            if (const auto i = left.find(f + ".disabled"); isPlugin(f) && i != left.end() && !left.contains(f)) { left[f] = i->second; left.erase(i); }
+        if (const auto i = left.find("plugins/Hud.ini"); i != left.end() && hand.contains(at + "Hud.ini") && !left.contains(at + "Hud.ini")) { left[at + "Hud.ini"] = i->second; left.erase(i); }   // settings go with their mod
         if (left != hand) {
             printf("  %s\n   -> left:", story.c_str());
             for (const auto& [f, data] : left) if (!hand.contains(f) || hand.at(f) != data) printf(" [%s = %s]", f.c_str(), data.c_str());

@@ -101,6 +101,7 @@ Lang systemLang();
     T(AskChange, "Change to {0}?", "Trocar para o {0}?") \
     T(AskUse, "Use {0}?", "Usar o {0}?") \
     T(ChangeOff, "{0} is turned off. Nothing of it is deleted, and you can change back in Installed.", "O {0} é desligado. Nada dele é apagado, e dá para voltar em Instalados.") \
+    T(ChangeGets, "This is installed: {0}.", "Isto será instalado: {0}.") \
     T(ChangeMoves, "{0} of your mods go along, with their settings.", "{0} dos seus mods vão junto, com as configurações.") \
     T(ChangeMovesOne, "One of your mods goes along, with its settings.", "Um dos seus mods vai junto, com as configurações.") \
     T(ChangeParked, "These run only on {0} and stay off until you change back: {1}.", "Estes só rodam no {0} e ficam desligados até você voltar: {1}.") \
@@ -120,9 +121,10 @@ Lang systemLang();
     T(OnlyOnThis, "This mod runs only on {0}.", "Este mod só roda no {0}.") \
     T(Either, "VISE or ViceHook", "VISE ou ViceHook") \
     T(Behind, "{0} of your mods are still set up for {1}, and you use {2}. They don't run like this.", "{0} dos seus mods ainda estão preparados para o {1}, e você usa o {2}. Assim eles não rodam.") \
+    T(NoneRuns, "VISE and ViceHook are both off, so {0} of your mods don't run. Which one do you want to use?", "O VISE e o ViceHook estão desligados, então {0} dos seus mods não rodam. Qual você quer usar?") \
     T(MoveThem, "Move them to {0}", "Mover para o {0}") \
     T(ViseSleeps, "VISE is on, but this game didn't load it, so its mods aren't running. You can change to ViceHook here.", "O VISE está ligado, mas este jogo não o carregou, então os mods dele não estão rodando. Você pode trocar para o ViceHook aqui.") \
-    T(HookAndVise, "You have VISE. ViceHook can't run next to it: the game may crash. So the store doesn't add or turn on ViceHook here, nor mods that need it. If you no longer use VISE, remove its files (vise_core.dll and the others) from beside the game.", "Você tem o VISE. O ViceHook não pode rodar junto com ele: o jogo pode travar. Por isso a loja não adiciona nem ativa o ViceHook aqui, nem mods que precisam dele. Se você não usa mais o VISE, remova os arquivos dele (vise_core.dll e os outros) de perto do jogo.") \
+    T(HookAndVise, "This needs ViceHook, and ViceHook can't run next to VISE: the game may crash. To use it, change to ViceHook in Installed first.", "Isto precisa do ViceHook, e o ViceHook não pode rodar junto com o VISE: o jogo pode travar. Para usar, troque antes para o ViceHook em Instalados.") \
     T(BothHooks, "VISE and ViceHook are both on. Together they can crash the game or stop other mods from working. Which one do you want to keep?", "O VISE e o ViceHook estão ligados ao mesmo tempo. Juntos, eles podem travar o jogo ou impedir que outros mods funcionem. Com qual você quer ficar?") \
     T(ViseMany, "ViceHook runs 16 mods made for VISE at a time. With this one you would have {0}.", "O ViceHook roda até 16 mods feitos para o VISE por vez. Com este, você teria {0}.") \
     T(HookOlder, "{0}, which you installed by hand, is too old for this mod. The store replaces it with {1} and keeps a copy.", "{0}, que você instalou à mão, é antigo demais para este mod. A loja troca pelo {1} e guarda uma cópia.") \

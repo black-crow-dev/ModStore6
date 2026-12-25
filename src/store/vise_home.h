@@ -28,6 +28,7 @@ bool program(std::string_view place);          // one of VISE that lies beside t
 bool canBe();                                  // the store could put VISE here
 std::vector<std::string> byHand(bool on);      // the files that load a VISE which didn't come from the store, when it is on (or off)
 bool sleeps();                                 // it is there and on since before the game started, and the game hasn't loaded it
+void started();                                // the game starts: what is there now is what it loads
 void look();                                   // something has changed there
 void pretend(bool there);                      // for the tests and the preview
 }

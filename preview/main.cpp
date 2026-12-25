@@ -2,15 +2,18 @@
 //   modstore_preview [--mods <folder>] [--size 1920x1080] [--lang en|pt] [--offline yes]
 //   modstore_preview --over 1280x720     over a window that stands in for the game's, then closes by itself: a check of the focus
 //   modstore_preview --install 1/4 --under 3000000     installs a quarter of the mods below a size, then removes them: a check of the list
+//   modstore_preview --ways 1/8 --mods <empty folder>     mods put in for ViceHook and changed to VISE, against those put in for VISE
 //   modstore_preview --shot <file.bmp> [--keys "down down enter"]     draws once into a picture, then ends
 #include <windows.h>
 #include <cstdio>
 #include <filesystem>
+#include <map>
 #include <string>
 #include <vector>
 #include "core/log.h"
 #include "core/paths.h"
 #include "core/files.h"
+#include "core/hash.h"
 #include "core/jobs.h"
 #include "core/port.h"
 #include "core/settings.h"
@@ -149,6 +152,94 @@ int installAll(int part, int parts, uint64_t under, const std::string& only) {
     printf("%d installed, %d not, %d files left after removing them\n", good, bad, left);
     return bad || left;
 }
+// A quarter of the list, say, put in for ViceHook and changed to VISE, against the same mods put in for VISE right away: both
+// must come to the same files. Then back again, and all of it out.
+int bothWays(const std::filesystem::path& root, int part, int parts, uint64_t under) {
+    using namespace store;
+    namespace fs = std::filesystem;
+    std::shared_ptr<const Catalogue> list;
+    int bad = 0;
+    const auto say = [&](const std::string& what) { bad++; printf("%s\n", what.c_str()); };
+    const auto world = [&](const wchar_t* name) {
+        fs::create_directories(root / name / L"mods");
+        paths::initTo(root / name / L"mods");
+        vise::look();
+        library::start();
+    };
+    using Tree = std::map<std::string, std::string>;
+    const auto tree = [&](const wchar_t* name) {
+        Tree out;
+        for (const auto& f : fs::recursive_directory_iterator(root / name)) {
+            const std::string at = narrow(f.path().lexically_relative(root / name).generic_wstring());
+            if (!f.is_directory() && !at.starts_with("mods/ModStore")) out[at] = hash::sha256(f.path());
+        }
+        return out;
+    };
+    const auto compare = [&](const char* what, const Tree& a, const Tree& b) {
+        for (const auto& [f, sum] : a) if (!b.contains(f)) say(std::string(what) + ": only in the first: " + f); else if (b.at(f) != sum) say(std::string(what) + ": not the same: " + f);
+        for (const auto& [f, sum] : b) if (!a.contains(f)) say(std::string(what) + ": only in the second: " + f);
+    };
+    const auto put = [&](const Mod& m, const Catalogue& in, Base base) {
+        installer::install(in, m, {.anyway = true, .base = base});
+        installer::finish(120000);
+        const installer::Progress p = installer::of(m.id);
+        if (library::now()->find(m.id)) return true;
+        printf("%s on %s: %s\n", m.id.c_str(), in.vise ? "VISE" : "ViceHook", p.error.c_str());
+        installer::cancel(m.id);
+        return false;
+    };
+    world(L"a");
+    list::open(nullptr);
+    for (int i = 0; i < 600 && (list::now().loading || !list::now().mods); i++) Sleep(50);
+    list = list::now().mods;
+    if (!list) return 1;
+    const auto hook = side(*list, false), vise = side(*list, true);
+    std::vector<std::string> all, only;
+    int n = 0;
+    for (const Mod& m : hook->mods) {
+        if (m.hidden || isPart(m.id) || m.newest().size >= under || n++ % parts != part) continue;
+        const Mod* there = vise->find(m.id);
+        if (m.elsewhere) continue;
+        if (put(m, *hook, base() == Base::None ? Base::ViceHook : Base::None)) (there && !there->elsewhere ? all : only).push_back(m.id);
+    }
+    for (const Installed& m : library::now()->mods) if (m.disabled) say(m.id + " is off after installing it");
+    const Tree before = tree(L"a");
+    const auto use = [&](Base to) {
+        installer::use(*side(*list, to == Base::Vise));
+        installer::finish(120000);
+        if (base() != to) { say("the change failed: " + installer::of(idOf(to)).error); installer::cancel(idOf(to)); }
+    };
+    const ULONGLONG began = GetTickCount64();
+    use(Base::Vise);
+    const ULONGLONG took = GetTickCount64() - began;
+    Tree changed = tree(L"a");
+    int asleep = 0;
+    for (const Installed& m : library::now()->mods) {
+        asleep += m.disabled;
+        if (m.disabled && !isPart(m.id) && std::find(only.begin(), only.end(), m.id) == only.end()) say(m.id + " sleeps, but VISE runs it");
+        if (!m.disabled) continue;
+        for (const PlacedFile& f : m.files) changed.erase(vise::isHome(f.path) ? vise::shown(library::fileNow(m, f)) : "mods/" + library::fileNow(m, f));
+    }
+    world(L"b");
+    for (const std::string& id : all) put(*vise->find(id), *vise, base() == Base::None ? Base::Vise : Base::None);
+    compare("changed to VISE, and put in for VISE", changed, tree(L"b"));
+    paths::initTo(root / L"a" / L"mods");
+    vise::look();
+    library::start();
+    use(Base::ViceHook);
+    Tree back = tree(L"a");
+    if (const Installed* v = library::now()->find("vise")) for (const PlacedFile& f : v->files) back.erase(vise::shown(library::fileNow(*v, f)));
+    compare("before, and there and back", before, back);
+    for (const wchar_t* w : {L"a", L"b"}) {
+        paths::initTo(root / w / L"mods");
+        vise::look();
+        library::start();
+        while (!library::now()->mods.empty()) if (const std::string id = library::now()->mods.back().id; !library::remove(id).ok) { say(id + " can't be removed"); break; }
+        for (const auto& [f, sum] : tree(w)) say("left: " + f);
+    }
+    printf("%zu mods both ways, %zu only for ViceHook, %d asleep on VISE, the change took %llu ms, %d problems\n", all.size(), only.size(), asleep, took, bad);
+    return bad != 0;
+}
 // The window's life as in the game: opened over another window of this process, closed with Esc.
 int over(int w, int h) {
     static HWND game;
@@ -201,6 +292,7 @@ int wmain(int count, wchar_t** args) {
     std::wstring picture, beside;
     std::string keys;
     int w = 1920, h = 1080, waitMs = 0, part = 0, parts = 0;
+    bool ways = false;
     uint64_t under = 3000000;
     bool stand = false;
     std::string only;   // of the mods to install: those made for VISE, or those with scripts for it
@@ -217,6 +309,7 @@ int wmain(int count, wchar_t** args) {
         if (name == L"--keys") keys = narrow(value);
         if (name == L"--offline") net::pretendOffline(value == L"yes");
         if (name == L"--install") swscanf(value.c_str(), L"%d/%d", &part, &parts);
+        if (name == L"--ways") ways = swscanf(value.c_str(), L"%d/%d", &part, &parts) == 2;
         if (name == L"--only") only = narrow(value);
         if (name == L"--under") under = _wcstoui64(value.c_str(), nullptr, 10);
         if (name == L"--load") LoadLibraryW((mods / value).c_str());   // a stand-in for ViceHook in that folder: give --mods first
@@ -241,6 +334,7 @@ int wmain(int count, wchar_t** args) {
     store::self::begin(paths::dll());
     store::library::start();
     setLang(language);
+    if (ways) return bothWays(mods, part, parts, under);
     if (parts > 0) return installAll(part, parts, under, only);
     if (!picture.empty()) {
         const int result = shot(picture, w, h, keys, waitMs);

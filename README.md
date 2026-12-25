@@ -30,6 +30,10 @@ More pictures are in [images](images).
 What you install, update, disable or remove takes effect when you restart the game. With ViceHook, its `.asi` mods and scripts
 can also be applied without a restart: the store shows a button for it.
 
+Many mods need VISE or ViceHook, which run them inside the game. If you have neither, the store asks which one you want with the
+first mod that needs one, and gets it for you. You can change between them later in **Installed**, and your mods go along. See
+[VISE and ViceHook](docs/VISE.md).
+
 It only works with the Xbox Series build 1.0.2.1 of the game. On any other it does nothing. The mod contains no game files.
 
 ## Remove it
@@ -61,7 +65,7 @@ generation are not touched. The internet is used only while the store is open, o
 ## How it works
 
 [The plan](docs/PLAN.md) · [The pause menu row](docs/PAUSE-ROW.md) · [Input](docs/INPUT.md) · [The store](docs/STORE.md) ·
-[Installing](docs/INSTALLING.md) · [Applying changes without a restart](docs/APPLYING.md) · [Mods made for VISE](docs/VISE.md) · [Ports](docs/PORTS.md) · [Updates and releases](docs/UPDATES.md) ·
+[Installing](docs/INSTALLING.md) · [Applying changes without a restart](docs/APPLYING.md) · [VISE and ViceHook](docs/VISE.md) · [Ports](docs/PORTS.md) · [Updates and releases](docs/UPDATES.md) ·
 [Third-party notices](THIRD-PARTY.md)
 
 ## License

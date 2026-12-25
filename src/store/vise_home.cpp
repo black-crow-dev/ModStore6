@@ -14,7 +14,7 @@ namespace ms::store::vise {
 namespace {
 namespace fs = std::filesystem;
 std::atomic<int> g_pretend{-1};
-std::atomic<bool> g_look{true};
+std::atomic<bool> g_look{true}, g_began{false};
 bool present(const fs::path& p) { return GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES; }
 constexpr const char* kProgram[] = {"xinput1_4.dll", "vise_core.dll", "vicehook.dll", "vise.ini", "vise-bundle.json"};
 
@@ -67,7 +67,8 @@ bool elsewhere() {
 bool there() { return g_pretend >= 0 ? g_pretend == 1 : found().there || elsewhere(); }
 bool canBe() { return found().sameDrive && (!there() || reachable()); }
 void look() { g_look = true; }
-bool sleeps() { return reachable() && GetModuleHandleW(L"xinput1_4.dll") && !GetModuleHandleW(L"vise_core.dll") && !library::waits("vise"); }
+void started() { g_began = reachable(); }
+bool sleeps() { return g_began && reachable() && GetModuleHandleW(L"xinput1_4.dll") && !GetModuleHandleW(L"vise_core.dll") && !library::waits("vise"); }
 
 bool program(std::string_view place) {
     if (!isHome(place)) return false;

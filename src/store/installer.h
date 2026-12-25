@@ -67,7 +67,7 @@ struct Shift {
 };
 Shift shift(const Catalogue& to);             // the side of the one it goes to
 void use(const Catalogue& to);
-size_t behind(const Catalogue& list);         // how many mods are still set up for the other one
+size_t behind(const Catalogue& list);         // how many mods are still set up for the other one, or have nothing to run them
 
 // VISE brings a ViceHook of its own, and two of them in one game crash it. So next to VISE the store never adds, updates or
 // enables ViceHook, whatever asks for it.

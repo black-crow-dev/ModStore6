@@ -275,7 +275,7 @@ void answer(Screens& s, Ui& ui) {
         for (const Mod* one : o.mods)
             if (std::find(to.parts.begin(), to.parts.end(), one) == to.parts.end() && !(one == then && is)) also.push_back(one->name + " " + one->newest().name);
         if (now == from) lines.push_back({tr(S::ChangeOff, {nameOf(from)}), kSoft});
-        if (!also.empty()) lines.push_back({tr(S::AlsoInstalls, {listed(also)}), kSoft});
+        if (!also.empty()) lines.push_back({tr(S::ChangeGets, {listed(also)}), kSoft});
         if (to.carried) lines.push_back({to.carried == 1 ? tr(S::ChangeMovesOne) : tr(S::ChangeMoves, {std::to_string(to.carried)}), kSoft});
         if (!to.woken.empty()) lines.push_back({tr(S::ChangeWoken, {listed(to.woken)}), kSoft});
         if (then && !is) if (const About it = about(*list, *then); !it.text.empty()) lines.push_back({it.text, it.ink});

@@ -104,7 +104,7 @@ void installed(Screens& s, Ui& ui, const Area& a) {
     const std::vector<const Mod*> news = s.mods ? installer::updates(*s.mods) : std::vector<const Mod*>();
     const size_t ready = library::states().size();
     const bool apply = ready && !reload::asked() && reload::possible();
-    const float top = news.empty() && !apply ? 0.f : 70.f, warns = s.mods && (base() != Base::None || installer::of("vise").phase != installer::Phase::None || installer::of("vicehook").phase != installer::Phase::None) ? 96.f : 0.f;
+    const float top = news.empty() && !apply ? 0.f : 70.f, warns = s.mods && (base() != Base::None || installer::behind(*s.mods) || installer::of("vise").phase != installer::Phase::None || installer::of("vicehook").phase != installer::Phase::None) ? 96.f : 0.f;
     const float tall = 12 + warns + top + store.size() * kStep + (hand.empty() ? 0 : 96 + hand.size() * kStep) + 20;
     float y = view.y + 12 + ui.scroll(id("installed"), view, tall);
     if (!store.empty() || !hand.empty()) ui.firstFocus(id(store.empty() ? hand[0].id : store[0].id, 300));

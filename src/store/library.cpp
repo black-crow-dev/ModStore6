@@ -123,6 +123,8 @@ void show(std::shared_ptr<const Library> l) {
     vise::look();
 }
 
+bool recover();
+
 // A group of moves within the mods folder that happens as a whole or not at all.
 class Change {
 public:
@@ -142,15 +144,16 @@ public:
 
     // On failure everything is as before, and `blocked` names the file.
     bool make(const Library& after, fs::path& blocked) {
+        blocked = journal();
+        if (!recover()) return false;   // files of an earlier change were only now put back: this one was planned without them
         json moves = json::array();
         for (const Move& m : m_moves) moves.push_back({narrow(m.from.wstring()), narrow(m.to.wstring())});
-        blocked = journal();
         if (!files::write(journal(), json{{"change", m_name}, {"moves", moves}}.dump(1, ' ', false, json::error_handler_t::replace))) return false;
         std::vector<fs::path> made;
         const auto back = [&](size_t count) {
-            undo(m_moves, count);
+            const bool all = undo(m_moves, count);
             for (size_t i = made.size(); i-- > 0;) RemoveDirectoryW(made[i].c_str());
-            DeleteFileW(journal().c_str());
+            if (all) DeleteFileW(journal().c_str());   // or else the rest comes with the next change, or the next start
         };
         for (size_t i = 0; i < m_moves.size(); i++) {
             const Move& m = m_moves[i];
@@ -159,13 +162,7 @@ public:
             for (fs::path p = m.to.parent_path(); !p.empty() && p != p.parent_path() && !there(p); p = p.parent_path()) missing.push_back(p);
             made.insert(made.end(), missing.rbegin(), missing.rend());
             fs::create_directories(m.to.parent_path(), e);
-            bool ok = false;
-            for (int attempt = 0; attempt < 4 && !ok; attempt++) {   // a virus scanner may hold a new file for a moment
-                if (attempt) Sleep(100 * attempt);
-                ok = MoveFileExW(m.from.c_str(), m.to.c_str(), 0) != 0;
-                if (!ok && GetLastError() != ERROR_SHARING_VIOLATION && GetLastError() != ERROR_ACCESS_DENIED) break;
-            }
-            if (ok) continue;
+            if (moved(m.from, m.to, 4)) continue;
             log("library: %s can't be moved (error %lu)", narrow(m.from.filename().wstring()).c_str(), GetLastError());
             if (m.mayFail) { stuck.push_back(m.from); continue; }
             blocked = m.from;
@@ -184,24 +181,38 @@ public:
         return true;
     }
     struct Move { fs::path from, to; bool mayFail = false; };
-    static void undo(const std::vector<Move>& moves, size_t count) {
+    static bool moved(const fs::path& from, const fs::path& to, int attempts) {
+        for (int attempt = 0; attempt < attempts; attempt++) {   // a virus scanner may hold a new file for a moment
+            if (attempt) Sleep(100 * attempt);
+            if (MoveFileExW(from.c_str(), to.c_str(), 0)) return true;
+            if (GetLastError() != ERROR_SHARING_VIOLATION && GetLastError() != ERROR_ACCESS_DENIED) break;
+        }
+        return false;
+    }
+    static bool undo(const std::vector<Move>& moves, size_t count) {   // whether all is back
+        int held = 0;
         while (count-- > 0) {
             const Move& m = moves[count];
             if (there(m.to) && !there(m.from)) {
                 std::error_code e;
                 fs::create_directories(m.from.parent_path(), e);
-                if (!MoveFileExW(m.to.c_str(), m.from.c_str(), 0)) log("library: %s can't be put back (error %lu)", narrow(m.from.filename().wstring()).c_str(), GetLastError());
+                if (moved(m.to, m.from, held < 3 ? 5 : 1)) continue;   // waiting for every one of many would take minutes
+                log("library: %s can't be put back (error %lu)", narrow(m.from.filename().wstring()).c_str(), GetLastError());
+                held++;
             }
         }
+        return held == 0;
     }
 private:
     std::string m_name;
     std::vector<Move> m_moves;
 };
 
-void recover() {
+// True when there was nothing to put back. What can't be put back yet stays written down.
+bool recover() {
     const auto data = files::read(journal());
-    if (!data) return;
+    if (!data) return !there(journal());
+    bool nothing = true;
     const json j = json::parse(*data, nullptr, false);
     if (j.is_object() && text(j, "change") != g_last && j.contains("moves") && j["moves"].is_array()) {
         const auto fits = [](const fs::path& p) { return inside(p, paths::mods()) || (inside(p, paths::port()) && allowed(placeOf(p))); };
@@ -211,10 +222,12 @@ void recover() {
             const fs::path from = fs::path(wide(m[0].get<std::string>())).lexically_normal(), to = fs::path(wide(m[1].get<std::string>())).lexically_normal();
             if (fits(from) && fits(to)) moves.push_back({from, to});
         }
-        Change::undo(moves, moves.size());
+        nothing = false;
+        if (!Change::undo(moves, moves.size())) return false;
         log("library: the last change was cut short; it has been undone");
     }
     DeleteFileW(journal().c_str());
+    return nothing;
 }
 
 void dropFolders(const std::vector<std::string>& folders) {   // only empty ones: RemoveDirectory takes no others
@@ -262,11 +275,13 @@ void start() {
     auto l = load();
     recover();
     std::error_code e;
-    for (const wchar_t* folder : {L"trash", L"staging", L"downloads"}) fs::remove_all(paths::data() / folder, e);
+    for (const wchar_t* folder : {L"trash", L"staging", L"downloads"})
+        if (!there(journal())) fs::remove_all(paths::data() / folder, e);   // they may hold what has still to be put back
     const Owners owners(*l);
     std::erase_if(g_later, [&](const std::string& f) { return owners.of(f) || !there(at(f)) || DeleteFileW(at(f).c_str()); });
     show(l);
     const std::vector<ByHand> hand = byHand();
+    vise::started();
     std::lock_guard lock(g_lock);
     g_atStart.clear();
     for (const Installed& m : l->mods) g_atStart.emplace(m.id, loadedNow(m));
@@ -569,6 +584,9 @@ Result turn(const std::vector<Turn>& turns) {
         scene.move(from, to);
         return true;
     };
+    const auto leaves = [&](const std::string& id) {   // it takes a file they share along
+        return std::any_of(turns.begin(), turns.end(), [&](const Turn& t) { return t.id == id && (!t.on || !t.places.empty()); });
+    };
     for (const Turn& t : turns) {
         const auto m = std::find_if(after->mods.begin(), after->mods.end(), [&](const Installed& x) { return x.id == t.id; });
         if (m == after->mods.end()) {
@@ -600,7 +618,7 @@ Result turn(const std::vector<Turn>& turns) {
         for (size_t i = 0; i < m->files.size(); i++) {
             const PlacedFile &was = m->files[i], &is = next.files[i];
             if (fileNow(*m, was) == fileNow(next, is)) continue;
-            if (const Installed* other = goes ? owners.of(was.path, t.id) : nullptr) { r.error = tr(S::ErrorSharedOff, {other->name}); return r; }
+            if (const Installed* other = goes ? owners.of(was.path, t.id) : nullptr; other && !leaves(other->id)) { r.error = tr(S::ErrorSharedOff, {other->name}); return r; }
             if (!carry(fileNow(*m, was), fileNow(next, is), &*m, moves)) return r;
         }
         if (moves)

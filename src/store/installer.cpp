@@ -166,8 +166,7 @@ void read(Package& p, const Mod& m, const fs::path& file) {
 // What a mod made for ViceHook calls and the ViceHook of VISE hasn't got: it would not start.
 uint32_t missing(std::string_view plugin, const std::unordered_set<std::string>& has) {
     uint32_t n = 0;
-    if (!has.empty())
-        for (const std::string& f : pe::imports(plugin, "ViceHook.dll")) n += !has.contains(f);
+    for (const std::string& f : pe::imports(plugin, "ViceHook.dll")) n += !has.contains(f);
     return n;
 }
 // A mod made for the other one is looked at before it changes anything, so the player can still say no.
@@ -180,6 +179,7 @@ void check(Task& t) {
     if (onVise) {
         for (const char* tail : {"", ".disabled"})
             if (has.empty()) has = pe::exports(files::read(library::where(std::string("@vise/ViceHook.dll") + tail), 32u << 20).value_or(""));
+        if (has.empty()) return;   // nothing to compare with
     }
     report(t, Phase::Downloading, m.name, t.before);
     const fs::path file = download(t, m, m.newest());
@@ -546,9 +546,16 @@ std::string carried(const std::vector<Rule>& from, const std::vector<Rule>& to, 
         if (folder ? !key.starts_with(a) : key != a) continue;
         const std::string last = from[i].from.substr(from[i].from.rfind('/') + 1);
         const size_t score = 1 + a.size() * 2 + (!folder ? 4000 : placeKey(last) == name ? 2000 : last.empty() || matches(last, name) ? 1 : 0);
-        if (score > best) { best = score; which = i; }
+        // Two rules can lead to one folder here and to two there: plugins go to the plugins.
+        const bool plugin = score == best && name.ends_with(".asi") && to[i].to.starts_with("@vise/plugins/");
+        if (score > best || plugin) { best = score; which = i; }
     }
-    if (which == from.size()) return place;
+    if (which == from.size()) {   // from a version the list no longer has: as almost all of them do it
+        const std::string plugins = std::string(vise::kHome) + "plugins/";
+        if (key.starts_with(plugins)) return place.substr(plugins.size());
+        if (vise::isHome(place)) return key.starts_with("@vise/scripts/") || key.starts_with("@vise/packages/") ? vise::shown(place) : place;
+        return (key.starts_with("scripts/") || key.starts_with("packages/") ? std::string(vise::kHome) : plugins) + place;
+    }
     const std::string& a = from[which].to, &b = to[which].to;
     return a.empty() || a.back() == '/' ? b + (b.empty() || b.back() == '/' ? place.substr(a.size()) : "") : b;
 }
@@ -563,7 +570,7 @@ std::vector<std::string> placesOn(const Mod& from, const Mod& to, const Installe
     std::vector<std::string> places;
     for (const PlacedFile& f : is.files) {
         const std::string place = carried(a.rules, b.rules, f.path);
-        out.push_back({0, place, vise::isHome(place) && !vise::isHome(f.path) && std::any_of(b.rules.begin(), b.rules.end(), [](const Rule& r) { return r.follows; })});
+        out.push_back({0, place, vise::isHome(place) && !vise::isHome(f.path) && place.starts_with("@vise/plugins/") && !from.vise});
     }
     stays(out);
     for (Placement& p : out) places.push_back(std::move(p.to));
@@ -577,10 +584,10 @@ bool leans(const Catalogue& list, const std::string& id) {
 
 size_t behind(const Catalogue& list) {
     const Base now = base();
-    if (now == Base::None || (now == Base::Vise) != list.vise) return 0;
+    if (now != Base::None && (now == Base::Vise) != list.vise) return 0;
     size_t n = 0;
     for (const Installed& is : library::now()->mods)
-        n += !is.disabled && is.on != now && !isPart(is.id) && leans(list, is.id) && !list.find(is.id)->elsewhere;
+        n += !is.disabled && is.on != now && !isPart(is.id) && leans(list, is.id) && (now == Base::None || !list.find(is.id)->elsewhere);
     return n;
 }
 
@@ -618,8 +625,9 @@ Shift shift(const Catalogue& to) {
             if (is.on != base && !is.disabled && std::any_of(is.files.begin(), is.files.end(), [](const PlacedFile& f) { return placeKey(f.path).ends_with(".asi"); })) s.left.push_back(is.name);
             continue;
         }
-        if (!leans(to, is.id) && !leans(from, is.id)) continue;
-        const bool runs = there && !there->elsewhere, wakes = is.disabled && is.parked;
+        const bool hooks = bringsHook(std::vector<std::string>{is.id});   // one of its own, which can't be next to VISE
+        if (!leans(to, is.id) && !leans(from, is.id) && !hooks) continue;
+        const bool runs = there && !there->elsewhere && !(hooks && to.vise), wakes = is.disabled && is.parked;
         if (!runs) {
             if (!is.disabled) { park.push_back({is.id, false, true}); s.parked.push_back(is.name); }
             continue;

@@ -143,7 +143,11 @@ float running(Screens& s, Ui& ui, float x, float y, float w) {
         text = tr(S::BothHooks);
         for (const Base to : {Base::ViceHook, Base::Vise})
             if (canUse(s, to)) ways.push_back({tr(S::KeepOne, {nameOf(to)}), to});
-    } else if (const size_t n = installer::behind(*s.mods); n && canUse(s, now)) {
+    } else if (const size_t n = installer::behind(*s.mods); n && now == Base::None) {
+        text = tr(S::NoneRuns, {std::to_string(n)});
+        for (const Base to : {Base::ViceHook, Base::Vise})
+            if (canUse(s, to)) ways.push_back({tr(S::UseIt, {nameOf(to)}), to});
+    } else if (n && canUse(s, now)) {
         text = tr(S::Behind, {std::to_string(n), nameOf(otherThan(now)), nameOf(now)});
         ways.push_back({tr(S::MoveThem, {nameOf(now)}), now});
     } else if (now != Base::None) {
