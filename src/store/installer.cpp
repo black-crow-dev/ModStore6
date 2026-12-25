@@ -112,6 +112,25 @@ fs::path download(Task& t, const Mod& m, const Version& v) {
     throw Problem{why, {}};
 }
 
+bool isHook(std::string_view place) { return placeKey(place) == "vicehook.dll"; }
+bool bringsHook(const std::vector<std::string>& ids) {   // enabling these: mods from the store, or files put in by hand
+    const auto have = library::now();
+    return std::any_of(ids.begin(), ids.end(), [&](const std::string& id) {
+        const Installed* is = have->find(id);
+        return is ? std::any_of(is->files.begin(), is->files.end(), [](const PlacedFile& f) { return isHook(f.path); }) : isHook(id);
+    });
+}
+bool bringsHook(const Mod& m) {
+    return m.id == "vicehook" || std::any_of(m.newest().rules.begin(), m.newest().rules.end(), [](const Rule& r) {
+        return isHook(r.to.empty() || r.to.back() == '/' ? r.to + r.from.substr(r.from.rfind('/') + 1) : r.to);
+    });
+}
+// The pages don't offer this. Here it is made sure of, also for "Update all" and for what is enabled along with something else.
+void guard(const Task& t) {
+    if (!viseThere() || t.kind == Task::Remove || (t.kind == Task::Switch && !t.on)) return;
+    if (bringsHook(t.wake) || std::any_of(t.mods.begin(), t.mods.end(), [](const Mod& m) { return bringsHook(m); })) throw Problem{tr(S::HookAndVise), {}};
+}
+
 struct Package {
     Zip zip;
     bool packed = false;
@@ -164,6 +183,7 @@ void one(Task& t, const Mod& m) {
     Package package;
     read(package, m, file);
     auto& [zip, packed, entries, places] = package;
+    if (viseThere() && std::any_of(places.begin(), places.end(), [](const Placement& p) { return isHook(p.to); })) throw Problem{tr(S::HookAndVise), {}};
 
     const fs::path staging = paths::data() / L"staging" / wide(m.id);
     std::error_code e;
@@ -214,6 +234,7 @@ void work() {
         Problem problem;
         bool done = false;
         try {
+            guard(*t);
             if (t->kind == Task::Switch) {
                 const library::Result r = library::enable(t->wake, t->on);
                 done = r.ok;
@@ -324,12 +345,22 @@ std::string fileVersion(const fs::path& file) {
 }
 }  // namespace
 
+namespace { std::atomic<int> g_pretend{-1}; }
+void pretendVise(bool there) { g_pretend = there; }
 bool viseThere() {
+    if (g_pretend >= 0) return g_pretend == 1;
     static const bool there = [] {
+        const auto in = [](const fs::path& folder) { return GetFileAttributesW((folder / L"vise_core.dll").c_str()) != INVALID_FILE_ATTRIBUTES; };
         const fs::path exe = port::program();
-        return !exe.empty() && GetFileAttributesW((exe.parent_path() / L"vise_core.dll").c_str()) != INVALID_FILE_ATTRIBUTES;
+        return (!exe.empty() && in(exe.parent_path())) || in(paths::mods().parent_path());   // some ports are in a folder of their own
     }();
-    return there;
+    return there || GetModuleHandleW(L"vise_core.dll");
+}
+bool bothHooks() { return viseThere() && GetFileAttributesW(hookFile().c_str()) != INVALID_FILE_ATTRIBUTES; }
+bool clashes(const Catalogue& list, const Mod& mod) {
+    if (!viseThere()) return false;
+    const Outline o = outline(list, mod);
+    return bringsHook(o.asleep) || std::any_of(o.mods.begin(), o.mods.end(), [](const Mod* m) { return bringsHook(*m); });
 }
 
 std::string handVersion(const Mod& mod) {
@@ -362,7 +393,7 @@ std::vector<const Mod*> updates(const Catalogue& list) {
     std::vector<const Mod*> out;
     const auto have = library::now();
     for (const Installed& is : have->mods)
-        if (const Mod* m = is.disabled ? nullptr : list.find(is.id); m && hasUpdate(*m, is)) out.push_back(m);
+        if (const Mod* m = is.disabled ? nullptr : list.find(is.id); m && hasUpdate(*m, is) && !clashes(list, *m)) out.push_back(m);
     return out;
 }
 const Version* earlier(const Mod& mod, const Installed& is) {
@@ -451,7 +482,7 @@ Outline outline(const Catalogue& list, const Mod& mod) {
     };
     visit(mod);
     const auto comes = [&](std::string_view id) { return std::any_of(o.mods.begin(), o.mods.end(), [&](const Mod* m) { return m->id == id; }); };
-    if (const Mod* hook = list.find("vicehook"); hook && leasts.contains("vicehook") && !comes("vicehook")) {
+    if (const Mod* hook = list.find("vicehook"); hook && leasts.contains("vicehook") && !comes("vicehook") && !viseThere()) {
         const Installed* is = have->find("vicehook");
         o.hookHas = is ? is->version : isByHand(*hook) ? fileVersion(hookFile()) : "";
         if (!o.hookHas.empty() && compareVersions(hook->newest().name, o.hookHas) > 0) {

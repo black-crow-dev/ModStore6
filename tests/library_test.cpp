@@ -353,3 +353,81 @@ TEST("updates are offered for newer versions only, and not again after going bac
     CHECK(library::now()->find("a")->asked);
     CHECK(library::enable({"a"}, false).ok && installer::updates(l).empty());
 }
+
+TEST("next to VISE the store never adds, updates or enables ViceHook") {
+    struct Vise { Vise() { installer::pretendVise(true); } ~Vise() { installer::pretendVise(false); } } vise;
+    Mods m;
+    Catalogue l;
+    const auto add = [&](const char* id, const char* version, const char* file, std::vector<Need> needs, const std::string& package = "") {
+        Mod mod;
+        mod.id = mod.name = id;
+        mod.needs = std::move(needs);
+        Version v;
+        v.name = version;
+        v.released = "2026-12-20";
+        v.rules = {{file, ""}};
+        if (!package.empty()) {   // as if it had been downloaded already
+            v.sha256 = hash::sha256(std::string_view(package));
+            v.size = package.size();
+            files::write(m.root / "ModStore" / "downloads" / v.sha256, package);
+        }
+        mod.versions = {v, v};
+        mod.versions[1].name = "0.1";
+        l.index.emplace(id, l.mods.size());
+        l.mods.push_back(mod);
+    };
+    add("vicehook", "0.33.0", "bin/ViceHook.dll", {}, zipOf({{"bin/ViceHook.dll", "new hook"}}));
+    add("trainer", "1.0", "Trainer.asi", {{"vicehook", ""}}, zipOf({{"Trainer.asi", "t"}}));
+    add("above", "1.0", "Above.asi", {{"trainer", ""}}, zipOf({{"Above.asi", "a"}}));
+    add("plain", "1.0", "Plain.asi", {}, zipOf({{"Plain.asi", "p"}}));
+    add("own", "1.0", "x/**", {}, zipOf({{"x/ViceHook.dll", "its own hook"}, {"x/own.dll", "o"}}));   // seen only in the package
+    add("named", "1.0", "x/ViceHook.dll", {});
+    const auto refused = [&](const char* id) {
+        const bool is = installer::finish(5000) && installer::of(id).phase == installer::Phase::Failed && installer::of(id).error == tr(S::HookAndVise);
+        installer::cancel(id);
+        return is;
+    };
+    for (const char* id : {"vicehook", "trainer", "above", "named"}) {
+        CHECK(installer::clashes(l, *l.find(id)));
+        installer::install(l, *l.find(id), {installer::Replace::All, true, true});
+        CHECK(refused(id));
+    }
+    installer::install(l, *l.find("own"));
+    CHECK(refused("own"));
+    CHECK(library::now()->mods.empty() && !m.has("ViceHook.dll") && !m.has("Trainer.asi") && !m.has("own.dll") && !installer::bothHooks());
+    CHECK(!installer::clashes(l, *l.find("plain")));
+    installer::install(l, *l.find("plain"));   // what has nothing to do with it goes on as before
+    CHECK(installer::finish(5000) && m.get("Plain.asi") == "p");
+
+    // Both are there already, from an older store: nothing new comes, and it can be turned off, but not on again.
+    CHECK(put(m, "vicehook", "0.31.0", {{"ViceHook.dll", "old hook"}}).ok && put(m, "above", "0.1", {{"Above.asi", "old"}}).ok);
+    CHECK(installer::bothHooks() && installer::hasUpdate(*l.find("vicehook"), *library::now()->find("vicehook")));
+    CHECK(installer::outline(l, *l.find("trainer")).hookNew.empty() && !installer::clashes(l, *l.find("trainer")));
+    CHECK(installer::updates(l).size() == 1 && installer::updates(l)[0]->id == "above");
+    installer::install(l, *l.find("vicehook"));
+    CHECK(refused("vicehook") && m.get("ViceHook.dll") == "old hook");
+    installer::goBack(*l.find("vicehook"));
+    CHECK(installer::finish(5000) && m.get("ViceHook.dll") == "old hook");
+    installer::enable(&l, "vicehook", false);
+    CHECK(installer::finish(5000) && !m.has("ViceHook.dll") && m.get("ViceHook.dll.disabled") == "old hook" && !installer::bothHooks());
+    CHECK(put(m, "trainer", "1.0", {{"Trainer.asi", "t"}}).ok && library::enable({"trainer"}, false).ok);
+    installer::enable(&l, "vicehook", true);
+    CHECK(refused("vicehook"));
+    installer::enable(&l, "trainer", true);   // would wake it along
+    CHECK(refused("trainer") && !m.has("ViceHook.dll") && m.has("Trainer.asi.disabled"));
+    installer::remove("vicehook");
+    CHECK(installer::finish(5000) && !m.has("ViceHook.dll.disabled"));
+
+    m.put("ViceHook.dll", "by hand");
+    library::start();
+    CHECK(installer::bothHooks());
+    installer::enable(&l, "ViceHook.dll", false);
+    CHECK(installer::finish(5000) && m.has("ViceHook.dll.disabled") && !installer::bothHooks());
+    installer::enable(&l, "ViceHook.dll", true);
+    CHECK(refused("ViceHook.dll") && !m.has("ViceHook.dll"));
+
+    installer::pretendVise(false);   // without VISE all of it works as always
+    CHECK(!installer::clashes(l, *l.find("vicehook")));
+    installer::enable(&l, "ViceHook.dll", true);
+    CHECK(installer::finish(5000) && m.get("ViceHook.dll") == "by hand");
+}

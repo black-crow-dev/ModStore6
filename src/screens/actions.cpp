@@ -4,6 +4,7 @@
 #include "screens/pages.h"
 #include "store/installer.h"
 #include "store/library.h"
+#include "store/plan.h"
 #include "store/vise_check.h"
 
 namespace ms::store {
@@ -12,7 +13,7 @@ using namespace ui::theme;
 
 namespace {
 float note(Ui& ui, float x, float y, float w, const std::string& text, Color ink) {
-    return ui.c.text({x, y, w, 0}, text, {.size = 17, .color = ink, .weight = 600, .lines = 5}).h;
+    return ui.c.text({x, y, w, 0}, text, {.size = 17, .color = ink, .weight = 600, .lines = 8}).h;
 }
 struct About { std::string text; Color ink; };
 About aboutVise(const Mod& m) {
@@ -93,7 +94,7 @@ float actions(Screens& s, Ui& ui, const Mod& m, float x, float y, float w) {
     if (is) {
         const std::string remove = tr(S::Remove);
         const float rw = ui.buttonWidth(remove, true);
-        const bool fresh = installer::hasUpdate(m, *is);
+        const bool newer = installer::hasUpdate(m, *is), clash = newer && installer::clashes(*s.mods, m), fresh = newer && !clash;
         if (fresh) {
             if (ui.button(main, {x, at, w, tall}, tr(S::UpdateTo, {m.newest().name, sizeText(m.newest().size)}), true, "\uE896")) {
                 if (installer::outline(*s.mods, m).mods.size() > 1 || wantsNewerVise(m)) ask(s, ui, Dialog::Install, m.id);
@@ -103,6 +104,7 @@ float actions(Screens& s, Ui& ui, const Mod& m, float x, float y, float w) {
             ui.c.text({x, at, w, 28}, tr(S::HasVersion, {is->version}), {.size = 17, .color = kFaint});
             at += 36;
         }
+        if (clash) at += note(ui, x, at, w, tr(S::HookAndVise), kWarn) + 14;
         if (!fresh && is->version != m.newest().name) {
             ui.c.text({x, at, w, 28}, tr(S::HasVersion, {is->version}), {.size = 17, .color = kFaint});
             at += 34;
@@ -125,6 +127,7 @@ float actions(Screens& s, Ui& ui, const Mod& m, float x, float y, float w) {
         return at - y;
     }
     if (m.vise && installer::viseThere()) return note(ui, x, at, w, tr(S::ViseIsThere), kWarn);
+    if (installer::clashes(*s.mods, m)) return note(ui, x, at, w, tr(S::HookAndVise), kWarn);
     const bool hand = !library::waits(m.id) && installer::isByHand(m);
     if (ui.button(main, {x, at, w, tall}, hand ? tr(S::ReplaceWith, {m.newest().name, sizeText(m.newest().size)}) : tr(S::InstallSize, {sizeText(m.newest().size)}), true, "\uE896")) {
         const installer::Outline o = installer::outline(*s.mods, m);
@@ -201,10 +204,11 @@ void answer(Screens& s, Ui& ui) {
         title = tr(off ? S::AskDisable : S::AskRemove, {name});
         yes = tr(off ? S::Disable : S::Remove);
         std::vector<std::string> users;
+        const std::string what = !is && placeKey(d.id) == "vicehook.dll" ? "vicehook" : d.id;
         for (const Installed& other : have->mods)
             if (const Mod* o = other.disabled ? nullptr : s.find(other.id))
                 for (const Need& n : o->needs)
-                    if (n.id == d.id) users.push_back(other.name);
+                    if (n.id == what) users.push_back(other.name);
         if (!users.empty()) lines.push_back({tr(S::NeededBy, {listed(users)}), kWarn});
         if (off && !is) lines.push_back({tr(S::DisableByHand, {d.id}), kSoft});
         if (!off) lines.push_back({tr(S::RemoveBody), kSoft});

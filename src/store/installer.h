@@ -53,6 +53,11 @@ bool isByHand(const Mod& mod);          // its main files are there, but not fro
 std::string handVersion(const Mod& mod);   // the version those files give for themselves, "" when they don't
 
 bool viseThere();                       // VISE itself is beside the game: mods made for it belong there
+void pretendVise(bool there);           // for the tests and the preview
+// VISE brings a ViceHook of its own, and two of them in one game crash it. So next to VISE the store never adds, updates or
+// enables ViceHook, whatever asks for it.
+bool clashes(const Catalogue& list, const Mod& mod);   // installing this one would do that
+bool bothHooks();                       // it is so already
 void install(const Catalogue& list, const Mod& mod, const Agreed& agreed = {});
 void remove(const std::string& id);
 void enable(const Catalogue* list, const std::string& id, bool on);   // with the disabled mods it needs, when on

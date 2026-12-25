@@ -207,6 +207,7 @@ int wmain(int count, wchar_t** args) {
         if (name == L"--under") under = _wcstoui64(value.c_str(), nullptr, 10);
         if (name == L"--load") LoadLibraryW((mods / value).c_str());   // a stand-in for ViceHook in that folder: give --mods first
         if (name == L"--port") port::pretend(narrow(value));
+        if (name == L"--vise") store::installer::pretendVise(value == L"yes");
         if (name == L"--self") {   // a release in a folder, instead of the one on the internet: update.json, its .sig, ModStore.dll and key.txt
             const std::filesystem::path from = value;
             store::self::pretend({files::read(from / L"key.txt").value_or(""), "0.0.1", [from](const net::Request& r, std::string& body) {

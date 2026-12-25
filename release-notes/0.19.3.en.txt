@@ -1,0 +1,1 @@
+Fixes the store breaking mods made for VISE. If you use VISE, the store no longer adds ViceHook next to it, because the two together can crash the game or stop other mods from working. Mods that need ViceHook now say so on their page. If you already have both, the Installed tab tells you and can turn ViceHook off with one button.

@@ -84,6 +84,9 @@ Lang systemLang();
     T(PartCore, "what needs VISE's own program", "o que precisa do programa do VISE") \
     T(PartOther, "other functions of VISE", "outras funções do VISE") \
     T(ViseIsThere, "You have VISE itself. The store can't add mods to it yet, so this one has to be installed by hand.", "Você tem o próprio VISE. A loja ainda não adiciona mods a ele, então este precisa ser instalado à mão.") \
+    T(HookAndVise, "You have VISE. ViceHook can't run next to it: the game may crash. So the store doesn't add or turn on ViceHook here, nor mods that need it. If you no longer use VISE, remove its files (vise_core.dll and the others) from beside the game.", "Você tem o VISE. O ViceHook não pode rodar junto com ele: o jogo pode travar. Por isso a loja não adiciona nem ativa o ViceHook aqui, nem mods que precisam dele. Se você não usa mais o VISE, remova os arquivos dele (vise_core.dll e os outros) de perto do jogo.") \
+    T(BothHooks, "VISE and ViceHook are both on. Together they can crash the game or stop other mods from working.", "O VISE e o ViceHook estão ligados ao mesmo tempo. Juntos, eles podem travar o jogo ou impedir que outros mods funcionem.") \
+    T(HookOff, "Turn ViceHook off", "Desligar o ViceHook") \
     T(ViseMany, "ViceHook runs 16 mods made for VISE at a time. With this one you would have {0}.", "O ViceHook roda até 16 mods feitos para o VISE por vez. Com este, você teria {0}.") \
     T(HookOlder, "{0}, which you installed by hand, is too old for this mod. The store replaces it with {1} and keeps a copy.", "{0}, que você instalou à mão, é antigo demais para este mod. A loja troca pelo {1} e guarda uma cópia.") \
     T(HookAlso, "Update ViceHook too: {0} to {1}", "Atualizar também o ViceHook: {0} para {1}") \

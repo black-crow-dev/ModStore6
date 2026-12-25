@@ -53,7 +53,17 @@ them, `kComparedWith` and `kRules`. Until then the question says that the player
 When a mod runs on ViceHook and the list has a newer one than the player's, the question before installing has a switch to
 update it too. It is on for mods made for VISE. One that was put in by hand is replaced only with that yes, and a copy is kept.
 
-When `vise_core.dll` is beside the game, the player has VISE itself. These mods aren't installed then.
+## A player who has VISE itself
+
+VISE brings a ViceHook of its own, and two of them in one game crash it or stop each other's mods. So when `vise_core.dll` is
+beside the game (or beside the mods folder, or loaded):
+
+- mods made for VISE aren't installed: they belong in VISE's own folders, which the store doesn't fill yet;
+- ViceHook isn't installed, updated or enabled, and neither is a mod that would bring it along or has one in its package. The
+  page of such a mod says why;
+- when both are there already, the Installed tab says so and offers to turn ViceHook off.
+
+`guard` in `src/store/installer.cpp` makes sure of it, whichever button was pressed. All other mods work as always.
 
 ## Checked
 

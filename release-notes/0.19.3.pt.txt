@@ -1,0 +1,1 @@
+Corrige a loja atrapalhando mods feitos para o VISE. Se você usa o VISE, a loja não coloca mais o ViceHook junto, porque os dois ao mesmo tempo podem travar o jogo ou impedir que outros mods funcionem. Os mods que precisam do ViceHook agora avisam isso na página deles. Se você já tem os dois, a aba Instalados avisa e desliga o ViceHook com um botão.
