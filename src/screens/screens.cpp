@@ -104,6 +104,13 @@ bool draw(Screens& s, Ui& ui) {
     }
     bool stay = true;
     const bool searching = s.page().kind == PageKind::Search;
+    // Backspace takes a letter away while the player types, and goes back everywhere else, as in the game's own menus.
+    const bool typing = s.page().kind == PageKind::Search && s.dialog.kind == Dialog::None && s.mods;
+    if (ui.in.erase) {
+        s.erasing = typing;
+        if (!typing) ui.in.back = true;
+    }
+    if (!s.erasing) std::erase(ui.in.typed, L'\b');
     const bool asking = s.dialog.kind != Dialog::None;
     if (asking) {   // the page stays behind the question, and answers to nothing
         ui.enable(false);

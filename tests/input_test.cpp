@@ -30,6 +30,16 @@ input_block::Pad padNow() {
 }
 }  // namespace
 
+namespace ms::fake {
+void padSays(const input_block::Pad& pad) {
+    input_block::install();
+    g_pad = pad;
+    input_block::set(true);
+    padNow();
+    input_block::set(false);
+}
+}
+
 TEST("the game gets no input while the store is open, and the store still sees the controller") {
     CHECK(input_block::tablesIn(GetModuleHandleW(nullptr)) == 1);
     CHECK(input_block::install() == 1);

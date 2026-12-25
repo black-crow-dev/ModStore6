@@ -9,7 +9,8 @@ using GetStateFn = DWORD(WINAPI*)(DWORD, XINPUT_STATE*);
 uint32_t g_before;
 bool g_fresh;
 ui::Move g_move;
-ULONGLONG g_repeatAt, g_askEmptyAt;
+constexpr ULONGLONG kAfterKeys = 250;   // ms; the game reads its input a little later than we do
+ULONGLONG g_repeatAt, g_askEmptyAt, g_keysAt;
 DWORD g_slot = XUSER_MAX_COUNT;
 
 // Straight from XInput, for when the game isn't reading (or in the preview).
@@ -46,9 +47,22 @@ bool fromXInput(input_block::Pad& pad) {
 void reset() {
     g_fresh = false;
     g_move = ui::Move::None;
+    g_keysAt = 0;
 }
 
-bool poll(ui::Input& in) {
+bool keysDown() {
+    for (int key = 1; key < 0xFF; key++)
+        if (key != VK_NUMLOCK && key != VK_CAPITAL && key != VK_SCROLL && (key < 0xC3 || key > 0xDA) && (GetAsyncKeyState(key) & 0x8000)) return true;   // C3 to DA: controllers
+    return false;
+}
+
+bool poll(ui::Input& in, bool keys) {
+    if (keys) g_keysAt = GetTickCount64();
+    if (g_keysAt && GetTickCount64() - g_keysAt < kAfterKeys) {
+        g_fresh = false;   // whatever is down afterwards was down already
+        g_move = ui::Move::None;
+        return false;
+    }
     input_block::Pad p;
     if (!input_block::lastPad(p) && !fromXInput(p)) return false;
     if (!g_fresh) {

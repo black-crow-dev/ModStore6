@@ -10,5 +10,11 @@ for the game, though, because the window belongs to the same program. So three t
 A mod can answer for the game's input in Vodka's place, with a copy of the same code (Native Input does). Every module in
 the game's folder is therefore searched, not only `vodka.exe`.
 
+Vodka also turns keys into controller buttons for the game: Backspace is B, W moves the stick. Native Input does the same with
+the player's own bindings. The store reads the controller from the same place, so while a key or a mouse button is down, and a
+quarter of a second after, it pays no attention to the controller. Otherwise typing would press its buttons.
+
+Backspace takes a letter away in Search and goes back everywhere else.
+
 A button that is still held when the store closes stays hidden from the game until it is let go. If the store stops
 answering for two seconds, the game gets its input back.

@@ -161,6 +161,7 @@ LRESULT Window::on(UINT message, WPARAM w, LPARAM l) {
     default: break;
     }
     if (Input* in = m_input) {
+        if ((message >= WM_KEYFIRST && message <= WM_KEYLAST) || (message > WM_MOUSEMOVE && message <= WM_MOUSELAST && message != WM_MOUSEWHEEL)) in->keys = true;
         const auto mouse = [&] { in->device = Device::Mouse; GetCursorPos(&m_pointer); };
         const auto move = [&](Move to) { in->move = to; in->device = Device::Keyboard; };
         switch (message) {
@@ -186,6 +187,7 @@ LRESULT Window::on(UINT message, WPARAM w, LPARAM l) {
             case VK_RIGHT: move(Move::Right); return 0;
             case VK_RETURN: if (!again) { in->accept = true; in->device = Device::Keyboard; } return 0;
             case VK_ESCAPE: if (!again) { in->back = true; in->device = Device::Keyboard; } return 0;
+            case VK_BACK: if (!again) { in->erase = true; in->device = Device::Keyboard; } return 0;
             case VK_PRIOR: in->previousTab = true; in->device = Device::Keyboard; return 0;
             case VK_NEXT: in->nextTab = true; in->device = Device::Keyboard; return 0;
             case VK_TAB: (held(VK_SHIFT) ? in->previousTab : in->nextTab) = true; in->device = Device::Keyboard; return 0;

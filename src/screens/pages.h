@@ -48,6 +48,7 @@ struct Screens {
     Shelves shelves;
     SearchState search;
     Dialog dialog;
+    bool erasing = false;            // Backspace went down while typing: only then does holding it take more letters away
     std::vector<Page> pages{Page{}};
     const Mod* find(std::string_view id) const { return mods ? mods->find(id) : nullptr; }
     Page& page() { return pages.back(); }

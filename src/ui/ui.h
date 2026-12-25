@@ -19,6 +19,8 @@ struct Input {
     Move move = Move::None;
     bool accept = false, back = false, previousTab = false, nextTab = false, extra = false;   // extra: X, or Ctrl+F
     std::wstring typed;            // text, with \b for a deleted letter
+    bool erase = false;            // Backspace went down, not held: "back" wherever nothing is being typed
+    bool keys = false;             // something happened on the keyboard or a mouse button
     Device device = Device::Mouse;
 };
 
