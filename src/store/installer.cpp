@@ -9,15 +9,18 @@
 #include <mutex>
 #include <set>
 #include <thread>
+#include "core/files.h"
 #include "core/hash.h"
 #include "core/log.h"
 #include "core/paths.h"
+#include "core/port.h"
 #include "core/strings.h"
 #include "core/text.h"
 #include "core/zip.h"
 #include "net/http.h"
 #include "store/library.h"
 #include "store/plan.h"
+#include "store/vise_check.h"
 
 namespace ms::store::installer {
 namespace {
@@ -28,7 +31,7 @@ struct Task {
     std::vector<Mod> mods;              // the version to install is the first of each
     std::string held;
     enum { Install, Remove, Switch } kind = Install;
-    Replace replace = Replace::Ask;
+    Agreed agreed;
     bool on = true;
     std::vector<std::string> wake;      // mods to switch: those needed, and for Switch the mod itself
     uint64_t total = 0, before = 0;     // before: bytes of the mods that are done
@@ -62,7 +65,7 @@ void report(const Task& t, Phase phase, const std::string& mod, uint64_t done) {
     tell();
 }
 
-struct Problem { std::string text; std::vector<std::string> files; bool quiet = false; };   // thrown within this file only
+struct Problem { std::string text; std::vector<std::string> files; bool quiet = false; uint32_t lacks = 0; };   // thrown within this file only
 
 fs::path download(Task& t, const Mod& m, const Version& v) {
     const fs::path folder = paths::data() / L"downloads", file = folder / wide(v.sha256);
@@ -109,26 +112,58 @@ fs::path download(Task& t, const Mod& m, const Version& v) {
     throw Problem{why, {}};
 }
 
+struct Package {
+    Zip zip;
+    bool packed = false;
+    std::vector<Zip::Entry> entries;
+    std::vector<Placement> places;
+};
+void read(Package& p, const Mod& m, const fs::path& file) {
+    const Version& v = m.newest();
+    std::string error;
+    const auto bad = [&] { log("install: %s: %s", m.id.c_str(), error.c_str()); throw Problem{tr(S::ErrorPackage), {}}; };
+    p.packed = Zip::looksLikeOne(file);
+    if (p.packed) {
+        if (!p.zip.open(file, error)) bad();
+        p.entries = p.zip.files();
+    } else {
+        std::string name = v.url.substr(v.url.rfind('/') + 1);
+        for (size_t i; (i = name.find("%20")) != std::string::npos;) name.replace(i, 3, " ");
+        p.entries.push_back({name, v.size, 0});
+    }
+    if (!plan(v.rules, p.entries, p.places, error)) bad();
+}
+
+// A mod made for VISE is looked at before anything else is downloaded, so the player can still say no.
+void check(Task& t) {
+    const Mod& m = t.mods.back();
+    if (!m.vise || m.id != t.id) return;
+    report(t, Phase::Downloading, m.name, 0);
+    const fs::path file = download(t, m, m.newest());
+    Package p;
+    read(p, m, file);
+    uint32_t lacks = 0;
+    for (const Placement& place : p.places) {
+        const Zip::Entry& entry = p.entries[place.file];
+        if (!vise::matters(place.to) || entry.size > (32u << 20)) continue;
+        std::string data;
+        if (!p.packed) data = files::read(file).value_or("");
+        else if (!p.zip.extract(entry, [&](const void* part, size_t size) { data.append(static_cast<const char*>(part), size); return true; })) continue;
+        lacks |= vise::inFile(place.to, data);
+    }
+    vise::remember(m.newest().sha256, lacks);
+    if (lacks && !t.agreed.anyway && !library::now()->find(m.id)) throw Problem{{}, {}, false, lacks};
+}
+
 void one(Task& t, const Mod& m) {
     const Version& v = m.newest();
     report(t, Phase::Downloading, m.name, t.before);
     const fs::path file = download(t, m, v);
     report(t, Phase::Installing, m.name, t.before + v.size);
 
-    Zip zip;
-    const bool packed = Zip::looksLikeOne(file);
-    std::string error;
-    std::vector<Zip::Entry> entries;
-    if (packed) {
-        if (!zip.open(file, error)) { log("install: %s: %s", m.id.c_str(), error.c_str()); throw Problem{tr(S::ErrorPackage), {}}; }
-        entries = zip.files();
-    } else {
-        std::string name = v.url.substr(v.url.rfind('/') + 1);
-        for (size_t i; (i = name.find("%20")) != std::string::npos;) name.replace(i, 3, " ");
-        entries.push_back({name, v.size, 0});
-    }
-    std::vector<Placement> places;
-    if (!plan(v.rules, entries, places, error)) { log("install: %s: %s", m.id.c_str(), error.c_str()); throw Problem{tr(S::ErrorPackage), {}}; }
+    Package package;
+    read(package, m, file);
+    auto& [zip, packed, entries, places] = package;
 
     const fs::path staging = paths::data() / L"staging" / wide(m.id);
     std::error_code e;
@@ -150,7 +185,7 @@ void one(Task& t, const Mod& m) {
         if (!ok) { fs::remove_all(staging, e); throw Problem{tr(S::ErrorUnpack), {}}; }
         mod.files.push_back({p.to, packed ? sum.done() : v.sha256, entries[p.file].size});
     }
-    const library::Result r = library::place(std::move(mod), {staging, v.keep, t.replace == Replace::All || (t.replace == Replace::Own && m.id == t.id)});
+    const library::Result r = library::place(std::move(mod), {staging, v.keep, t.agreed.replace == Replace::All || (t.agreed.replace == Replace::Own && m.id == t.id) || (t.agreed.newHook && m.id == "vicehook")});
     fs::remove_all(staging, e);
     if (!r.byHand.empty()) throw Problem{{}, r.byHand};
     // Two can come from one download, such as ViceHook and ViceLuau.
@@ -188,6 +223,7 @@ void work() {
                 done = r.ok;
                 problem.text = r.error;
             } else {
+                check(*t);
                 for (const Mod& m : t->mods) {
                     // Another task may have brought what this one needs in the meantime.
                     const auto have = library::now();
@@ -210,12 +246,14 @@ void work() {
             if (done || problem.quiet) s.progress.erase(t->id);
             else {
                 Progress& p = s.progress[t->id];
-                p.phase = problem.files.empty() ? Phase::Failed : Phase::Asks;
+                p.phase = problem.files.empty() && !problem.lacks ? Phase::Failed : Phase::Asks;
                 p.error = problem.text;
                 p.files = problem.files;
+                p.lacks = problem.lacks;
+                p.agreed = t->agreed;
             }
         }
-        if (!done) log("install: %s: %s", t->id.c_str(), problem.quiet ? "cancelled" : problem.files.empty() ? "failed" : "files put there by hand are in the way; asking");
+        if (!done) log("install: %s: %s", t->id.c_str(), problem.quiet ? "cancelled" : problem.lacks ? "ViceHook doesn't have all it uses; asking" : problem.files.empty() ? "failed" : "files put there by hand are in the way; asking");
         tell();
     }
 }
@@ -288,9 +326,8 @@ std::string fileVersion(const fs::path& file) {
 
 bool viseThere() {
     static const bool there = [] {
-        wchar_t exe[1024];
-        const DWORD n = GetModuleFileNameW(nullptr, exe, 1024);
-        return n && n < 1024 && GetFileAttributesW((fs::path(exe).parent_path() / L"vise_core.dll").c_str()) != INVALID_FILE_ATTRIBUTES;
+        const fs::path exe = port::program();
+        return !exe.empty() && GetFileAttributesW((exe.parent_path() / L"vise_core.dll").c_str()) != INVALID_FILE_ATTRIBUTES;
     }();
     return there;
 }
@@ -362,6 +399,18 @@ std::vector<std::string> asleep(const Catalogue* list, const std::string& id) {
     return out;
 }
 
+namespace {
+// ViceHook, and the part of it that runs scripts where the store has put that in: the two belong to one version.
+std::vector<const Mod*> newHook(const Catalogue& list) {
+    std::vector<const Mod*> out;
+    const auto have = library::now();
+    if (const Mod* hook = list.find("vicehook")) out.push_back(hook);
+    const Installed* luau = have->find("viceluau");
+    if (const Mod* m = luau ? list.find("viceluau") : nullptr; m && !out.empty() && compareVersions(m->newest().name, luau->version) > 0) out.push_back(m);
+    return out;
+}
+}  // namespace
+
 Outline outline(const Catalogue& list, const Mod& mod) {
     Outline o;
     const auto have = library::now();
@@ -401,6 +450,19 @@ Outline outline(const Catalogue& list, const Mod& mod) {
         o.mods.push_back(&m);
     };
     visit(mod);
+    const auto comes = [&](std::string_view id) { return std::any_of(o.mods.begin(), o.mods.end(), [&](const Mod* m) { return m->id == id; }); };
+    if (const Mod* hook = list.find("vicehook"); hook && leasts.contains("vicehook") && !comes("vicehook")) {
+        const Installed* is = have->find("vicehook");
+        o.hookHas = is ? is->version : isByHand(*hook) ? fileVersion(hookFile()) : "";
+        if (!o.hookHas.empty() && compareVersions(hook->newest().name, o.hookHas) > 0) {
+            o.hookNew = hook->newest().name;
+            o.hookByHand = !is;
+            std::set<std::string> counted;
+            for (const Mod* m : o.mods) counted.insert(m->newest().sha256);
+            for (const Mod* m : newHook(list))
+                if (counted.insert(m->newest().sha256).second) o.hookSize += m->newest().size;
+        }
+    }
     if (mod.vise && !have->find(mod.id)) {
         int plugins = 1;
         for (const Installed& is : have->mods)
@@ -419,13 +481,17 @@ Outline outline(const Catalogue& list, const Mod& mod) {
     return o;
 }
 
-void install(const Catalogue& list, const Mod& mod, Replace replace) {
+void install(const Catalogue& list, const Mod& mod, const Agreed& agreed) {
     auto t = std::make_shared<Task>();
     const Outline o = outline(list, mod);
     t->id = mod.id;
-    t->replace = replace;
+    t->agreed = agreed;
     t->total = o.size;
     t->wake = o.asleep;
+    if (agreed.newHook && !o.hookNew.empty()) {
+        for (const Mod* m : newHook(list)) t->mods.push_back(*m);
+        t->total += o.hookSize;
+    }
     for (const Mod* m : o.mods) t->mods.push_back(*m);
     add(std::move(t));
 }

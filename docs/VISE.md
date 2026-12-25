@@ -32,6 +32,27 @@ ViceHook 0.31 offers what VISE 0.8 did (its plugin interface 1.8). The page of a
 
 The limit is `wantsNewerVise` in `src/store/catalogue.cpp`. Raise it when ViceHook catches up.
 
+## What a mod really uses
+
+The version says little: some mods ask for VISE 0.9 and use nothing that ViceHook lacks, others are the other way round. So the
+store downloads the mod first and looks at its files, before it downloads anything else or puts a file in place:
+
+- in scripts, which of VISE's functions are named, also through a local (`local ui = vise.gameui`). Comments don't count;
+- in scripts and plugins, VISE's built-in natives (`VISE::_ADD_CASH`), and whether a plugin asks for VISE's own program.
+
+If ViceHook lacks something, the store names it ("the phone", "money and the bank") and asks before going on. Otherwise it
+installs the mod, and the page says that ViceHook has everything it uses. The answer is kept in `ModStore\cache`, so the page
+shows it from then on.
+
+It is a hint and not a promise. A mod can check first whether a function is there and do without it, or build a name while it
+runs. The rules are in `src/store/vise_check.cpp`, made from ViceHook 0.31 and VISE 0.9.10. When ViceHook gets more: change
+them, `kComparedWith` and `kRules`. Until then the question says that the player's ViceHook is newer than the comparison.
+
+## A newer ViceHook
+
+When a mod runs on ViceHook and the list has a newer one than the player's, the question before installing has a switch to
+update it too. It is on for mods made for VISE. One that was put in by hand is replaced only with that yes, and a copy is kept.
+
 When `vise_core.dll` is beside the game, the player has VISE itself. These mods aren't installed then.
 
 ## Checked

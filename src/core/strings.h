@@ -63,9 +63,32 @@ Lang systemLang();
     T(MadeForVise, "Made for VISE", "Feito para o VISE") \
     T(ViseRuns, "It was made for VISE. ViceHook runs it here, and parts of it may not work.", "Ele foi feito para o VISE. Aqui quem o roda é o ViceHook, e partes dele podem não funcionar.") \
     T(ViseNewer, "It asks for VISE {0}. ViceHook does what VISE 0.8 does, so this mod may not work.", "Ele pede o VISE {0}. O ViceHook faz o que o VISE 0.8 faz, então este mod pode não funcionar.") \
+    T(ViseFits, "It was made for VISE. The store looked at its files: ViceHook has everything it uses.", "Ele foi feito para o VISE. A loja olhou os arquivos: o ViceHook tem tudo o que ele usa.") \
+    T(ViseLacks, "It was made for VISE. ViceHook doesn't have everything it uses. This may not work: {0}.", "Ele foi feito para o VISE. O ViceHook não tem tudo o que ele usa. Isto pode não funcionar: {0}.") \
+    T(ViseLooks, "After the download, the store looks at what it uses and tells you before installing if something is missing.", "Depois de baixar, a loja olha o que ele usa e avisa antes de instalar se faltar alguma coisa.") \
+    T(AskLacks, "Install {0} anyway?", "Instalar {0} mesmo assim?") \
+    T(Anyway, "Install anyway", "Instalar mesmo assim") \
+    T(PartSpawn, "creating people, vehicles and objects", "criar pessoas, veículos e objetos") \
+    T(PartMoney, "money and the bank", "dinheiro e banco") \
+    T(PartItems, "items, weapons and shops", "itens, armas e lojas") \
+    T(PartClothes, "clothes and looks", "roupas e visuais") \
+    T(PartPhone, "the phone", "o celular") \
+    T(PartMenus, "its menus and pages", "os menus e páginas dele") \
+    T(PartPictures, "pictures on the screen", "imagens na tela") \
+    T(PartMap, "the map and routes", "o mapa e as rotas") \
+    T(PartHints, "hints and objectives", "dicas e objetivos") \
+    T(PartSaves, "keeping its progress in the save", "guardar o progresso dele no save") \
+    T(PartSound, "radio and engine sounds", "rádio e sons de motor") \
+    T(PartMoves, "its own animations", "animações próprias") \
+    T(PartStory, "the story", "a história") \
+    T(PartCore, "what needs VISE's own program", "o que precisa do programa do VISE") \
+    T(PartOther, "other functions of VISE", "outras funções do VISE") \
     T(ViseIsThere, "You have VISE itself. The store can't add mods to it yet, so this one has to be installed by hand.", "Você tem o próprio VISE. A loja ainda não adiciona mods a ele, então este precisa ser instalado à mão.") \
     T(ViseMany, "ViceHook runs 16 mods made for VISE at a time. With this one you would have {0}.", "O ViceHook roda até 16 mods feitos para o VISE por vez. Com este, você teria {0}.") \
-    T(HookOlder, "{0}, which you installed by hand, is too old for this mod. The store will ask before replacing it.", "{0}, que você instalou à mão, é antigo demais para este mod. A loja vai perguntar antes de substituí-lo.") \
+    T(HookOlder, "{0}, which you installed by hand, is too old for this mod. The store replaces it with {1} and keeps a copy.", "{0}, que você instalou à mão, é antigo demais para este mod. A loja troca pelo {1} e guarda uma cópia.") \
+    T(HookAlso, "Update ViceHook too: {0} to {1}", "Atualizar também o ViceHook: {0} para {1}") \
+    T(HookByHand, "You installed your ViceHook by hand. If you update it here, a copy of the old one is kept.", "Você instalou o seu ViceHook à mão. Se atualizar por aqui, uma cópia do antigo fica guardada.") \
+    T(HookUnknown, "The store compared it with ViceHook {0}. ViceHook {1} is newer and may already have some of this.", "A loja comparou com o ViceHook {0}. O ViceHook {1} é mais novo e já pode ter parte disso.") \
     T(OneMod, "1 mod", "1 mod") \
     T(CategoryWord, "Category", "Categoria") \
     T(AnyCategory, "All", "Todas") \

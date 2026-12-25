@@ -4,6 +4,7 @@
 #include "screens/pages.h"
 #include "store/installer.h"
 #include "store/library.h"
+#include "store/vise_check.h"
 
 namespace ms::store {
 using namespace ui;
@@ -13,7 +14,12 @@ namespace {
 float note(Ui& ui, float x, float y, float w, const std::string& text, Color ink) {
     return ui.c.text({x, y, w, 0}, text, {.size = 17, .color = ink, .weight = 600, .lines = 5}).h;
 }
-std::string aboutVise(const Mod& m) { return wantsNewerVise(m) ? tr(S::ViseNewer, {m.viseLeast}) : tr(S::ViseRuns); }
+struct About { std::string text; Color ink; };
+About aboutVise(const Mod& m) {
+    if (const auto lacks = vise::known(m.newest().sha256))
+        return *lacks ? About{tr(S::ViseLacks, {listed(vise::names(*lacks))}), kWarn} : About{tr(S::ViseFits), kSoft};
+    return {(wantsNewerVise(m) ? tr(S::ViseNewer, {m.viseLeast}) : tr(S::ViseRuns)) + " " + tr(S::ViseLooks), wantsNewerVise(m) ? kWarn : kSoft};
+}
 // A change that is waiting: the button to apply it now, where that can be done, or what it is waiting for. The height.
 float pending(Ui& ui, const Mod& m, float x, float y, float w, S restart) {
     if (!library::applies(m.id) || !(reload::asked() || reload::possible())) return 10 + note(ui, x, y + 10, w, tr(restart), kAccent);
@@ -26,6 +32,7 @@ float pending(Ui& ui, const Mod& m, float x, float y, float w, S restart) {
 
 void ask(Screens& s, Ui& ui, Dialog::Kind kind, const std::string& id) {
     s.dialog = {kind, id, ui.focused(), kind == Dialog::Remove && !library::keptBy(id).empty()};
+    if (const Mod* m = kind == Dialog::Install ? s.find(id) : nullptr) s.dialog.hook = m->vise;   // those gain the most from a new one
     ui.focus(0);
     ui.redraw();
 }
@@ -68,7 +75,7 @@ float actions(Screens& s, Ui& ui, const Mod& m, float x, float y, float w) {
         return at + 48 - y;
     }
     case installer::Phase::Asks:
-        if (s.dialog.kind == Dialog::None) ask(s, ui, Dialog::Replace, m.id);
+        if (s.dialog.kind == Dialog::None) ask(s, ui, p.lacks ? Dialog::Lacks : Dialog::Replace, m.id);
         break;
     case installer::Phase::Failed: {
         at += note(ui, x, at, w, tr(S::ErrorTitle), kBad) + 4;
@@ -121,12 +128,15 @@ float actions(Screens& s, Ui& ui, const Mod& m, float x, float y, float w) {
     const bool hand = !library::waits(m.id) && installer::isByHand(m);
     if (ui.button(main, {x, at, w, tall}, hand ? tr(S::ReplaceWith, {m.newest().name, sizeText(m.newest().size)}) : tr(S::InstallSize, {sizeText(m.newest().size)}), true, "\uE896")) {
         const installer::Outline o = installer::outline(*s.mods, m);
-        if (hand || m.vise || o.mods.size() > 1 || !o.byHand.empty() || !o.conflicts.empty() || !o.asleep.empty()) ask(s, ui, Dialog::Install, m.id);
+        if (hand || m.vise || o.mods.size() > 1 || !o.byHand.empty() || !o.conflicts.empty() || !o.asleep.empty() || !o.hookNew.empty()) ask(s, ui, Dialog::Install, m.id);
         else installer::install(*s.mods, m);
     }
     at += tall;
     if (library::waits(m.id)) at += pending(ui, m, x, at, w, S::RestartToDrop);
-    if (m.vise) at += 12 + ui.c.text({x, at + 12, w, 0}, aboutVise(m), {.size = 17, .color = wantsNewerVise(m) ? kWarn : kSoft, .lines = 5}).h;
+    if (m.vise) {
+        const About about = aboutVise(m);
+        at += 12 + ui.c.text({x, at + 12, w, 0}, about.text, {.size = 17, .color = about.ink, .lines = 8}).h;
+    }
     if (hand) at += 10 + note(ui, x, at + 10, w, tr(S::IsByHand), kWarn);
     return at - y;
 }
@@ -142,12 +152,14 @@ void answer(Screens& s, Ui& ui) {
     struct Line { std::string text; Color ink; };
     std::vector<Line> lines;
     std::string title, yes;
+    std::string choice;    // a switch below the text: ViceHook too
     bool adopts = false;   // it takes the place of one that was put in by hand
     if (d.kind == Dialog::Install && m) {
         const installer::Outline o = installer::outline(*s.mods, *m);
         adopts = installer::isByHand(*m);
+        const uint64_t size = o.size + (d.hook ? o.hookSize : 0);
         title = tr(adopts ? S::AskAdopt : S::AskInstall, {name});
-        yes = adopts ? tr(S::ReplaceWith, {m->newest().name, sizeText(o.size)}) : tr(S::InstallSize, {sizeText(o.size)});
+        yes = adopts ? tr(S::ReplaceWith, {m->newest().name, sizeText(size)}) : tr(S::InstallSize, {sizeText(size)});
         if (adopts) {
             const std::string has = installer::handVersion(*m);
             const bool newer = !has.empty() && compareVersions(has, m->newest().name) > 0;
@@ -162,15 +174,24 @@ void answer(Screens& s, Ui& ui) {
         std::vector<std::string> wakes;
         for (const std::string& one : o.asleep) wakes.push_back(have->find(one)->name);
         if (!wakes.empty()) lines.push_back({tr(S::AlsoEnables, {listed(wakes)}), kSoft});
-        if (m->vise) lines.push_back({aboutVise(*m), wantsNewerVise(*m) ? kWarn : kSoft});
+        if (m->vise) lines.push_back({aboutVise(*m).text, aboutVise(*m).ink});
         if (o.vise) lines.push_back({tr(S::ViseMany, {std::to_string(o.vise)}), kWarn});
-        if (!o.older.empty()) lines.push_back({tr(S::HookOlder, {listed(o.older)}), kWarn});
+        if (!o.older.empty()) lines.push_back({tr(S::HookOlder, {listed(o.older), s.find("vicehook") ? s.find("vicehook")->newest().name : ""}), kWarn});
         if (!o.byHand.empty()) lines.push_back({tr(S::NeedsByHand, {listed(o.byHand)}), kWarn});
+        if (!o.hookNew.empty()) choice = tr(S::HookAlso, {o.hookHas, o.hookNew});
+        if (o.hookByHand) lines.push_back({tr(S::HookByHand), kSoft});
         if (!o.conflicts.empty()) lines.push_back({tr(S::ClashesWith, {listed(o.conflicts)}), kWarn});
     } else if (const Version* old = d.kind == Dialog::GoBack && m && is ? installer::earlier(*m, *is) : nullptr) {
         title = tr(S::AskGoBack, {name, old->name});
         yes = tr(S::GoBack, {old->name});
         lines.push_back({tr(S::GoBackBody, {m->newest().name}), kSoft});
+    } else if (d.kind == Dialog::Lacks) {
+        title = tr(S::AskLacks, {name});
+        yes = tr(S::Anyway);
+        lines.push_back({tr(S::ViseLacks, {listed(vise::names(installer::of(d.id).lacks))}), kWarn});
+        const Mod* hook = s.find("vicehook");
+        if (hook && compareVersions(hook->newest().name, std::string(vise::kComparedWith) + ".99") > 0)
+            lines.push_back({tr(S::HookUnknown, {vise::kComparedWith, hook->newest().name}), kSoft});
     } else if (d.kind == Dialog::Replace) {
         title = tr(S::AskReplace);
         yes = tr(S::Replace);
@@ -192,7 +213,7 @@ void answer(Screens& s, Ui& ui) {
 
     Canvas& c = ui.c;
     const float w = 760, inner = w - 80;
-    float h = 40 + 50 + 30 + 56 + 36;
+    float h = 40 + 50 + 30 + 56 + 36 + (choice.empty() ? 0.f : 66.f);
     for (const Line& l : lines) h += c.measure(l.text, {.size = 20, .lines = 7}, inner).h + 14;
     c.fill({0, 0, c.width(), c.height()}, Color(0x05060A, 0.72f));
     const Rect box{(c.width() - w) / 2, (c.height() - h) / 2, w, h};
@@ -202,17 +223,25 @@ void answer(Screens& s, Ui& ui) {
     c.text({box.x + 40, y, inner, 44}, title, {.size = 29, .color = kText, .weight = 700});
     y += 58;
     for (const Line& l : lines) y += c.text({box.x + 40, y, inner, 0}, l.text, {.size = 20, .color = l.ink, .lines = 7}).h + 14;
+    if (float across = box.x + 40; !choice.empty() && toggle(ui, id("hook"), across, y, choice, d.hook)) { s.dialog.hook = !d.hook; ui.redraw(); }
     y = box.bottom() - 36 - 54;
     const float a = ui.buttonWidth(yes), b = ui.buttonWidth(tr(S::Cancel));
     ui.firstFocus(d.kind == Dialog::Install && !adopts ? id("yes") : id("no"));   // one press too many must not cost anything
     const bool agreed = ui.button(id("yes"), {box.right() - 40 - a, y, a, 54}, yes, true);
     const bool no = ui.button(id("no"), {box.right() - 40 - a - 14 - b, y, b, 54}, tr(S::Cancel)) || ui.in.back;
     if (!agreed && !no) return;
-    if (d.kind == Dialog::Replace) installer::cancel(d.id);   // the question is answered
+    const installer::Progress before = installer::of(d.id);
+    if (d.kind == Dialog::Replace || d.kind == Dialog::Lacks) installer::cancel(d.id);   // the question is answered
     if (agreed && d.kind == Dialog::Remove) installer::remove(d.id);
     else if (agreed && d.kind == Dialog::Disable) installer::enable(s.mods.get(), d.id, false);
     else if (agreed && d.kind == Dialog::GoBack && m) installer::goBack(*m);
-    else if (agreed && m) installer::install(*s.mods, *m, d.kind == Dialog::Replace ? installer::Replace::All : adopts ? installer::Replace::Own : installer::Replace::Ask);
+    else if (agreed && m && d.kind == Dialog::Lacks) installer::install(*s.mods, *m, {before.agreed.replace, true, before.agreed.newHook});
+    else if (agreed && m) {
+        const auto lacks = vise::known(m->newest().sha256);   // then the question has just said it
+        const bool older = d.kind == Dialog::Install && !installer::outline(*s.mods, *m).older.empty();
+        const bool hook = d.kind == Dialog::Replace ? before.agreed.newHook : older || (d.hook && !choice.empty());
+        installer::install(*s.mods, *m, {d.kind == Dialog::Replace ? installer::Replace::All : adopts ? installer::Replace::Own : installer::Replace::Ask, lacks.has_value(), hook});
+    }
     s.dialog = {};
     ui.focus(d.focus);
     ui.redraw();

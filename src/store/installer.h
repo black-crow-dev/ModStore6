@@ -9,6 +9,14 @@
 #include "store/library.h"
 
 namespace ms::store::installer {
+// Files that didn't come from the store are only replaced with a yes: Ask stops for one, Own has it for this mod, All also for
+// the mods it needs.
+enum class Replace { Ask, Own, All };
+struct Agreed {                         // what the player said yes to
+    Replace replace = Replace::Ask;
+    bool anyway = false;                // they know what ViceHook lacks for this mod made for VISE
+    bool newHook = false;               // the newest ViceHook comes along, also over one that was put in by hand
+};
 enum class Phase { None, Waiting, Downloading, Installing, Asks, Failed };
 struct Progress {
     Phase phase = Phase::None;
@@ -16,6 +24,8 @@ struct Progress {
     std::string mod;                    // the one being worked on: it may be one the chosen mod needs
     std::string error;                  // Failed
     std::vector<std::string> files;     // Asks: files that are there and didn't come from the store
+    uint32_t lacks = 0;                 // Asks: parts of VISE it uses and ViceHook doesn't have (vise_check.h)
+    Agreed agreed;                      // what the player had said yes to before
 };
 Progress of(std::string_view id);
 bool busy();
@@ -29,6 +39,9 @@ struct Outline {
     int vise = 0;                       // how many mods made for VISE there would be, when that is more than ViceHook runs
     std::vector<std::string> asleep;    // ids of needed mods that are disabled: they are enabled again
     std::vector<std::string> conflicts; // installed mods that don't go with one of these
+    std::string hookHas, hookNew;       // it runs on ViceHook, and there is a newer one than the player has: a choice
+    bool hookByHand = false;
+    uint64_t hookSize = 0;              // what that choice adds
     uint64_t size = 0;
 };
 Outline outline(const Catalogue& list, const Mod& mod);
@@ -40,10 +53,7 @@ bool isByHand(const Mod& mod);          // its main files are there, but not fro
 std::string handVersion(const Mod& mod);   // the version those files give for themselves, "" when they don't
 
 bool viseThere();                       // VISE itself is beside the game: mods made for it belong there
-// Files that didn't come from the store are only replaced with a yes: Ask stops for one, Own has it for this mod, All also for
-// the mods it needs.
-enum class Replace { Ask, Own, All };
-void install(const Catalogue& list, const Mod& mod, Replace replace = Replace::Ask);
+void install(const Catalogue& list, const Mod& mod, const Agreed& agreed = {});
 void remove(const std::string& id);
 void enable(const Catalogue* list, const std::string& id, bool on);   // with the disabled mods it needs, when on
 std::vector<std::string> asleep(const Catalogue* list, const std::string& id);   // those

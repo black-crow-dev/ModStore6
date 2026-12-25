@@ -231,6 +231,12 @@ TEST("the newest version that any mod asks for counts, and one download is count
     CHECK(installer::outline(l, *l.find("script")).size == 20);
     CHECK(put(m, "vicehook", "0.20.0", {{"ViceHook.dll", "1"}}).ok);
     CHECK(installer::outline(l, *l.find("script")).mods.size() == 3 && installer::outline(l, *l.find("plugin")).mods.size() == 1);
+    {   // good enough for the plugin, but there is a newer one: a choice, and nobody is asked twice about one that comes anyway
+        const installer::Outline p = installer::outline(l, *l.find("plugin")), s = installer::outline(l, *l.find("script"));
+        CHECK(p.hookHas == "0.20.0" && p.hookNew == "0.31.0" && !p.hookByHand && p.hookSize == 10 && p.size == 10);
+        CHECK(s.hookNew.empty() && installer::outline(l, *l.find("vicehook")).hookNew.empty());
+        CHECK(put(m, "vicehook", "0.31.0", {{"ViceHook.dll", "2"}}).ok && installer::outline(l, *l.find("plugin")).hookNew.empty());
+    }
     CHECK(library::remove("vicehook").ok);
     // By hand: the file says how new it is. One of Windows' own files stands in for it.
     wchar_t windows[MAX_PATH];
