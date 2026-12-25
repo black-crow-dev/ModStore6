@@ -59,6 +59,13 @@ Lang systemLang();
     T(All, "All", "Todos") \
     T(AllMods, "All mods", "Todos os mods") \
     T(UpdatedShort, "Updated", "Atualizados") \
+    T(NoVise, "Hide VISE mods", "Ocultar mods do VISE") \
+    T(MadeForVise, "Made for VISE", "Feito para o VISE") \
+    T(ViseRuns, "It was made for VISE. ViceHook runs it here, and parts of it may not work.", "Ele foi feito para o VISE. Aqui quem o roda é o ViceHook, e partes dele podem não funcionar.") \
+    T(ViseNewer, "It asks for VISE {0}. ViceHook does what VISE 0.8 does, so this mod may not work.", "Ele pede o VISE {0}. O ViceHook faz o que o VISE 0.8 faz, então este mod pode não funcionar.") \
+    T(ViseIsThere, "You have VISE itself. The store can't add mods to it yet, so this one has to be installed by hand.", "Você tem o próprio VISE. A loja ainda não adiciona mods a ele, então este precisa ser instalado à mão.") \
+    T(ViseMany, "ViceHook runs 16 mods made for VISE at a time. With this one you would have {0}.", "O ViceHook roda até 16 mods feitos para o VISE por vez. Com este, você teria {0}.") \
+    T(HookOlder, "{0}, which you installed by hand, is too old for this mod. The store will ask before replacing it.", "{0}, que você instalou à mão, é antigo demais para este mod. A loja vai perguntar antes de substituí-lo.") \
     T(Alone, "Needs no other mod", "Não precisa de outro mod") \
     T(NoAdult, "Hide 18+", "Ocultar 18+") \
     T(Space, "Space", "Espaço") \

@@ -47,6 +47,8 @@ TEST("only changes that ViceHook can load again are applied without a restart") 
     CHECK(put(m, "both", "1", {{"b.asi", "one"}, {"b.dll", "one"}}).ok && !library::applies("both"));
     CHECK(put(m, "helper", "1", {{"h.asi", "one"}, {"h/h.dll", "one"}}).ok && library::applies("helper"));
     CHECK(put(m, "data", "1", {{"stream/x.rpf", "one"}}).ok && !library::applies("data"));
+    CHECK(put(m, "vicehook", "1", {{"ViceHook.dll", "one"}}).ok && !library::applies("asi"));   // the one that would do it is new itself
+    CHECK(library::remove("vicehook").ok && library::applies("asi"));
     CHECK(library::waiting() == 6 && library::states().size() == 3);
     library::start();   // the next game: everything is loaded
     CHECK(library::waiting() == 0 && !library::applies("asi"));

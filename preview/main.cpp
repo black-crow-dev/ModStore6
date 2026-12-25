@@ -99,7 +99,7 @@ int shot(const std::wstring& file, int w, int h, const std::string& keys, int wa
     return save(file, canvas) ? 0 : 1;
 }
 // Installs every mod of one part of the list for real, into --mods, and removes them all again.
-int installAll(int part, int parts, uint64_t under) {
+int installAll(int part, int parts, uint64_t under, const std::string& only) {
     if (!store::library::now()->mods.empty()) { printf("this folder already has mods; use an empty one\n"); return 1; }
     store::list::open(nullptr);
     for (int i = 0; i < 600 && (store::list::now().loading || !store::list::now().mods); i++) Sleep(50);
@@ -108,7 +108,8 @@ int installAll(int part, int parts, uint64_t under) {
     int good = 0, bad = 0, n = 0;
     std::vector<std::string> done;
     for (const store::Mod& m : list->mods) {
-        if (m.newest().size >= under || n++ % parts != part || store::installer::outline(*list, m).size >= 4 * under) continue;
+        const bool scripts = std::any_of(m.needs.begin(), m.needs.end(), [](const store::Need& need) { return need.id == "viceluau"; });
+        if ((only == "vise" && (!m.vise || scripts)) || (only == "scripts" && !scripts) || m.newest().size >= under || n++ % parts != part || store::installer::outline(*list, m).size >= 4 * under) continue;
         store::installer::install(*list, m);
         store::installer::finish(120000);
         const store::installer::Progress p = store::installer::of(m.id);
@@ -183,6 +184,7 @@ int wmain(int count, wchar_t** args) {
     int w = 1920, h = 1080, waitMs = 0, part = 0, parts = 0;
     uint64_t under = 3000000;
     bool stand = false;
+    std::string only;   // of the mods to install: those made for VISE, or those with scripts for it
     Lang language = systemLang();
     for (int i = 1; i + 1 < count; i += 2) {
         const std::wstring name = args[i], value = args[i + 1];
@@ -194,6 +196,7 @@ int wmain(int count, wchar_t** args) {
         if (name == L"--keys") keys = narrow(value);
         if (name == L"--offline") net::pretendOffline(value == L"yes");
         if (name == L"--install") swscanf(value.c_str(), L"%d/%d", &part, &parts);
+        if (name == L"--only") only = narrow(value);
         if (name == L"--under") under = _wcstoui64(value.c_str(), nullptr, 10);
         if (name == L"--load") LoadLibraryW((mods / value).c_str());   // a stand-in for ViceHook in that folder: give --mods first
         if (name == L"--wait") waitMs = _wtoi(value.c_str());
@@ -202,7 +205,7 @@ int wmain(int count, wchar_t** args) {
     openLog();
     store::library::start();
     setLang(language);
-    if (parts > 0) return installAll(part, parts, under);
+    if (parts > 0) return installAll(part, parts, under, only);
     if (!picture.empty()) return shot(picture, w, h, keys, waitMs);
     if (stand) return over(w, h);
     store::run(nullptr, nullptr, w, h);

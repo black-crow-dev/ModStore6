@@ -71,6 +71,27 @@ TEST("the list keeps what the store can install, the newest version first") {
     CHECK(gone && gone->mods[0].newest().name == "1");
 }
 
+TEST("mods made for VISE go where ViceHook looks for them, with what they need") {
+    const std::string hook = mod("vicehook", version("0.13.0", "2026-12-01") + "," + version("0.30.0", "2026-12-20") + "," + version("0.31.0", "2026-12-20"));
+    const std::string vise = mod("vise", version("0.9.10", "2026-12-24", R"(,"launch":{"program":"x.exe"})", "{exe}/scripts/lib/"));
+    const auto l = list({hook, vise, mod("plugin", version("1", "2026-12-02", "", "{exe}/plugins/x.asi"), R"(,"requires":[{"id":"vise","min":"0.8.0"}])"),
+                         mod("script", version("1", "2026-12-02", "", "{exe}/scripts/"), R"(,"requires":[{"id":"vise","min":"0.9.5"}])"),
+                         mod("unknown", version("1", "2026-12-02", "", "{exe}/packages/a/"), R"(,"requires":[{"id":"vise"}])"),
+                         mod("loose", version("1", "2026-12-02", "", "{exe}/plugins/"), R"(,"requires":[{"id":"vise"}])"),     // x.dll: the game would load it
+                         mod("beside", version("1", "2026-12-02", "", "{exe}/"), R"(,"requires":[{"id":"vise"}])"),
+                         mod("other", version("1", "2026-12-02"), R"(,"requires":[{"id":"vise"}])"),                             // it works some other way
+                         mod("not-vise", version("1", "2026-12-02", "", "{exe}/scripts/"))});
+    CHECK(l && l->mods.size() == 6 && l->listed == 9);
+    if (!l || l->mods.size() != 6) return;
+    const Mod *plugin = l->find("plugin"), *script = l->find("script"), *luau = l->find("viceluau"), *modules = l->find("vise-modules");
+    CHECK(plugin && plugin->vise && !wantsNewerVise(*plugin) && plugin->newest().rules[0].to == "x.asi" && plugin->needs.size() == 1 && plugin->needs[0].id == "vicehook");
+    CHECK(script && wantsNewerVise(*script) && script->newest().rules[0].to == "scripts/" && script->needs.size() == 3);
+    CHECK(l->find("unknown") && !wantsNewerVise(*l->find("unknown")) && l->find("unknown")->newest().rules[0].to == "packages/a/");
+    CHECK(luau && luau->hidden && luau->versions.size() == 2 && luau->newest().name == "0.31.0" && luau->needs[0].least == "0.31.0");
+    CHECK(luau && luau->newest().rules[0].from == "bin/ViceLuau.asi" && luau->newest().sha256 == l->find("vicehook")->newest().sha256);
+    CHECK(modules && modules->hidden && modules->newest().rules[0].to == "scripts/lib/" && modules->needs[0].id == "viceluau");
+}
+
 TEST("a broken or newer list is refused") {
     std::string error;
     CHECK(!parse("", error) && !parse("[]", error) && !parse("{\"mods\":1}", error) && !parse("{\"schema\":2,\"mods\":[]}", error));

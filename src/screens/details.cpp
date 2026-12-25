@@ -85,7 +85,8 @@ void details(Screens& s, Ui& ui, const Area& a) {
         cx += chip(ui, cx, ry, words, ink, icon) + 10;
     };
     for (const std::string& k : m.categories) put(categoryName(k), kSoft, lookOf(k).icon);
-    if (v.works) put(tr(S::Works), kGood, "\uE73E");
+    if (m.vise) put(tr(S::MadeForVise), wantsNewerVise(m) ? kWarn : kSoft, nullptr);
+    else if (v.works) put(tr(S::Works), kGood, "\uE73E");
     ry += 56;
     ry += actions(s, ui, m, rx, ry, side) + 24;
     c.fill({rx, ry, side, 1}, kLine);

@@ -13,6 +13,7 @@ namespace {
 float note(Ui& ui, float x, float y, float w, const std::string& text, Color ink) {
     return ui.c.text({x, y, w, 0}, text, {.size = 17, .color = ink, .weight = 600, .lines = 5}).h;
 }
+std::string aboutVise(const Mod& m) { return wantsNewerVise(m) ? tr(S::ViseNewer, {m.viseLeast}) : tr(S::ViseRuns); }
 // A change that is waiting: the button to apply it now, where that can be done, or what it is waiting for. The height.
 float pending(Ui& ui, const Mod& m, float x, float y, float w, S restart) {
     if (!library::applies(m.id) || !(reload::asked() || reload::possible())) return 10 + note(ui, x, y + 10, w, tr(restart), kAccent);
@@ -88,7 +89,7 @@ float actions(Screens& s, Ui& ui, const Mod& m, float x, float y, float w) {
         const bool fresh = installer::hasUpdate(m, *is);
         if (fresh) {
             if (ui.button(main, {x, at, w, tall}, tr(S::UpdateTo, {m.newest().name, sizeText(m.newest().size)}), true, "\uE896")) {
-                if (installer::outline(*s.mods, m).mods.size() > 1) ask(s, ui, Dialog::Install, m.id);
+                if (installer::outline(*s.mods, m).mods.size() > 1 || wantsNewerVise(m)) ask(s, ui, Dialog::Install, m.id);
                 else installer::install(*s.mods, m);
             }
             at += tall + 8;
@@ -116,14 +117,16 @@ float actions(Screens& s, Ui& ui, const Mod& m, float x, float y, float w) {
         if (library::waits(m.id)) at += pending(ui, m, x, at, w, is->disabled ? S::RestartApplies : S::RestartToUse);
         return at - y;
     }
+    if (m.vise && installer::viseThere()) return note(ui, x, at, w, tr(S::ViseIsThere), kWarn);
     if (ui.button(main, {x, at, w, tall}, tr(S::InstallSize, {sizeText(m.newest().size)}), true, "\uE896")) {
         const installer::Outline o = installer::outline(*s.mods, m);
-        if (o.mods.size() > 1 || !o.byHand.empty() || !o.conflicts.empty() || !o.asleep.empty()) ask(s, ui, Dialog::Install, m.id);
+        if (m.vise || o.mods.size() > 1 || !o.byHand.empty() || !o.conflicts.empty() || !o.asleep.empty()) ask(s, ui, Dialog::Install, m.id);
         else installer::install(*s.mods, m);
     }
     at += tall;
     if (library::waits(m.id)) at += pending(ui, m, x, at, w, S::RestartToDrop);
-    else if (installer::isByHand(m)) at += 10 + note(ui, x, at + 10, w, tr(S::IsByHand), kWarn);
+    if (m.vise) at += 12 + ui.c.text({x, at + 12, w, 0}, aboutVise(m), {.size = 17, .color = wantsNewerVise(m) ? kWarn : kSoft, .lines = 5}).h;
+    if (!library::waits(m.id) && installer::isByHand(m)) at += 10 + note(ui, x, at + 10, w, tr(S::IsByHand), kWarn);
     return at - y;
 }
 
@@ -148,6 +151,9 @@ void answer(Screens& s, Ui& ui) {
         std::vector<std::string> wakes;
         for (const std::string& one : o.asleep) wakes.push_back(have->find(one)->name);
         if (!wakes.empty()) lines.push_back({tr(S::AlsoEnables, {listed(wakes)}), kSoft});
+        if (m->vise) lines.push_back({aboutVise(*m), wantsNewerVise(*m) ? kWarn : kSoft});
+        if (o.vise) lines.push_back({tr(S::ViseMany, {std::to_string(o.vise)}), kWarn});
+        if (!o.older.empty()) lines.push_back({tr(S::HookOlder, {listed(o.older)}), kWarn});
         if (!o.byHand.empty()) lines.push_back({tr(S::NeedsByHand, {listed(o.byHand)}), kWarn});
         if (!o.conflicts.empty()) lines.push_back({tr(S::ClashesWith, {listed(o.conflicts)}), kWarn});
     } else if (const Version* old = d.kind == Dialog::GoBack && m && is ? installer::earlier(*m, *is) : nullptr) {

@@ -76,7 +76,7 @@ std::vector<const Mod*> find(const Catalogue& mods, const SearchState& q) {
     }
     std::vector<const Mod*> out = choose(mods, q.category, q.order);
     std::erase_if(out, [&](const Mod* m) {
-        if ((q.alone && !m->needs.empty()) || (q.noAdult && m->adult)) return true;
+        if ((q.alone && !m->needs.empty()) || (q.noAdult && m->adult) || (q.noVise && m->vise)) return true;
         return std::any_of(words.begin(), words.end(), [&](const std::string& w) { return m->search.find(w) == std::string::npos; });
     });
     if (!words.empty()) {   // those with it in the name first; the chosen order holds within each part
@@ -127,6 +127,7 @@ void search(Screens& s, Ui& ui, const Area& a) {
     cx += 24;
     if (toggle(ui, id("alone"), cx, y, tr(S::Alone), q.alone, q.alone ? "\uE73E" : nullptr)) { q.alone = !q.alone; ui.redraw(); }
     if (toggle(ui, id("adult"), cx, y, tr(S::NoAdult), q.noAdult, q.noAdult ? "\uE73E" : nullptr)) { q.noAdult = !q.noAdult; ui.redraw(); }
+    if (toggle(ui, id("vise"), cx, y, tr(S::NoVise), q.noVise, q.noVise ? "\uE73E" : nullptr)) { q.noVise = !q.noVise; ui.redraw(); }
     y += 62;
     if (found.empty()) c.text({a.x, y + 90, a.w, 40}, tr(S::NothingFound), {.size = 24, .color = kSoft, .align = Align::Center});
     cards(s, ui, found, a.x, y, a.w, found.size(), 11);

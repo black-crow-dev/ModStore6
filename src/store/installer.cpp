@@ -152,9 +152,11 @@ void one(Task& t, const Mod& m) {
     const library::Result r = library::place(std::move(mod), {staging, v.keep, t.replace});
     fs::remove_all(staging, e);
     if (!r.byHand.empty()) throw Problem{{}, r.byHand};
-    DeleteFileW(file.c_str());
+    // Two can come from one download, such as ViceHook and ViceLuau.
+    const bool again = std::any_of(&m + 1, std::as_const(t.mods).data() + t.mods.size(), [&](const Mod& other) { return other.newest().sha256 == v.sha256; });
+    if (!again || !r.ok) DeleteFileW(file.c_str());
     if (!r.ok) throw Problem{r.error, {}};
-    t.before += v.size;
+    if (!again) t.before += v.size;
 }
 
 void work() {
@@ -250,8 +252,51 @@ bool finish(unsigned ms) {
     return state().rest.wait_for(lock, std::chrono::milliseconds(ms), [] { return !state().running; });
 }
 
+namespace {
+fs::path hookFile() { return paths::mods() / L"ViceHook.dll"; }
+// The version a program file gives for itself; "" when it doesn't.
+std::string fileVersion(const fs::path& file) {
+    static std::mutex lock;
+    static fs::path last;
+    static fs::file_time_type when;
+    static std::string is;
+    std::error_code e;
+    const auto now = fs::last_write_time(file, e);
+    if (e) return {};
+    std::lock_guard guard(lock);
+    if (file == last && now == when) return is;
+    last = file;
+    when = now;
+    is.clear();
+    const HMODULE m = LoadLibraryExW(file.c_str(), nullptr, LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE);
+    if (!m) return is;
+    const HRSRC r = FindResourceW(m, MAKEINTRESOURCEW(VS_VERSION_INFO), RT_VERSION);
+    const HGLOBAL g = r ? LoadResource(m, r) : nullptr;
+    const auto* data = g ? static_cast<const uint8_t*>(LockResource(g)) : nullptr;
+    for (size_t i = 0, n = data ? SizeofResource(m, r) : 0; i + sizeof(VS_FIXEDFILEINFO) <= n; i += 4) {
+        VS_FIXEDFILEINFO info;
+        memcpy(&info, data + i, sizeof info);
+        if (info.dwSignature != VS_FFI_SIGNATURE) continue;
+        is = std::to_string(HIWORD(info.dwFileVersionMS)) + "." + std::to_string(LOWORD(info.dwFileVersionMS)) + "." + std::to_string(HIWORD(info.dwFileVersionLS));
+        break;
+    }
+    FreeLibrary(m);
+    return is == "0.0.0" ? is = "" : is;
+}
+}  // namespace
+
+bool viseThere() {
+    static const bool there = [] {
+        wchar_t exe[1024];
+        const DWORD n = GetModuleFileNameW(nullptr, exe, 1024);
+        return n && n < 1024 && GetFileAttributesW((fs::path(exe).parent_path() / L"vise_core.dll").c_str()) != INVALID_FILE_ATTRIBUTES;
+    }();
+    return there;
+}
+
 bool isByHand(const Mod& mod) {
     if (library::now()->find(mod.id)) return false;
+    if (mod.id == "vicehook") return GetFileAttributesW(hookFile().c_str()) != INVALID_FILE_ATTRIBUTES;   // its menu is a choice
     bool any = false;
     for (const Rule& r : mod.newest().rules) {
         if (!isPlugin(r.from) || r.from.find_first_of("*?[{") != std::string::npos) continue;
@@ -311,8 +356,20 @@ Outline outline(const Catalogue& list, const Mod& mod) {
     Outline o;
     const auto have = library::now();
     std::set<std::string> seen;
-    const std::function<void(const Mod&, const std::string&)> visit = [&](const Mod& m, const std::string& least) {
+    std::map<std::string, std::string> leasts;   // the newest that any of them asks for
+    const std::function<void(const Mod&)> ask = [&](const Mod& m) {
         if (!seen.insert(m.id).second) return;
+        for (const Need& n : m.needs) {
+            std::string& least = leasts[n.id];
+            if (least.empty() || compareVersions(n.least, least) > 0) least = n.least;
+            if (const Mod* other = list.find(n.id)) ask(*other);
+        }
+    };
+    ask(mod);
+    seen.clear();
+    const std::function<void(const Mod&)> visit = [&](const Mod& m) {
+        if (!seen.insert(m.id).second) return;
+        const std::string least = leasts[m.id];
         if (&m != &mod) {
             const Installed* is = have->find(m.id);
             if (is && is->disabled) o.asleep.push_back(m.id);
@@ -321,14 +378,26 @@ Outline outline(const Catalogue& list, const Mod& mod) {
                     if (id != m.id && std::find(o.asleep.begin(), o.asleep.end(), id) == o.asleep.end()) o.asleep.push_back(id);
                 return;
             }
-            if (!is && isByHand(m)) { o.byHand.push_back(least.empty() ? m.name : m.name + " " + least); return; }
+            if (!is && isByHand(m)) {
+                const std::string has = m.id == "vicehook" ? fileVersion(hookFile()) : "";
+                if (has.empty()) o.byHand.push_back(least.empty() ? m.name : m.name + " " + least);
+                if (has.empty() || compareVersions(has, least) >= 0) return;
+                o.older.push_back(m.name + " " + has);
+            }
         }
         for (const Need& n : m.needs)
-            if (const Mod* other = list.find(n.id)) visit(*other, n.least);
+            if (const Mod* other = list.find(n.id)) visit(*other);
+        if (std::none_of(o.mods.begin(), o.mods.end(), [&](const Mod* other) { return other->newest().sha256 == m.newest().sha256 && !m.newest().sha256.empty(); })) o.size += m.newest().size;
         o.mods.push_back(&m);
-        o.size += m.newest().size;
     };
-    visit(mod, "");
+    visit(mod);
+    if (mod.vise && !have->find(mod.id)) {
+        int plugins = 1;
+        for (const Installed& is : have->mods)
+            if (const Mod* m = is.disabled ? nullptr : list.find(is.id); m && m->vise)
+                plugins += std::any_of(is.files.begin(), is.files.end(), [](const PlacedFile& f) { return placeKey(f.path).ends_with(".asi"); });
+        if (plugins > 16) o.vise = plugins;
+    }
     for (const Installed& is : have->mods) {
         const Mod* other = list.find(is.id);
         const bool clash = std::any_of(o.mods.begin(), o.mods.end(), [&](const Mod* m) {

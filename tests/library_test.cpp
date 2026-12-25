@@ -190,6 +190,44 @@ TEST("a DLL the game has loaded can be updated and removed") {
     CHECK(!m.has("ModStore/trash"));
 }
 
+TEST("the newest version that any mod asks for counts, and one download is counted once") {
+    Mods m;
+    Catalogue l;
+    const auto add = [&](const char* id, const char* version, const char* sum, std::vector<Need> needs) {
+        Mod mod;
+        mod.id = mod.name = id;
+        mod.needs = std::move(needs);
+        Version v;
+        v.name = version;
+        v.sha256 = sum;
+        v.size = 10;
+        v.rules = {{std::string(id) + ".asi", ""}};
+        mod.versions.push_back(v);
+        l.index.emplace(id, l.mods.size());
+        l.mods.push_back(mod);
+    };
+    add("vicehook", "0.31.0", "same", {});
+    add("viceluau", "0.31.0", "same", {{"vicehook", "0.31.0"}});
+    add("script", "1.0", "one", {{"vicehook", "0.13.0"}, {"viceluau", ""}});
+    add("plugin", "1.0", "two", {{"vicehook", "0.13.0"}});
+    CHECK(installer::outline(l, *l.find("script")).size == 20);
+    CHECK(put(m, "vicehook", "0.20.0", {{"ViceHook.dll", "1"}}).ok);
+    CHECK(installer::outline(l, *l.find("script")).mods.size() == 3 && installer::outline(l, *l.find("plugin")).mods.size() == 1);
+    CHECK(library::remove("vicehook").ok);
+    // By hand: the file says how new it is. One of Windows' own files stands in for it.
+    wchar_t windows[MAX_PATH];
+    GetWindowsDirectoryW(windows, MAX_PATH);
+    fs::copy_file(fs::path(windows) / "System32" / "version.dll", m.root / "ViceHook.dll");   // 10.0 or 6.2
+    installer::Outline o = installer::outline(l, *l.find("script"));
+    CHECK(o.mods.size() == 2 && o.byHand.empty() && o.older.empty());
+    l.mods[1].needs[0].least = "99.0";
+    o = installer::outline(l, *l.find("script"));
+    CHECK(o.mods.size() == 3 && o.older.size() == 1 && o.older[0].starts_with("vicehook "));
+    m.put("ViceHook.dll", "no version");
+    o = installer::outline(l, *l.find("script"));
+    CHECK(o.byHand == std::vector<std::string>{"vicehook 99.0"} && o.older.empty() && o.mods.size() == 2);
+}
+
 TEST("what a mod needs comes first; what is there by hand is left alone") {
     Mods m;
     Catalogue l;
@@ -215,7 +253,7 @@ TEST("what a mod needs comes first; what is there by hand is left alone") {
     CHECK(ids(o) == "hook menu cam " && o.size == 30 && o.byHand.empty() && o.conflicts.empty());
     m.put("hook.dll", "hand");
     o = installer::outline(l, *l.find("cam"));
-    CHECK(ids(o) == "menu cam " && o.byHand == std::vector<std::string>{"hook 1.5"} && installer::isByHand(*l.find("hook")) && !installer::isByHand(*l.find("cam")));
+    CHECK(ids(o) == "menu cam " && o.byHand == std::vector<std::string>{"hook 2.0"} && installer::isByHand(*l.find("hook")) && !installer::isByHand(*l.find("cam")));
     fs::remove(m.root / "hook.dll");
     CHECK(put(m, "hook", "1.0", {{"Hook.dll", "1"}}).ok && put(m, "old", "1.0", {{"Old.asi", "1"}}).ok);
     o = installer::outline(l, *l.find("cam"));

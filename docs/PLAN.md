@@ -16,10 +16,12 @@ Small parts, each its own pull request on top of the one before. The first ten w
 | | 10 | Languages, messages and the last checks |
 | 4. After the first test | 11 | Typing no longer presses the controller's buttons |
 | | 12 | Changes to `.asi` mods without restarting, through ViceHook |
+| | 13 | Mods made for VISE, run by ViceHook, with a warning about versions |
 
 ## Not in the first version
 
-- Mods that need VISE, have an installer of their own or put files outside the `mods` folder
+- Mods for VISE itself, with an installer of their own, or with files outside the `mods` folder ([some VISE mods](VISE.md) can)
+- Other ports of the game than Vodka
 - Online co-op mods
 - A list of our own for mod authors, ratings and comments
 - Changes to `.dll` mods without restarting the game

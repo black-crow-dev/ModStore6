@@ -270,7 +270,7 @@ std::vector<std::string> pending() {
 int waiting() { return static_cast<int>(pending().size()); }
 
 bool applies(std::string_view id) {
-    if (!waits(id)) return false;
+    if (!waits(id) || waits("vicehook") || waits("ViceHook.dll")) return false;   // with another ViceHook, all of it waits for the restart
     const auto l = now();
     const Installed* m = l->find(id);
     Loaded was;

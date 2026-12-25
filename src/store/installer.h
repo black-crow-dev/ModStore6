@@ -25,6 +25,8 @@ bool finish(unsigned ms);               // waits until there is nothing to do
 struct Outline {
     std::vector<const Mod*> mods;       // in the order they are installed; the mod itself is the last
     std::vector<std::string> byHand;    // needed, there already, put there by hand: their version isn't known
+    std::vector<std::string> older;     // needed, put there by hand and too old: it is replaced, after a question
+    int vise = 0;                       // how many mods made for VISE there would be, when that is more than ViceHook runs
     std::vector<std::string> asleep;    // ids of needed mods that are disabled: they are enabled again
     std::vector<std::string> conflicts; // installed mods that don't go with one of these
     uint64_t size = 0;
@@ -36,6 +38,7 @@ const Version* earlier(const Mod& mod, const Installed& is);  // the version bef
 void goBack(const Mod& mod);             // to that one
 bool isByHand(const Mod& mod);          // its main files are there, but not from the store
 
+bool viseThere();                       // VISE itself is beside the game: mods made for it belong there
 void install(const Catalogue& list, const Mod& mod, bool replace = false);
 void remove(const std::string& id);
 void enable(const Catalogue* list, const std::string& id, bool on);   // with the disabled mods it needs, when on

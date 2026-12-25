@@ -25,7 +25,7 @@ struct Page {
 struct SearchState {
     std::string text, category;      // category "": all
     Order order = Order::Popular;
-    bool alone = false, noAdult = false;   // only mods that need no other; none marked 18+
+    bool alone = false, noAdult = false, noVise = false;   // only mods that need no other; none marked 18+; none made for VISE
     bool keys = false;               // the on-screen keyboard is up
 };
 

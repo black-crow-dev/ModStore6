@@ -133,7 +133,10 @@ bool plan(const std::vector<Rule>& rules, const std::vector<Zip::Entry>& files, 
             for (size_t i = 0; i < files.size(); i++) {
                 const std::string& path = files[i].path;
                 if (isProgram(path) || !matches(pattern, path)) continue;
-                if (!add(i, rule.to + (low(path).starts_with(low(base)) ? path.substr(base.size()) : path))) return false;
+                const std::string to = rule.to + (low(path).starts_with(low(base)) ? path.substr(base.size()) : path);
+                // Directly in mods, the game would load it as a mod.
+                if (rule.plugins && to.find('/') == std::string::npos && low(to).ends_with(".dll")) { error = "'" + path + "' only works in VISE's own folder"; return false; }
+                if (!add(i, to)) return false;
                 any = true;
             }
         } else {

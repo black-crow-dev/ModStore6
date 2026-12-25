@@ -63,7 +63,7 @@ void cards(Screens& s, Ui& ui, const std::vector<const Mod*>& mods, float x, flo
 std::vector<const Mod*> choose(const Catalogue& mods, const std::string& category, Order order) {
     std::vector<const Mod*> out;
     for (const Mod& m : mods.mods)
-        if (category.empty() || std::find(m.categories.begin(), m.categories.end(), category) != m.categories.end()) out.push_back(&m);
+        if (!m.hidden && (category.empty() || std::find(m.categories.begin(), m.categories.end(), category) != m.categories.end())) out.push_back(&m);
     std::sort(out.begin(), out.end(), [order](const Mod* a, const Mod* b) { return before(a, b, order); });
     return out;
 }
@@ -79,7 +79,7 @@ Shelves arrange(const Catalogue& mods, int day) {
     // Featured: three of the fifteen most downloaded that have a picture, others each day.
     std::vector<const Mod*> good;
     for (const Mod* m : s.popular)
-        if (!m->images.empty() && !m->framework && good.size() < 15) good.push_back(m);
+        if (!m->images.empty() && !m->framework && !m->vise && good.size() < 15) good.push_back(m);
     for (size_t i = 0; i < good.size() && i < 3; i++) s.featured.push_back(good[(static_cast<size_t>(day) * 3 + i) % good.size()]);
     s.fresh = front(Order::Newest);
     for (const Mod* m : front(Order::Updated))   // a new mod isn't also an updated one
