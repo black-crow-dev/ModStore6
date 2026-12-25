@@ -120,8 +120,8 @@ Lang systemLang();
     T(OnlyOn, "This mod runs only on {0}, and you use {1}.", "Este mod só roda no {0}, e você usa o {1}.") \
     T(OnlyOnThis, "This mod runs only on {0}.", "Este mod só roda no {0}.") \
     T(Either, "VISE or ViceHook", "VISE ou ViceHook") \
-    T(Behind, "{0} of your mods are still set up for {1}, and you use {2}. They don't run like this.", "{0} dos seus mods ainda estão preparados para o {1}, e você usa o {2}. Assim eles não rodam.") \
-    T(NoneRuns, "VISE and ViceHook are both off, so {0} of your mods don't run. Which one do you want to use?", "O VISE e o ViceHook estão desligados, então {0} dos seus mods não rodam. Qual você quer usar?") \
+    T(Behind, "Mods still set up for {1}: {0}. You use {2}, so they don't run.", "Mods ainda preparados para o {1}: {0}. Você usa o {2}, então eles não rodam.") \
+    T(NoneRuns, "VISE and ViceHook are both off. Mods that don't run because of it: {0}. Which one do you want to use?", "O VISE e o ViceHook estão desligados. Mods parados por causa disso: {0}. Qual você quer usar?") \
     T(MoveThem, "Move them to {0}", "Mover para o {0}") \
     T(ViseSleeps, "VISE is on, but this game didn't load it, so its mods aren't running. You can change to ViceHook here.", "O VISE está ligado, mas este jogo não o carregou, então os mods dele não estão rodando. Você pode trocar para o ViceHook aqui.") \
     T(HookAndVise, "This needs ViceHook, and ViceHook can't run next to VISE: the game may crash. To use it, change to ViceHook in Installed first.", "Isto precisa do ViceHook, e o ViceHook não pode rodar junto com o VISE: o jogo pode travar. Para usar, troque antes para o ViceHook em Instalados.") \

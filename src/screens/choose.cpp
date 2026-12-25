@@ -135,6 +135,7 @@ float running(Screens& s, Ui& ui, float x, float y, float w) {
             text = p.phase == installer::Phase::Waiting ? tr(S::Waiting) : tr(p.phase == installer::Phase::Downloading ? S::DownloadingNow : S::InstallingNow, {p.mod}) + (p.total ? " " + std::to_string(p.done * 100 / p.total) + "%" : "");
             ink = kText;
             calm = true;
+            if (p.phase != installer::Phase::Installing) ways = {{tr(S::Cancel), Base::None, true}};
         }
     }
     const bool sleeps = now == Base::Vise && vise::sleeps();
