@@ -3,19 +3,34 @@
 Each time the pause menu opens, the game reads a layout (six rows and a hidden panel) and builds its widgets from it. Mod
 Store copies the Settings row in that layout before it is read. The game then builds, places and animates the copy itself.
 
-Once the widgets exist, the copy gets a text of its own (label `0x4D535452`), an icon the game already has, and none of the
+Once the widgets exist, the copy gets a text of its own (label `0x4D535452`), the icon the game has for its Store row, and none of the
 "selected" look a copy may carry. Choosing the row opens the store, and the game never sees that press.
 
 ## Sharing the menu with other mods
 
-Several mods add rows with the same functions of the game, so:
+Many mods add rows, take rows out or show texts of their own with the same functions of the game. Most of them read the first
+bytes of a function to tell whether they know the game, and do nothing when those bytes changed. So Mod Store changes no
+function's start. It changes five places instead (`src/game/hook.h`):
 
-- a function that another mod already hooked is hooked on top of it, and its hook still runs;
-- our row goes last, after the rows of other mods;
+| Where | What for |
+|---|---|
+| `0x4062643`, inside the reader of layouts | adding the row |
+| `0x57E575D`, the only call to the attach function | naming the row once its widget exists |
+| `0x22BEDEA`, the only call to the input router | the press on the row |
+| `0xC3F5FB`, `0x375D28C`, the two calls to the text lookup | the row's text |
+
+What follows from that:
+
+- it doesn't matter which mod starts first, and a hook of another mod at the start of these functions always runs;
+- the row is added after the rows of other mods, and goes last;
+- the menu is known by the names of the game's rows, so a mod may put its own between them or take some out. Only when no
+  name is known does the list need its usual shape;
 - its name ends in `~MS`, because two rows with one name light up together;
 - our row is found by its label, never by its place;
-- a mod may take out rows of the game (Remove Store does). Which row is selected is told from those that are left, known by
-  their labels;
-- it is given its text after the other mods are done, and the rows of others are never touched.
+- which row is selected is told from the game's rows that are left, known by their labels;
+- it is given its text after the other mods are done with that step, and the rows of others are never touched.
+
+A test loads the player's own game file and checks that these five places are all that changed, and that the first 48 bytes
+of every function used stay as they were.
 
 If any check fails, the pause menu stays as the game makes it, the log says why, and the hotkey still opens the store.

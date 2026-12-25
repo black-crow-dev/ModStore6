@@ -9,12 +9,12 @@
 // The method, the addresses and the layouts come from Vice Patch (HexAbyss, MIT); see THIRD-PARTY.md.
 namespace ms::pause_row {
 namespace {
-// Functions of the game (Xbox Series 1.0.2.1), and their first bytes.
-constexpr uintptr_t kParse = 0x4062610, kAttach = 0x57E5AB0, kRoute = 0x22BEE30, kIsPanel = 0x593240, kAttribute = 0x44FDF0,
-                    kCopy = 0x40786E0, kInsertAfter = 0x4FB59E0;
-constexpr uint8_t kParseCode[] = {0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54};
-constexpr uint8_t kAttachCode[] = {0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x50};
-constexpr uint8_t kRouteCode[] = {0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x30, 0x48, 0x89, 0xCF};
+// The game (Xbox Series 1.0.2.1). Its only calls to the two functions we stand before, and the place inside the reader of
+// layouts (0x4062610) where it is about to look at a list: a mod with a hook at the reader's start has added its rows by then.
+constexpr uintptr_t kAttach = 0x57E5AB0, kAttachCall = 0x57E575D, kRoute = 0x22BEE30, kRouteCall = 0x22BEDEA, kReading = 0x4062643;
+constexpr uint8_t kReadingCode[8] = {0x44, 0x8A, 0x70, 0x1D, 0x41, 0x80, 0xFE, 0x09};
+// Functions that are only called, and their first bytes.
+constexpr uintptr_t kIsPanel = 0x593240, kAttribute = 0x44FDF0, kCopy = 0x40786E0, kInsertAfter = 0x4FB59E0;
 constexpr uint8_t kIsPanelCode[] = {0x56, 0x57, 0x48, 0x83, 0xEC, 0x28, 0x48, 0x8D, 0x7C, 0x24, 0x24};
 constexpr uint8_t kAttributeCode[] = {0x48, 0x83, 0xC1, 0x08, 0xE9};
 constexpr uint8_t kCopyCode[] = {0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x20};
@@ -34,11 +34,13 @@ constexpr uint32_t kSettingsLabel = 0x2226FB22;
 // The game's own rows, in their order; the third is Store. The labels are the same in every language.
 constexpr uint32_t kGameLabels[] = {0x8860E613, 0xA08ABCF1, 0x487E79D9, 0x0D50921B, 0x343AA933, kSettingsLabel};
 constexpr uint64_t kIconSet = 0xF12C8D5E71C5119B;
-constexpr uint32_t kSettingsIcon[2] = {0xEEEF2841, 0xB832F9A3}, kOurIcon[2] = {0x49F450F8, 0x93D02962};   // plain, selected
+constexpr uint32_t kSettingsIcon[2] = {0xEEEF2841, 0xB832F9A3}, kOurIcon[2] = {0xFC40FF6E, 0x803C5B31};   // plain, selected; ours is Store's
 constexpr char kMark[] = "~MS";   // the end of our copy's name; tells it from every other row
 constexpr int kGameRows = 6;
+// What the layout calls the game's rows, in the same order.
+constexpr const char* kGameNames[] = {"PREFAB_List_Item_Map", "PREFAB_List_Item_Game", "PREFAB_List_Item_Offers",
+                                      "PREFAB_List_Item_Help", "PREFAB_List_Item_PhotoMode", "PREFAB_List_Item_Settings"};
 
-using ParseFn = void (*)(void*, void*, void*);
 using AttachFn = void (*)(void*, void*, uint8_t);
 using RouteFn = int (*)(void*, void*);
 using PanelFn = void* (*)(void*);
@@ -47,7 +49,6 @@ using CopyFn = void* (*)(void*);
 using InsertFn = void (*)(void*, void*);
 
 uintptr_t g_base;
-ParseFn g_parse;
 AttachFn g_attach;
 RouteFn g_route;
 PanelFn g_isPanel;
@@ -85,17 +86,6 @@ bool isStack(void* element) {
     const char* name = at<const char*>(type, 8);
     return name && strcmp(name, "rage__fwuiStackPanel") == 0;
 }
-// The pause list: the game's six rows, any that other mods added, then a hidden panel; all inside a stack panel. Another
-// screen has a list of the same shape inside a grid, and must be left alone. Called for every array of every layout the
-// game reads, so it gives up as early as it can.
-bool isPauseList(void* element) {
-    const int n = count(element);
-    if (n < kGameRows + 1 || n > 32) return false;
-    for (int i = 0; i < kGameRows; i++)
-        if (!at<void*>(child(element, i), kFirstChild)) return false;
-    return isStack(child(element, n - 1)) && isStack(at<void*>(element, kParent));
-}
-
 struct Name { char* text; uint32_t size; };   // size counts the final zero
 bool nameOf(void* row, Name& name) {
     int n = 0;
@@ -111,14 +101,41 @@ bool nameOf(void* row, Name& name) {
 }
 bool isOurs(const Name& name) { return memcmp(name.text + name.size - sizeof kMark, kMark, sizeof kMark) == 0; }
 
-void addRow(void* list) {
+int gameName(void* row) {   // which of the game's rows this is, -1 for any other
+    Name name;
+    if (!nameOf(row, name)) return -1;
+    for (int i = 0; i < kGameRows; i++)
+        if (strcmp(name.text, kGameNames[i]) == 0) return i;
+    return -1;
+}
+
+// The Settings row when this is the pause list, else null. The list holds the game's rows, any that other mods added, then a
+// hidden panel; all inside a stack panel. The rows are known by their names, as a mod may have put its own between them or
+// taken some out. With other names the list must have its usual shape: six rows first. Another screen has a list of that shape
+// inside a grid, and must be left alone. Called for every array of every layout the game reads, so it gives up as early as it can.
+void* settingsIn(void* element) {
+    const int n = count(element);
+    if (n < 4 || n > 32 || !isStack(child(element, n - 1)) || !isStack(at<void*>(element, kParent))) return nullptr;
+    void* settings = nullptr;
+    int named = 0, rows = 0;
+    void* c = at<void*>(element, kFirstChild);
+    for (int i = 0; i < n - 1; i++, c = at<void*>(c, kNextSibling)) {
+        const int which = gameName(c);
+        if (which >= 0) named++;
+        if (which == kGameRows - 1 && !settings) settings = c;
+        if (i < kGameRows && at<void*>(c, kFirstChild)) rows++;
+    }
+    if (settings && named >= 3) return settings;
+    return named == 0 && rows == kGameRows ? child(element, kGameRows - 1) : nullptr;
+}
+
+void addRow(void* list, void* settings) {
     // The parser is given each source twice, to measure and to build: look for our row instead of remembering addresses,
     // which the game uses again.
-    for (int i = kGameRows, n = count(list); i < n - 1; i++) {
+    for (int i = 0, n = count(list); i < n - 1; i++) {
         Name name;
         if (nameOf(child(list, i), name) && isOurs(name)) return;
     }
-    void* settings = child(list, kGameRows - 1);
     void* last = child(list, count(list) - 2);
     void* copy = g_copy(settings);
     Name from, to;
@@ -248,16 +265,14 @@ bool ourRowIsSelected() {
 }
 
 // ---- the hooks: each step guarded, and the game's own function always called ----
-void onParse(void* element) {
+void reading(void* element) {   // the game is about to look at an array of a layout
+    if (!g_on || !element) return;
     __try {
-        if (!isPauseList(element)) return;
-        addRow(element);
+        void* settings = settingsIn(element);
+        if (!settings) return;
+        addRow(element, settings);
         g_attachesToLook = 20;
     } __except (EXCEPTION_EXECUTE_HANDLER) { turnOff("adding the row"); }
-}
-void parse(void* parser, void* element, void* to) {
-    if (g_on && element) onParse(element);
-    g_parse(parser, element, to);
 }
 
 void* onAttach(void* root) {
@@ -301,11 +316,6 @@ int route(void* router, void* event) {
     }
     return g_route(router, event);
 }
-
-bool codeIs(uintptr_t rva, const uint8_t* code, size_t size) {
-    __try { return memcmp(reinterpret_cast<const void*>(g_base + rva), code, size) == 0; }
-    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
-}
 }  // namespace
 
 void holdAccept(bool on) { g_holdAccept = on; }
@@ -314,10 +324,9 @@ State install(uintptr_t gameBase, void (*pressed)()) {
     static int step;
     g_base = gameBase;
     g_pressed = pressed;
-    // Functions that are only called must be the game's own. Nothing hooks them, as far as is known.
     if (step == 0) {
-        if (!codeIs(kIsPanel, kIsPanelCode, sizeof kIsPanelCode) || !codeIs(kAttribute, kAttributeCode, sizeof kAttributeCode) ||
-            !codeIs(kCopy, kCopyCode, sizeof kCopyCode) || !codeIs(kInsertAfter, kInsertCode, sizeof kInsertCode))
+        const auto there = [gameBase](uintptr_t rva, const auto& code) { return hook::callable(gameBase + rva, code, sizeof code); };
+        if (!there(kIsPanel, kIsPanelCode) || !there(kAttribute, kAttributeCode) || !there(kCopy, kCopyCode) || !there(kInsertAfter, kInsertCode))
             return State::Waiting;
         g_isPanel = reinterpret_cast<PanelFn>(gameBase + kIsPanel);
         g_attribute = reinterpret_cast<AttributeFn>(gameBase + kAttribute);
@@ -325,15 +334,13 @@ State install(uintptr_t gameBase, void (*pressed)()) {
         g_insertAfter = reinterpret_cast<InsertFn>(gameBase + kInsertAfter);
         step = 1;
     }
-    // The parser goes last: once the row can appear, everything that makes it work is in place.
-    const struct { uintptr_t at; const uint8_t* code; size_t whole; void* detour; void** original; } hooks[] = {
-        {kAttach, kAttachCode, 6, reinterpret_cast<void*>(&attach), reinterpret_cast<void**>(&g_attach)},
-        {kRoute, kRouteCode, 7, reinterpret_cast<void*>(&route), reinterpret_cast<void**>(&g_route)},
-        {kParse, kParseCode, 7, reinterpret_cast<void*>(&parse), reinterpret_cast<void**>(&g_parse)}};
+    // The reader goes last: once the row can appear, everything that makes it work is in place.
     for (; step <= 4; step++) {
-        const hook::Result result = step == 1 ? text::install(gameBase)
-                                              : hook::install(gameBase + hooks[step - 2].at, hooks[step - 2].code, hooks[step - 2].whole,
-                                                              hooks[step - 2].detour, hooks[step - 2].original);
+        hook::Result result;
+        if (step == 1) result = text::install(gameBase);
+        else if (step == 2) result = hook::call(gameBase + kAttachCall, gameBase + kAttach, reinterpret_cast<void*>(&attach), reinterpret_cast<void**>(&g_attach));
+        else if (step == 3) result = hook::call(gameBase + kRouteCall, gameBase + kRoute, reinterpret_cast<void*>(&route), reinterpret_cast<void**>(&g_route));
+        else result = hook::inside(gameBase + kReading, kReadingCode, &reading);
         if (result == hook::Result::Unexpected) return State::Waiting;
         if (result == hook::Result::Failed) return State::Off;
     }

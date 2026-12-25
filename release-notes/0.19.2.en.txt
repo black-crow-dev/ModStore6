@@ -1,0 +1,1 @@
+The "Mod Store" row now shares the pause menu with other mods: rows such as Homestead's no longer disappear, and mods that show texts of their own through ViceHook work again. The row has the shop icon. Also fixes the row missing on some PCs. If you have 0.19.0 and the row isn't there, the store can't update itself: put this ModStore.dll into your mods folder by hand.

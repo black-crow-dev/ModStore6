@@ -42,10 +42,10 @@ void* stack(const char* type = "rage__fwuiStackPanel") {
     append(panel, tag);
     return panel;
 }
-void* layout(const char* outer = "rage__fwuiStackPanel") {
+void* layout(const char* outer = "rage__fwuiStackPanel", bool names = true) {
     void *holder = stack(outer), *list = make();
     append(holder, list);
-    for (int i = 0; i < 6; i++) append(list, element(i == 5 ? "pm_setting" : "pm_another", kGameLabels[i]));
+    for (int i = 0; i < 6; i++) append(list, element(names ? kGameNames[i] : i == 5 ? "pm_setting" : "pm_another", kGameLabels[i]));
     append(list, stack());
     return list;
 }
@@ -117,13 +117,12 @@ void select(size_t row) {
 int g_reachedGame, g_presses;
 void (*g_during)();
 void open(void* list) {   // the game reads each layout twice, then builds the widgets
-    parse(nullptr, list, nullptr);
-    parse(nullptr, list, nullptr);
+    reading(list);
+    reading(list);
     attach(nullptr, panel(0x631AD00, {widgets(list)}), 0);
 }
 void reset() {
     g_base = kFakeBase;
-    g_parse = [](void*, void*, void*) {};
     g_attach = [](void*, void*, uint8_t) { if (g_during) g_during(); };
     g_route = [](void*, void*) { g_reachedGame++; return 0; };
     g_isPanel = [](void* w) { return at<uint8_t>(w, kPanelMark) == 1 ? w : nullptr; };
@@ -149,7 +148,7 @@ TEST("the row is added once, last, with its own name, text and icon") {
     void* list = layout();
     open(list);
     CHECK(count(list) == 8);
-    CHECK(nameAt(list, 5) == "pm_setting" && nameAt(list, 6) == "pm_sett~MS");
+    CHECK(nameAt(list, 5) == "PREFAB_List_Item_Settings" && nameAt(list, 6) == "PREFAB_List_Item_Setti~MS");
     CHECK(labelOf(5) == kSettingsLabel && labelOf(6) == text::kRow);
     CHECK(iconOf(5) == kSettingsIcon[0] && iconOf(6) == kOurIcon[0]);
     CHECK(at<uint32_t>(g_rows[6], kStyle) == 1 && at<uint32_t>(g_rows[5], kStyle) == (kSelectedLook | 1));
@@ -185,7 +184,7 @@ TEST("our row works when another mod takes rows of the game out") {
     // Taken out before we look for the list.
     reset();
     void* list = layout();
-    parse(nullptr, list, nullptr);
+    reading(list);
     at<void*>(child(list, 1), kNextSibling) = child(list, 3);
     attach(nullptr, panel(0x631AD00, {widgets(list)}), 0);
     CHECK(g_rows.size() == 6 && labelOf(5) == text::kRow && labelOf(4) == kSettingsLabel);
@@ -220,14 +219,39 @@ TEST("the row that Larp adds for its own settings stays, and ours comes after it
     CHECK(route(nullptr, accept()) == 1 && g_presses == 1);
 }
 
+TEST("the menu is known when a mod changed its rows before us") {
+    reset();
+    void* list = layout();
+    insertAfter(element("another_mods_row", 0x7777), child(list, 1));                       // one of its own, above Settings
+    at<void*>(child(list, 2), kNextSibling) = child(list, 4);                               // Store taken out
+    open(list);
+    CHECK(count(list) == 8 && nameAt(list, 6) == "PREFAB_List_Item_Setti~MS");
+    CHECK(labelOf(2) == 0x7777 && labelOf(5) == kSettingsLabel && labelOf(6) == text::kRow);
+    select(6);
+    CHECK(route(nullptr, accept()) == 1 && g_presses == 1);
+    reset();
+    list = layout("rage__fwuiStackPanel", false);   // names that aren't known: told by its shape
+    open(list);
+    CHECK(count(list) == 8 && labelOf(6) == text::kRow);
+    void* one = stack();                            // Settings alone is not the pause menu
+    void* other = make();
+    append(one, other);
+    append(other, element("a", 1));
+    append(other, element("b", 2));
+    append(other, element(kGameNames[5], kSettingsLabel));
+    append(other, stack());
+    reading(other);
+    CHECK(count(other) == 4);
+}
+
 TEST("other layouts and a menu without our row are left alone") {
     reset();
     void* grid = layout("rage__fwuiGrid");
-    parse(nullptr, grid, nullptr);
+    reading(grid);
     CHECK(count(grid) == 7 && g_attachesToLook == 0);
     void* few = make();
     append(few, element("one", 1));
-    parse(nullptr, few, nullptr);
+    reading(few);
     CHECK(count(few) == 1);
     void* list = layout();
     void* built = widgets(list);   // built without our copy, as another mod can cause
@@ -239,7 +263,7 @@ TEST("a fault turns the row off, and the game goes on") {
     reset();
     void* list = layout();
     g_copy = [](void*) -> void* { return *reinterpret_cast<void* volatile*>(8); };
-    parse(nullptr, list, nullptr);
+    reading(list);
     CHECK(!g_on && count(list) == 7);
     CHECK(route(nullptr, accept()) == 0 && g_reachedGame == 1);
     reset();

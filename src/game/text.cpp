@@ -6,7 +6,7 @@
 namespace ms::text {
 namespace {
 constexpr uintptr_t kLookup = 0x37580D0;
-constexpr uint8_t kLookupCode[] = {0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x78};
+constexpr uintptr_t kCalls[] = {0xC3F5FB, 0x375D28C};   // the two places that ask it: for a text on the screen, and for its bare words
 constexpr uint64_t kFound = 0xFFFFFFFEA5B67FD4;   // what the game stores for a text that is in a table
 
 // What the lookup returns: an object whose second method writes the text's address into the caller's record.
@@ -26,9 +26,9 @@ const void* const kMethods[6] = {
 Entry g_entry = {kMethods};
 
 using LookupFn = void* (*)(void*, uint32_t, uint8_t, void*);
-LookupFn g_lookup;
+LookupFn g_lookup[2];
 
-void* lookup(void* table, uint32_t hash, uint8_t exact, void* found) {
+template <int Place> void* lookup(void* table, uint32_t hash, uint8_t exact, void* found) {
     if (hash == kRow && g_row) {
         __try {
             if (table) *static_cast<uint64_t*>(table) = kFound;
@@ -37,12 +37,18 @@ void* lookup(void* table, uint32_t hash, uint8_t exact, void* found) {
         } __except (EXCEPTION_EXECUTE_HANDLER) {
         }
     }
-    return g_lookup(table, hash, exact, found);
+    return g_lookup[Place](table, hash, exact, found);
 }
 }  // namespace
 
 hook::Result install(uintptr_t gameBase) {
-    return hook::install(gameBase + kLookup, kLookupCode, 6, reinterpret_cast<void*>(&lookup), reinterpret_cast<void**>(&g_lookup));
+    static int next;
+    void* const ours[] = {reinterpret_cast<void*>(&lookup<0>), reinterpret_cast<void*>(&lookup<1>)};
+    for (; next < 2; next++) {
+        const hook::Result result = hook::call(gameBase + kCalls[next], gameBase + kLookup, ours[next], reinterpret_cast<void**>(&g_lookup[next]));
+        if (result != hook::Result::Installed) return result;
+    }
+    return hook::Result::Installed;
 }
 
 // A text replaced is never freed: the game may still hold its address. It only changes with the language.

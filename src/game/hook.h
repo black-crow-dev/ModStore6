@@ -1,15 +1,22 @@
-// Redirects a function of the game to one of ours. Other mods hook the same functions, so an existing jump is kept and
-// called, and nothing is written unless the bytes there are still the ones that were looked at.
+// Takes over calls that the game makes, and one place inside a function. The start of a function is never changed: many mods
+// look there to tell whether they know the game, and do nothing when it isn't what they expect. A hook that another mod has
+// at the start of the same function goes on working, whichever of the two came first.
 #pragma once
 #include <cstddef>
 #include <cstdint>
 
 namespace ms::hook {
-enum class Result { Installed, Unexpected, Failed };   // Unexpected: neither the game's code nor another mod's jump (yet)
+enum class Result { Installed, Unexpected, Failed };   // Unexpected: not the game's code, nor a change that another mod made
 
-// `code`: the function's first bytes in the known build, at least 8. `whole`: how many of them are whole instructions (5 or
-// more) that don't depend on their address; they run from a copy. `original` gets the way to call what was there before.
-Result install(uintptr_t target, const uint8_t* code, size_t whole, void* detour, void** original);
+// `at`: a call instruction (E8), which goes to `usual` in the known build. `original` gets where it went before.
+Result call(uintptr_t at, uintptr_t usual, void* detour, void** original);
+
+// Before the 8 bytes at `at` run, `visit` gets what is in the register rdi. `code`: these bytes in the known build; they must
+// be whole instructions that don't depend on their address, at a place where the stack is aligned to 16.
+Result inside(uintptr_t at, const uint8_t (&code)[8], void (*visit)(void*));
+
+// A function of the game that is only called: it starts as expected, or with another mod's jump.
+bool callable(uintptr_t at, const uint8_t* code, size_t size);
 
 // ViceHook can unload .asi mods while the game runs.
 bool inPlugin(const void* code);   // it is part of an .asi mod
