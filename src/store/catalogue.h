@@ -27,7 +27,7 @@ struct Mod {
     std::string id, name, author, homepage, licence, summary, description, howTo, created;
     bool adult = false;                          // 18+: not on the front page
     bool framework = false;                      // made for other mods rather than for the player
-    bool vise = false;                           // made for VISE; ViceHook runs it here
+    bool vise = false;                           // made for VISE; ViceHook runs it for players who don't have that
     std::string viseLeast;                       // the oldest VISE it says it works with, if it says so
     bool hidden = false;                         // a part of another mod that VISE mods need: not shown by itself
     std::vector<std::string> categories, images, hotkeys, conflicts;
@@ -49,7 +49,7 @@ struct Catalogue {
 
 bool signedByAviary(std::string_view json, std::string_view signature);
 std::shared_ptr<const Catalogue> parse(std::string_view json, std::string& error);
-bool wantsNewerVise(const Mod& mod);   // than the one ViceHook does the work of
+bool wantsNewerVise(const Mod& mod);   // than the player has, or without VISE, than the one ViceHook does the work of
 int compareVersions(std::string_view a, std::string_view b);   // below, 0 or above zero, like strcmp
 bool safePath(std::string_view path);   // a plain relative path that stays where it is put
 }

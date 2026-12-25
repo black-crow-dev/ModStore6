@@ -10,7 +10,7 @@
 
 namespace ms::store {
 struct PlacedFile {
-    std::string path, sha256;        // in mods; as it was installed
+    std::string path, sha256;        // its place in mods, or in a folder of VISE (vise_home.h); as it was installed
     uint64_t size = 0;
 };
 struct Installed {
@@ -18,8 +18,9 @@ struct Installed {
     bool asked = true;               // false: it came along because another mod needs it
     std::string held;                // the version the player went back from; it isn't offered as an update again
     bool disabled = false;           // its .dll and .asi files are named .disabled, so nothing loads them
+    bool all = false;                // all of its files are: scripts and data that something loads by themselves
     std::vector<PlacedFile> files;
-    std::vector<std::string> folders;   // made for it; they go when they are empty
+    std::vector<std::string> folders = {};   // made for it; they go when they are empty
 };
 struct Library {
     std::vector<Installed> mods;
@@ -37,6 +38,7 @@ bool applies(std::string_view id);
 std::map<std::string, std::string> states();   // of what is pending: to tell later what a reload has loaded
 void applied(const std::map<std::string, std::string>& states, const std::vector<std::string>& broken);   // broken: .asi files that did not load
 bool whole(const Installed& mod);    // false: a file that loads it was renamed or deleted by something else
+std::filesystem::path where(std::string_view place);
 std::string fileNow(const Installed& mod, const PlacedFile& file);   // its place now, with .disabled if so
 
 struct Placing {

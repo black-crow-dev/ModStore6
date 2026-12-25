@@ -10,6 +10,7 @@
 #include "store/installer.h"
 #include "store/library.h"
 #include "store/plan.h"
+#include "store/vise_home.h"
 #include "test.h"
 
 using namespace ms;
@@ -355,7 +356,7 @@ TEST("updates are offered for newer versions only, and not again after going bac
 }
 
 TEST("next to VISE the store never adds, updates or enables ViceHook") {
-    struct Vise { Vise() { installer::pretendVise(true); } ~Vise() { installer::pretendVise(false); } } vise;
+    struct Vise { Vise() { vise::pretend(true); } ~Vise() { vise::pretend(false); } } vise;
     Mods m;
     Catalogue l;
     const auto add = [&](const char* id, const char* version, const char* file, std::vector<Need> needs, const std::string& package = "") {
@@ -426,7 +427,7 @@ TEST("next to VISE the store never adds, updates or enables ViceHook") {
     installer::enable(&l, "ViceHook.dll", true);
     CHECK(refused("ViceHook.dll") && !m.has("ViceHook.dll"));
 
-    installer::pretendVise(false);   // without VISE all of it works as always
+    vise::pretend(false);   // without VISE all of it works as always
     CHECK(!installer::clashes(l, *l.find("vicehook")));
     installer::enable(&l, "ViceHook.dll", true);
     CHECK(installer::finish(5000) && m.get("ViceHook.dll") == "by hand");

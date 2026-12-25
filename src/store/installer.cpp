@@ -21,6 +21,7 @@
 #include "store/library.h"
 #include "store/plan.h"
 #include "store/vise_check.h"
+#include "store/vise_home.h"
 
 namespace ms::store::installer {
 namespace {
@@ -112,7 +113,7 @@ fs::path download(Task& t, const Mod& m, const Version& v) {
     throw Problem{why, {}};
 }
 
-bool isHook(std::string_view place) { return placeKey(place) == "vicehook.dll"; }
+bool isHook(std::string_view place) { return placeKey(place.substr(place.rfind('/') + 1)) == "vicehook.dll"; }
 bool bringsHook(const std::vector<std::string>& ids) {   // enabling these: mods from the store, or files put in by hand
     const auto have = library::now();
     return std::any_of(ids.begin(), ids.end(), [&](const std::string& id) {
@@ -127,7 +128,7 @@ bool bringsHook(const Mod& m) {
 }
 // The pages don't offer this. Here it is made sure of, also for "Update all" and for what is enabled along with something else.
 void guard(const Task& t) {
-    if (!viseThere() || t.kind == Task::Remove || (t.kind == Task::Switch && !t.on)) return;
+    if (!vise::there() || t.kind == Task::Remove || (t.kind == Task::Switch && !t.on)) return;
     if (bringsHook(t.wake) || std::any_of(t.mods.begin(), t.mods.end(), [](const Mod& m) { return bringsHook(m); })) throw Problem{tr(S::HookAndVise), {}};
 }
 
@@ -156,7 +157,7 @@ void read(Package& p, const Mod& m, const fs::path& file) {
 // A mod made for VISE is looked at before anything else is downloaded, so the player can still say no.
 void check(Task& t) {
     const Mod& m = t.mods.back();
-    if (!m.vise || m.id != t.id) return;
+    if (!m.vise || m.id != t.id || vise::reachable()) return;
     report(t, Phase::Downloading, m.name, 0);
     const fs::path file = download(t, m, m.newest());
     Package p;
@@ -183,13 +184,18 @@ void one(Task& t, const Mod& m) {
     Package package;
     read(package, m, file);
     auto& [zip, packed, entries, places] = package;
-    if (viseThere() && std::any_of(places.begin(), places.end(), [](const Placement& p) { return isHook(p.to); })) throw Problem{tr(S::HookAndVise), {}};
+    if (vise::there() && std::any_of(places.begin(), places.end(), [](const Placement& p) { return isHook(p.to); })) throw Problem{tr(S::HookAndVise), {}};
 
     const fs::path staging = paths::data() / L"staging" / wide(m.id);
     std::error_code e;
     fs::remove_all(staging, e);
-    Installed mod{m.id, m.name, m.author, v.name, v.released, m.id == t.id, m.id == t.id ? t.held : "", false, {}, {}};
+    Installed mod{m.id, m.name, m.author, v.name, v.released, m.id == t.id, m.id == t.id ? t.held : "", false, false, {}, {}};
+    const auto have = library::now();
+    const Installed* had = have->find(m.id);
     for (const Placement& p : places) {
+        // Some bring copies of VISE's own files. Those of the player's VISE stay as they are.
+        if (vise::own(p.to) && GetFileAttributesW(library::where(p.to).c_str()) != INVALID_FILE_ATTRIBUTES &&
+            !(had && std::any_of(had->files.begin(), had->files.end(), [&](const PlacedFile& f) { return placeKey(f.path) == placeKey(p.to); }))) continue;
         if (t.cancelled) { fs::remove_all(staging, e); throw Problem{{}, {}, true}; }
         const fs::path to = staging / fs::path(wide(p.to)).make_preferred();
         fs::create_directories(to.parent_path(), e);
@@ -314,60 +320,20 @@ bool finish(unsigned ms) {
 
 namespace {
 fs::path hookFile() { return paths::mods() / L"ViceHook.dll"; }
-// The version a program file gives for itself; "" when it doesn't.
-std::string fileVersion(const fs::path& file) {
-    static std::mutex lock;
-    static fs::path last;
-    static fs::file_time_type when;
-    static std::string is;
-    std::error_code e;
-    const auto now = fs::last_write_time(file, e);
-    if (e) return {};
-    std::lock_guard guard(lock);
-    if (file == last && now == when) return is;
-    last = file;
-    when = now;
-    is.clear();
-    const HMODULE m = LoadLibraryExW(file.c_str(), nullptr, LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE);
-    if (!m) return is;
-    const HRSRC r = FindResourceW(m, MAKEINTRESOURCEW(VS_VERSION_INFO), RT_VERSION);
-    const HGLOBAL g = r ? LoadResource(m, r) : nullptr;
-    const auto* data = g ? static_cast<const uint8_t*>(LockResource(g)) : nullptr;
-    for (size_t i = 0, n = data ? SizeofResource(m, r) : 0; i + sizeof(VS_FIXEDFILEINFO) <= n; i += 4) {
-        VS_FIXEDFILEINFO info;
-        memcpy(&info, data + i, sizeof info);
-        if (info.dwSignature != VS_FFI_SIGNATURE) continue;
-        is = std::to_string(HIWORD(info.dwFileVersionMS)) + "." + std::to_string(LOWORD(info.dwFileVersionMS)) + "." + std::to_string(HIWORD(info.dwFileVersionLS));
-        break;
-    }
-    FreeLibrary(m);
-    return is == "0.0.0" ? is = "" : is;
-}
 }  // namespace
 
-namespace { std::atomic<int> g_pretend{-1}; }
-void pretendVise(bool there) { g_pretend = there; }
-bool viseThere() {
-    if (g_pretend >= 0) return g_pretend == 1;
-    static const bool there = [] {
-        const auto in = [](const fs::path& folder) { return GetFileAttributesW((folder / L"vise_core.dll").c_str()) != INVALID_FILE_ATTRIBUTES; };
-        const fs::path exe = port::program();
-        return (!exe.empty() && in(exe.parent_path())) || in(paths::mods().parent_path());   // some ports are in a folder of their own
-    }();
-    return there || GetModuleHandleW(L"vise_core.dll");
-}
-bool bothHooks() { return viseThere() && GetFileAttributesW(hookFile().c_str()) != INVALID_FILE_ATTRIBUTES; }
+bool bothHooks() { return vise::there() && GetFileAttributesW(hookFile().c_str()) != INVALID_FILE_ATTRIBUTES; }
 bool clashes(const Catalogue& list, const Mod& mod) {
-    if (!viseThere()) return false;
+    if (!vise::there()) return false;
     const Outline o = outline(list, mod);
     return bringsHook(o.asleep) || std::any_of(o.mods.begin(), o.mods.end(), [](const Mod* m) { return bringsHook(*m); });
 }
 
 std::string handVersion(const Mod& mod) {
-    if (mod.id == "vicehook") return fileVersion(hookFile());
+    if (mod.id == "vicehook") return files::version(hookFile());
     for (const Rule& r : mod.newest().rules) {
         if (!isPlugin(r.from) || r.from.find_first_of("*?[{") != std::string::npos) continue;
-        return fileVersion(paths::mods() / wide(r.to.empty() || r.to.back() == '/' ? r.to + r.from.substr(r.from.rfind('/') + 1) : r.to));
+        return files::version(library::where(r.to.empty() || r.to.back() == '/' ? r.to + r.from.substr(r.from.rfind('/') + 1) : r.to));
     }
     return {};
 }
@@ -379,7 +345,7 @@ bool isByHand(const Mod& mod) {
     for (const Rule& r : mod.newest().rules) {
         if (!isPlugin(r.from) || r.from.find_first_of("*?[{") != std::string::npos) continue;
         const std::string to = r.to.empty() || r.to.back() == '/' ? r.to + r.from.substr(r.from.rfind('/') + 1) : r.to;
-        if (GetFileAttributesW((paths::mods() / wide(to)).c_str()) == INVALID_FILE_ATTRIBUTES) return false;
+        if (GetFileAttributesW(library::where(to).c_str()) == INVALID_FILE_ATTRIBUTES) return false;
         any = true;
     }
     return any;
@@ -387,6 +353,9 @@ bool isByHand(const Mod& mod) {
 
 bool hasUpdate(const Mod& mod, const Installed& is) {
     const Version& v = mod.newest();
+    // Installed for ViceHook, and now the player has VISE, or the other way round: it has to go to the other folders.
+    const auto home = [](const auto& all, auto place) { return std::any_of(all.begin(), all.end(), [&](const auto& x) { return vise::isHome(place(x)); }); };
+    if (mod.vise && home(v.rules, [](const Rule& r) { return r.to; }) != home(is.files, [](const PlacedFile& f) { return f.path; })) return true;
     return v.name != is.version && v.name != is.held && (v.released != is.released ? v.released > is.released : compareVersions(v.name, is.version) > 0);
 }
 std::vector<const Mod*> updates(const Catalogue& list) {
@@ -469,7 +438,7 @@ Outline outline(const Catalogue& list, const Mod& mod) {
                 return;
             }
             if (!is && isByHand(m)) {
-                const std::string has = m.id == "vicehook" ? fileVersion(hookFile()) : "";
+                const std::string has = m.id == "vicehook" ? files::version(hookFile()) : "";
                 if (has.empty()) o.byHand.push_back(least.empty() ? m.name : m.name + " " + least);
                 if (has.empty() || compareVersions(has, least) >= 0) return;
                 o.older.push_back(m.name + " " + has);
@@ -482,9 +451,9 @@ Outline outline(const Catalogue& list, const Mod& mod) {
     };
     visit(mod);
     const auto comes = [&](std::string_view id) { return std::any_of(o.mods.begin(), o.mods.end(), [&](const Mod* m) { return m->id == id; }); };
-    if (const Mod* hook = list.find("vicehook"); hook && leasts.contains("vicehook") && !comes("vicehook") && !viseThere()) {
+    if (const Mod* hook = list.find("vicehook"); hook && leasts.contains("vicehook") && !comes("vicehook") && !vise::there()) {
         const Installed* is = have->find("vicehook");
-        o.hookHas = is ? is->version : isByHand(*hook) ? fileVersion(hookFile()) : "";
+        o.hookHas = is ? is->version : isByHand(*hook) ? files::version(hookFile()) : "";
         if (!o.hookHas.empty() && compareVersions(hook->newest().name, o.hookHas) > 0) {
             o.hookNew = hook->newest().name;
             o.hookByHand = !is;
@@ -494,7 +463,7 @@ Outline outline(const Catalogue& list, const Mod& mod) {
                 if (counted.insert(m->newest().sha256).second) o.hookSize += m->newest().size;
         }
     }
-    if (mod.vise && !have->find(mod.id)) {
+    if (mod.vise && !vise::reachable() && !have->find(mod.id)) {
         int plugins = 1;
         for (const Installed& is : have->mods)
             if (const Mod* m = is.disabled ? nullptr : list.find(is.id); m && m->vise)

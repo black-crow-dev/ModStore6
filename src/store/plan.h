@@ -13,5 +13,6 @@ bool matches(std::string_view pattern, std::string_view path);   // * ? [ab] {a,
 bool isProgram(std::string_view path);   // programs and scripts, which the store never places
 bool isPlugin(std::string_view path);    // .dll and .asi: what Vodka and the script hooks load
 std::string placeKey(std::string_view path);   // the same for two spellings Windows takes for one file
+bool allowed(std::string_view place);    // where a mod may put a file: in mods, or in one of the folders of VISE
 bool ours(std::string_view path);        // the store itself, which no mod may touch
 }

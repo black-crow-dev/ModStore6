@@ -23,6 +23,7 @@
 #include "store/list.h"
 #include "store/pictures.h"
 #include "store/self.h"
+#include "store/vise_home.h"
 #include "ui/ui.h"
 #include "ui/window.h"
 
@@ -126,6 +127,18 @@ int installAll(int part, int parts, uint64_t under, const std::string& only) {
         printf("\n");
         store::installer::cancel(m.id);
     }
+    // Off and on again: nothing of a mod may be left where something loads it, and all of it has to come back.
+    for (const std::string& id : done) {
+        const store::Installed is = *store::library::now()->find(id);
+        const auto there = [&] { return std::count_if(is.files.begin(), is.files.end(), [](const store::PlacedFile& f) { return std::filesystem::exists(store::library::where(f.path)); }); };
+        const auto before = there();
+        const store::library::Result off = store::library::enable({id}, false);
+        const auto left = there();
+        const store::library::Result on = store::library::enable({id}, true);
+        const bool quiet = left < before || !off.ok;
+        if (!off.ok) printf("%s: not turned off: %s\n", id.c_str(), off.error.c_str());
+        if (!quiet || !on.ok || there() != before) { bad++; printf("%s: %zu files, %lld with it on, %lld off, %lld on again\n", id.c_str(), is.files.size(), (long long)before, (long long)left, (long long)there()); }
+    }
     while (!store::library::now()->mods.empty()) {
         const std::string id = store::library::now()->mods.back().id;
         if (!store::library::remove(id).ok) { printf("%s can't be removed\n", id.c_str()); return 1; }
@@ -185,7 +198,7 @@ int over(int w, int h) {
 int wmain(int count, wchar_t** args) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     std::filesystem::path mods = std::filesystem::temp_directory_path() / L"modstore-preview";
-    std::wstring picture;
+    std::wstring picture, beside;
     std::string keys;
     int w = 1920, h = 1080, waitMs = 0, part = 0, parts = 0;
     uint64_t under = 3000000;
@@ -196,6 +209,7 @@ int wmain(int count, wchar_t** args) {
     for (int i = 1; i + 1 < count; i += 2) {
         const std::wstring name = args[i], value = args[i + 1];
         if (name == L"--mods") mods = value;
+        if (name == L"--beside") beside = value;   // the folder of the port's program, when mods isn't in it
         if (name == L"--size") swscanf(value.c_str(), L"%dx%d", &w, &h);
         if (name == L"--over") stand = swscanf(value.c_str(), L"%dx%d", &w, &h) == 2;
         if (name == L"--lang") language = value == L"pt" ? Lang::Portuguese : Lang::English;
@@ -207,7 +221,7 @@ int wmain(int count, wchar_t** args) {
         if (name == L"--under") under = _wcstoui64(value.c_str(), nullptr, 10);
         if (name == L"--load") LoadLibraryW((mods / value).c_str());   // a stand-in for ViceHook in that folder: give --mods first
         if (name == L"--port") port::pretend(narrow(value));
-        if (name == L"--vise") store::installer::pretendVise(value == L"yes");
+        if (name == L"--vise") store::vise::pretend(value == L"yes");
         if (name == L"--self") {   // a release in a folder, instead of the one on the internet: update.json, its .sig, ModStore.dll and key.txt
             const std::filesystem::path from = value;
             store::self::pretend({files::read(from / L"key.txt").value_or(""), "0.0.1", [from](const net::Request& r, std::string& body) {
@@ -221,7 +235,7 @@ int wmain(int count, wchar_t** args) {
         }
         if (name == L"--wait") waitMs = _wtoi(value.c_str());
     }
-    paths::initTo(mods);
+    paths::initTo(mods, beside);
     openLog();
     settings::load();
     store::self::begin(paths::dll());

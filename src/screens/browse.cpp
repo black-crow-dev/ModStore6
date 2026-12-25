@@ -3,6 +3,7 @@
 #include <map>
 #include "screens/pages.h"
 #include "store/plan.h"
+#include "store/vise_home.h"
 
 namespace ms::store {
 using namespace ui;
@@ -78,8 +79,12 @@ Shelves arrange(const Catalogue& mods, int day) {
     s.popular = front(Order::Popular);
     // Featured: three of the fifteen most downloaded that have a picture, others each day.
     std::vector<const Mod*> good;
+    const auto fits = [](const Mod& m) {   // for this player: those made for VISE, or those that need ViceHook
+        if (!vise::there()) return !m.vise;
+        return m.vise ? vise::reachable() : std::none_of(m.needs.begin(), m.needs.end(), [](const Need& n) { return n.id == "vicehook"; });
+    };
     for (const Mod* m : s.popular)
-        if (!m->images.empty() && !m->framework && !m->vise && good.size() < 15) good.push_back(m);
+        if (!m->images.empty() && !m->framework && fits(*m) && good.size() < 15) good.push_back(m);
     for (size_t i = 0; i < good.size() && i < 3; i++) s.featured.push_back(good[(static_cast<size_t>(day) * 3 + i) % good.size()]);
     s.fresh = front(Order::Newest);
     for (const Mod* m : front(Order::Updated))   // a new mod isn't also an updated one

@@ -6,6 +6,7 @@
 #include "store/library.h"
 #include "store/plan.h"
 #include "store/vise_check.h"
+#include "store/vise_home.h"
 
 namespace ms::store {
 using namespace ui;
@@ -17,6 +18,12 @@ float note(Ui& ui, float x, float y, float w, const std::string& text, Color ink
 }
 struct About { std::string text; Color ink; };
 About aboutVise(const Mod& m) {
+    if (vise::reachable()) {   // the player has VISE itself
+        if (wantsNewerVise(m)) return {tr(S::ViseOlder, {m.viseLeast, vise::version()}), kWarn};
+        const bool scripts = std::any_of(m.newest().rules.begin(), m.newest().rules.end(), [](const Rule& r) { return r.to.starts_with("@vise/scripts") || r.to.starts_with("@vise/packages"); });
+        if (scripts && !vise::runsScripts()) return {tr(S::ViseNoScripts), kWarn};
+        return {tr(S::ViseHome), kSoft};
+    }
     if (const auto lacks = vise::known(m.newest().sha256))
         return *lacks ? About{tr(S::ViseLacks, {listed(vise::names(*lacks))}), kWarn} : About{tr(S::ViseFits), kSoft};
     return {(wantsNewerVise(m) ? tr(S::ViseNewer, {m.viseLeast}) : tr(S::ViseRuns)) + " " + tr(S::ViseLooks), wantsNewerVise(m) ? kWarn : kSoft};
@@ -126,7 +133,7 @@ float actions(Screens& s, Ui& ui, const Mod& m, float x, float y, float w) {
         if (library::waits(m.id)) at += pending(ui, m, x, at, w, is->disabled ? S::RestartApplies : S::RestartToUse);
         return at - y;
     }
-    if (m.vise && installer::viseThere()) return note(ui, x, at, w, tr(S::ViseIsThere), kWarn);
+    if (m.vise && vise::there() && !vise::reachable()) return note(ui, x, at, w, tr(S::ViseIsThere), kWarn);
     if (installer::clashes(*s.mods, m)) return note(ui, x, at, w, tr(S::HookAndVise), kWarn);
     const bool hand = !library::waits(m.id) && installer::isByHand(m);
     if (ui.button(main, {x, at, w, tall}, hand ? tr(S::ReplaceWith, {m.newest().name, sizeText(m.newest().size)}) : tr(S::InstallSize, {sizeText(m.newest().size)}), true, "\uE896")) {

@@ -83,7 +83,10 @@ Lang systemLang();
     T(PartStory, "the story", "a história") \
     T(PartCore, "what needs VISE's own program", "o que precisa do programa do VISE") \
     T(PartOther, "other functions of VISE", "outras funções do VISE") \
-    T(ViseIsThere, "You have VISE itself. The store can't add mods to it yet, so this one has to be installed by hand.", "Você tem o próprio VISE. A loja ainda não adiciona mods a ele, então este precisa ser instalado à mão.") \
+    T(ViseIsThere, "You have VISE, but the store can't put mods into its folders here. This one has to be installed by hand.", "Você tem o VISE, mas aqui a loja não consegue colocar mods nas pastas dele. Este precisa ser instalado à mão.") \
+    T(ViseHome, "It was made for VISE, which you have. The store puts it into VISE's folders.", "Ele foi feito para o VISE, que você tem. A loja coloca ele nas pastas do VISE.") \
+    T(ViseOlder, "It asks for VISE {0}, and you have {1}. Update VISE, or this mod may not work.", "Ele pede o VISE {0}, e você tem o {1}. Atualize o VISE, ou este mod pode não funcionar.") \
+    T(ViseNoScripts, "It runs on VISE's plugins\\vise-luau.asi, which is missing or turned off. Without it this mod does nothing.", "Ele roda no plugins\\vise-luau.asi do VISE, que falta ou está desligado. Sem ele, este mod não faz nada.") \
     T(HookAndVise, "You have VISE. ViceHook can't run next to it: the game may crash. So the store doesn't add or turn on ViceHook here, nor mods that need it. If you no longer use VISE, remove its files (vise_core.dll and the others) from beside the game.", "Você tem o VISE. O ViceHook não pode rodar junto com ele: o jogo pode travar. Por isso a loja não adiciona nem ativa o ViceHook aqui, nem mods que precisam dele. Se você não usa mais o VISE, remova os arquivos dele (vise_core.dll e os outros) de perto do jogo.") \
     T(BothHooks, "VISE and ViceHook are both on. Together they can crash the game or stop other mods from working.", "O VISE e o ViceHook estão ligados ao mesmo tempo. Juntos, eles podem travar o jogo ou impedir que outros mods funcionem.") \
     T(HookOff, "Turn ViceHook off", "Desligar o ViceHook") \
@@ -132,7 +135,7 @@ Lang systemLang();
     T(NeedsByHand, "You already have these, installed by hand. Check that they are at least this new: {0}.", "Você já tem estes, instalados à mão. Confira se são pelo menos desta versão: {0}.") \
     T(ClashesWith, "It doesn't go well with a mod you have: {0}.", "Ele não combina com um mod que você tem: {0}.") \
     T(AskReplace, "Replace files you already have?", "Substituir arquivos que você já tem?") \
-    T(ReplaceBody, "These files are in your mods folder and weren't put there by the store: {0}. Copies are kept in ModStore\\backup.", "Estes arquivos estão na sua pasta mods e não foram colocados pela loja: {0}. Cópias ficam em ModStore\\backup.") \
+    T(ReplaceBody, "These files are already there and weren't put there by the store: {0}. Copies are kept in ModStore\\backup.", "Estes arquivos já estão lá e não foram colocados pela loja: {0}. Cópias ficam em ModStore\\backup.") \
     T(AndMore, "{0} and {1} more", "{0} e mais {1}") \
     T(AskRemove, "Remove {0}?", "Remover {0}?") \
     T(NeededBy, "These mods need it and will stop working: {0}.", "Estes mods precisam dele e vão parar de funcionar: {0}.") \

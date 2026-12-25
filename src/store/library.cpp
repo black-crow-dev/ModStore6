@@ -14,6 +14,7 @@
 #include "nlohmann/json.hpp"
 #include "store/catalogue.h"
 #include "store/plan.h"
+#include "store/vise_home.h"
 
 namespace ms::store {
 const Installed* Library::find(std::string_view id) const {
@@ -37,7 +38,15 @@ std::string g_last;                           // the last change that was finish
 int g_count;
 std::map<std::string, bool, std::less<>> g_handAtStart;     // files put in by hand -> disabled; guarded by g_lock
 
-fs::path at(std::string_view place) { return (paths::mods() / wide(place)).make_preferred(); }
+fs::path at(std::string_view place) {
+    const bool home = vise::isHome(place);
+    return ((home ? paths::port() : paths::mods()) / wide(home ? place.substr(6) : place)).make_preferred();
+}
+bool inside(const fs::path& file, const fs::path& folder) { return placeKey(narrow(file.wstring())).starts_with(placeKey(narrow(folder.wstring() + L"\\"))); }
+std::string placeOf(const fs::path& file) {   // the other way round
+    const bool mods = inside(file, paths::mods());
+    return (mods ? "" : vise::kHome) + narrow(file.lexically_relative(mods ? paths::mods() : paths::port()).generic_wstring());
+}
 fs::path record() { return paths::data() / L"installed.json"; }
 fs::path journal() { return paths::data() / L"journal.json"; }
 bool there(const fs::path& p) { return GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES; }
@@ -71,7 +80,7 @@ bool save(const Library& l, const std::string& last) {
         json files = json::array();
         for (const PlacedFile& f : m.files) files.push_back({{"path", f.path}, {"sha256", f.sha256}, {"size", f.size}});
         mods.push_back({{"id", m.id}, {"name", m.name}, {"author", m.author}, {"version", m.version}, {"released", m.released}, {"asked", m.asked},
-                        {"disabled", m.disabled}, {"held", m.held}, {"files", files}, {"folders", m.folders}});
+                        {"disabled", m.disabled}, {"all", m.all}, {"held", m.held}, {"files", files}, {"folders", m.folders}});
     }
     const json all = {{"format", 1}, {"last", last}, {"later", g_later}, {"mods", mods}};
     return files::write(record(), all.dump(1, ' ', false, json::error_handler_t::replace));
@@ -92,16 +101,16 @@ std::shared_ptr<Library> load() {
     g_last = text(j, "last");
     if (const auto later = j.find("later"); later != j.end() && later->is_array())
         for (const json& f : *later)
-            if (f.is_string() && safePath(f.get<std::string>()) && !ours(f.get<std::string>())) g_later.push_back(f);
+            if (f.is_string() && allowed(f.get<std::string>())) g_later.push_back(f);
     for (const json& o : j["mods"]) {
         if (!o.is_object()) continue;
-        Installed m{text(o, "id"), text(o, "name"), text(o, "author"), text(o, "version"), text(o, "released"), yes(o, "asked", true), text(o, "held"), yes(o, "disabled", false), {}, {}};
+        Installed m{text(o, "id"), text(o, "name"), text(o, "author"), text(o, "version"), text(o, "released"), yes(o, "asked", true), text(o, "held"), yes(o, "disabled", false), yes(o, "all", false), {}, {}};
         if (const auto files = o.find("files"); files != o.end() && files->is_array())
             for (const json& f : *files)
-                if (f.is_object() && safePath(text(f, "path")) && !ours(text(f, "path"))) m.files.push_back({text(f, "path"), text(f, "sha256"), f.value("size", uint64_t{0})});
+                if (f.is_object() && allowed(text(f, "path"))) m.files.push_back({text(f, "path"), text(f, "sha256"), f.value("size", uint64_t{0})});
         if (const auto folders = o.find("folders"); folders != o.end() && folders->is_array())
             for (const json& f : *folders)
-                if (f.is_string() && safePath(f.get<std::string>()) && !ours(f.get<std::string>())) m.folders.push_back(f);
+                if (f.is_string() && allowed(f.get<std::string>() + "/x")) m.folders.push_back(f);
         if (!m.id.empty() && !m.files.empty()) l->mods.push_back(std::move(m));
     }
     return l;
@@ -153,7 +162,7 @@ public:
             DeleteFileW(journal().c_str());
             return false;
         }
-        for (const fs::path& s : stuck) g_later.push_back(narrow(s.lexically_relative(paths::mods()).generic_wstring()));
+        for (const fs::path& s : stuck) g_later.push_back(placeOf(s));
         if (!save(after, m_name)) {
             blocked = record();
             for (size_t i = 0; i < stuck.size(); i++) g_later.pop_back();
@@ -186,12 +195,12 @@ void recover() {
     if (!data) return;
     const json j = json::parse(*data, nullptr, false);
     if (j.is_object() && text(j, "change") != g_last && j.contains("moves") && j["moves"].is_array()) {
-        const std::wstring inside = paths::mods().wstring() + L"\\";
+        const auto fits = [](const fs::path& p) { return inside(p, paths::mods()) || (inside(p, paths::port()) && allowed(placeOf(p))); };
         std::vector<Change::Move> moves;
         for (const json& m : j["moves"]) {
             if (!m.is_array() || m.size() != 2 || !m[0].is_string() || !m[1].is_string()) continue;
             const fs::path from = fs::path(wide(m[0].get<std::string>())).lexically_normal(), to = fs::path(wide(m[1].get<std::string>())).lexically_normal();
-            if (from.wstring().starts_with(inside) && to.wstring().starts_with(inside)) moves.push_back({from, to});
+            if (fits(from) && fits(to)) moves.push_back({from, to});
         }
         Change::undo(moves, moves.size());
         log("library: the last change was cut short; it has been undone");
@@ -205,18 +214,26 @@ void dropFolders(const std::vector<std::string>& folders) {   // only empty ones
     for (const std::string& f : deepest) RemoveDirectoryW(at(f).c_str());
 }
 
-const Installed* ownerOf(const Library& l, std::string_view place, std::string_view but) {   // whose file is there now
-    const std::string key = placeKey(place);
-    for (const Installed& m : l.mods)
-        if (m.id != but)
-            for (const PlacedFile& f : m.files)
-                if (placeKey(fileNow(m, f)) == key) return &m;
-    return nullptr;
-}
+// Whose file is there now. Some mods have thousands, so they are put in order once for each change.
+class Owners {
+public:
+    explicit Owners(const Library& l) {
+        for (const Installed& m : l.mods)
+            for (const PlacedFile& f : m.files) m_all.emplace(placeKey(fileNow(m, f)), &m);
+    }
+    const Installed* of(std::string_view place, std::string_view but = {}) const {
+        for (auto [i, end] = m_all.equal_range(placeKey(place)); i != end; ++i)
+            if (i->second->id != but) return i->second;
+        return nullptr;
+    }
+private:
+    std::unordered_multimap<std::string, const Installed*> m_all;
+};
 std::string said(const fs::path& file) { return narrow(file.filename().wstring()); }
 }  // namespace
 
-std::string fileNow(const Installed& mod, const PlacedFile& file) { return mod.disabled && isPlugin(file.path) ? file.path + ".disabled" : file.path; }
+fs::path where(std::string_view place) { return at(place); }
+std::string fileNow(const Installed& mod, const PlacedFile& file) { return mod.disabled && (mod.all || isPlugin(file.path)) ? file.path + ".disabled" : file.path; }
 
 bool whole(const Installed& mod) {
     return std::all_of(mod.files.begin(), mod.files.end(), [&](const PlacedFile& f) { return !isPlugin(f.path) || there(at(fileNow(mod, f))); });
@@ -230,7 +247,8 @@ void start() {
     recover();
     std::error_code e;
     for (const wchar_t* folder : {L"trash", L"staging", L"downloads"}) fs::remove_all(paths::data() / folder, e);
-    std::erase_if(g_later, [&](const std::string& f) { return ownerOf(*l, f, "") || !there(at(f)) || DeleteFileW(at(f).c_str()); });
+    const Owners owners(*l);
+    std::erase_if(g_later, [&](const std::string& f) { return owners.of(f) || !there(at(f)) || DeleteFileW(at(f).c_str()); });
     show(l);
     const std::vector<ByHand> hand = byHand();
     std::lock_guard lock(g_lock);
@@ -290,6 +308,7 @@ bool applies(std::string_view id) {
     bool any = false;
     for (const std::map<std::string, std::string>* side : {&std::as_const(was.files), &is.files})
         for (const auto& [place, sum] : *side) {
+            if (vise::isHome(place)) return false;   // VISE's, not ViceHook's
             const bool direct = place.find('/') == std::string::npos;   // the game's port and ViceHook load only these
             const auto a = std::as_const(was.files).find(place), b = is.files.find(place);
             const bool same = a != was.files.end() && b != is.files.end() && a->second == b->second, both = a != was.files.end() && b != is.files.end();
@@ -330,7 +349,7 @@ std::vector<std::string> keptBy(std::string_view id) {
     const auto l = now();
     if (const Installed* m = l->find(id))
         for (const PlacedFile& f : m->files)
-            if (isSettings(f.path) && there(at(f.path)) && changed(*m, f)) out.push_back(f.path);
+            if (isSettings(f.path) && there(at(fileNow(*m, f))) && changed(*m, f)) out.push_back(f.path);
     return out;
 }
 
@@ -342,11 +361,13 @@ Result place(Installed mod, const Placing& how) {
     if (had) {
         mod.asked = had->asked;
         mod.disabled = had->disabled;
+        mod.all = had->all;
         mod.folders = had->folders;
         for (const PlacedFile& f : had->files) old.emplace(placeKey(f.path), &f);
     }
     Result r;
     Change change;
+    const Owners owners(*before);
     const auto kept = [&how](const std::string& path) {
         return std::any_of(how.keep.begin(), how.keep.end(), [&](const std::string& p) { return matches(p.ends_with('/') ? p + "**" : p, path); });
     };
@@ -357,15 +378,15 @@ Result place(Installed mod, const Placing& how) {
         stays.insert(key);
         const DWORD attributes = GetFileAttributesW(target.c_str());
         if (attributes != INVALID_FILE_ATTRIBUTES) {
-            if (attributes & FILE_ATTRIBUTE_DIRECTORY) { r.error = tr(S::ErrorPlace, {f.path}); return r; }
+            if (attributes & FILE_ATTRIBUTE_DIRECTORY) { r.error = tr(S::ErrorPlace, {vise::shown(f.path)}); return r; }
             const std::string is = hash::sha256(target);
             if (is == f.sha256) continue;   // already there
             const auto mine = old.find(key);
-            if (const Installed* other = ownerOf(*before, place, mod.id)) { r.error = tr(S::ErrorShared, {other->name, f.path}); return r; }
+            if (const Installed* other = owners.of(place, mod.id)) { r.error = tr(S::ErrorShared, {other->name, vise::shown(f.path)}); return r; }
             if (mine == old.end()) {
                 // What the player set up before the store came stays as it is. Data such as .json has to fit the new version.
                 if (kept(f.path) || isPlayers(f.path)) continue;
-                if (!how.replace) { r.byHand.push_back(place); continue; }
+                if (!how.replace) { r.byHand.push_back(vise::shown(place)); continue; }
                 change.move(target, at(change.backup(place)));
             } else {
                 const bool touched = is != mine->second->sha256;
@@ -374,8 +395,9 @@ Result place(Installed mod, const Placing& how) {
             }
         }
         change.move(fresh, target);
-        for (fs::path folder = fs::path(f.path).parent_path(); !folder.empty(); folder = folder.parent_path()) {
-            const std::string name = folder.generic_string();
+        for (fs::path folder = fs::path(wide(f.path)).parent_path(); !folder.empty(); folder = folder.parent_path()) {
+            const std::string name = narrow(folder.generic_wstring());
+            if (!allowed(name + "/x")) break;   // the folder VISE is in, or one of the port
             if (!there(at(name)) && std::find(mod.folders.begin(), mod.folders.end(), name) == mod.folders.end()) mod.folders.push_back(name);
         }
     }
@@ -383,7 +405,7 @@ Result place(Installed mod, const Placing& how) {
     if (had)
         for (const PlacedFile& f : had->files) {   // what the new version no longer has
             const std::string place = fileNow(*had, f);
-            if (stays.contains(placeKey(f.path)) || !there(at(place)) || ownerOf(*before, place, mod.id)) continue;
+            if (stays.contains(placeKey(f.path)) || !there(at(place)) || owners.of(place, mod.id) || (vise::own(f.path) && changed(*had, f))) continue;
             const bool touched = changed(*had, f);
             if (!(touched && isSettings(f.path))) change.move(at(place), at(touched ? change.backup(place) : change.trash(place)));
         }
@@ -411,12 +433,13 @@ std::vector<ByHand> byHand() {
     if (with == l && where == paths::mods() && GetTickCount64() - read < 1000) return known;
     std::vector<ByHand> out;
     std::error_code e;
+    const Owners owners(*l);
     for (fs::directory_iterator i(paths::mods(), e), end; !e && i != end; i.increment(e)) {
         std::error_code ignored;
         if (i->is_directory(ignored)) continue;
         std::string name = narrow(i->path().filename().wstring());
         const bool off = placeKey(name).ends_with(".disabled");
-        if (ownerOf(*l, name, "") || ours(name)) continue;
+        if (owners.of(name) || ours(name)) continue;
         if (off) name.resize(name.size() - 9);
         if (isPlugin(name)) out.push_back({name, off});
     }
@@ -434,27 +457,31 @@ Result enable(const std::vector<std::string>& ids, bool on) {
     auto after = std::make_shared<Library>(*before);
     Result r;
     Change change;
+    const Owners owners(*before);
     // A file changes places by its name only. When it is already there under the new name, that one stays if it is the same.
     const auto turn = [&](const std::string& from, const std::string& to) {
         if (!there(at(from))) return true;
         if (!there(at(to))) { change.move(at(from), at(to)); return true; }
         if (hash::sha256(at(from)) == hash::sha256(at(to))) { change.move(at(from), at(change.trash(from))); return true; }
-        r.error = tr(S::ErrorBoth, {from, to});
+        r.error = tr(S::ErrorBoth, {vise::shown(from), vise::shown(to)});
         return false;
     };
     for (const std::string& id : ids) {
         const auto m = std::find_if(after->mods.begin(), after->mods.end(), [&](const Installed& x) { return x.id == id; });
         if (m == after->mods.end()) {
-            if (!isPlugin(id) || !safePath(id) || ours(id)) { r.error = tr(S::ErrorWrite); return r; }
+            if (!isPlugin(id) || !allowed(id) || vise::isHome(id)) { r.error = tr(S::ErrorWrite); return r; }
             if (!turn(on ? id + ".disabled" : id, on ? id : id + ".disabled")) return r;
             continue;
         }
         if (m->disabled != on) continue;
         Installed next = *m;
         next.disabled = !on;
+        // Without a plugin of its own there is nothing else to rename: scripts and data are loaded by themselves.
+        if (!on) next.all = std::any_of(m->files.begin(), m->files.end(), [](const PlacedFile& f) { return isScript(f.path) || (vise::isHome(f.path) && !isPlugin(f.path) && !isSettings(f.path)); }) ||
+                            std::none_of(m->files.begin(), m->files.end(), [](const PlacedFile& f) { return isPlugin(f.path); });
         for (const PlacedFile& f : m->files) {
-            if (!isPlugin(f.path)) continue;
-            if (const Installed* other = on ? nullptr : ownerOf(*before, f.path, id)) { r.error = tr(S::ErrorSharedOff, {other->name}); return r; }
+            if (fileNow(*m, f) == fileNow(next, f)) continue;
+            if (const Installed* other = on ? nullptr : owners.of(f.path, id)) { r.error = tr(S::ErrorSharedOff, {other->name}); return r; }
             if (!turn(fileNow(*m, f), fileNow(next, f))) return r;
         }
         *m = next;
@@ -474,10 +501,15 @@ Result remove(std::string_view id) {
     Result r;
     if (!m) { r.ok = true; return r; }
     Change change;
+    const Owners owners(*before);
     for (const PlacedFile& f : m->files) {
         const std::string place = fileNow(*m, f);
-        if (!there(at(place)) || ownerOf(*before, place, id)) continue;
-        if (isSettings(f.path) && changed(*m, f)) continue;   // the player's settings stay
+        if (!there(at(place)) || owners.of(place, id)) continue;
+        if (isSettings(f.path) && changed(*m, f)) {   // the player's settings stay
+            if (place != f.path && !there(at(f.path))) change.move(at(place), at(f.path));
+            continue;
+        }
+        if (vise::own(f.path) && changed(*m, f)) continue;   // VISE has brought a newer one since
         // What loads the mod has to go now. Something it holds open can go at the next start.
         change.move(at(place), at(change.trash(place)), !isPlugin(f.path));
     }

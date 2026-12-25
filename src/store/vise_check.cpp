@@ -8,6 +8,7 @@
 #include "core/strings.h"
 #include "core/text.h"
 #include "nlohmann/json.hpp"
+#include "store/vise_home.h"
 
 namespace fs = std::filesystem;
 
@@ -158,6 +159,7 @@ void load(Memory& m) {
 }  // namespace
 
 std::optional<uint32_t> known(const std::string& sha256) {
+    if (reachable()) return std::nullopt;   // VISE itself lacks nothing
     Memory& m = memory();
     std::lock_guard guard(m.lock);
     load(m);

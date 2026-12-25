@@ -5,6 +5,7 @@
 #include "store/installer.h"
 #include "store/library.h"
 #include "store/plan.h"
+#include "store/vise_home.h"
 
 namespace ms::store {
 using namespace ui;
@@ -27,7 +28,7 @@ void draw(Screens& s, Ui& ui, const Row& row, const Rect& r) {
     const std::string update = tr(S::Update);
     const float uw = row.fresh ? ui.buttonWidth(update) + 12 : 0;
     const std::string adopt = tr(S::Adopt);
-    const bool can = row.hand && row.mod && !row.disabled && installer::isByHand(*row.mod) && !(row.mod->vise && installer::viseThere()) && !installer::clashes(*s.mods, *row.mod);
+    const bool can = row.hand && row.mod && !row.disabled && installer::isByHand(*row.mod) && !(row.mod->vise && vise::there() && !vise::reachable()) && !installer::clashes(*s.mods, *row.mod);
     const float aw = can ? ui.buttonWidth(adopt) + 12 : 0;
     const float buttons = row.hand ? aw + sww : uw + sww + 12 + rw;
     const Id me = id(row.id, 300);

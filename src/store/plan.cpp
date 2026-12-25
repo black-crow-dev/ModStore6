@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <unordered_map>
 #include "core/text.h"
+#include "store/vise_home.h"
 
 namespace ms::store {
 namespace {
@@ -112,11 +113,20 @@ bool ours(std::string_view path) {
     return first == "modstore" || first.starts_with("modstore.dll");
 }
 
+bool allowed(std::string_view place) {
+    if (!safePath(place) || ours(place)) return false;
+    if (placeKey(head(place)) != "@vise") return true;
+    const std::string_view in = tail(place);
+    const std::string folder = placeKey(head(in));
+    return !tail(in).empty() && !ours(tail(in)) && (folder == "plugins" || folder == "scripts" || folder == "packages" || folder == "mods");
+}
+
 bool plan(const std::vector<Rule>& rules, const std::vector<Zip::Entry>& files, std::vector<Placement>& out, std::string& error) {
     out.clear();
     std::unordered_map<std::string, size_t> taken;   // place -> file
+    bool home = false;   // only a rule leads to VISE's folders, never a name in the archive
     const auto add = [&](size_t file, const std::string& to) {
-        if (!safePath(to) || ours(to)) { error = "'" + files[file].path + "' would go to a place it may not"; return false; }
+        if (!allowed(to) || vise::isHome(to) != home) { error = "'" + files[file].path + "' would go to a place it may not"; return false; }
         const auto [at, fresh] = taken.emplace(placeKey(to), file);
         if (fresh) out.push_back({file, to});
         else if (at->second != file) { error = "two files would go to " + to; return false; }
@@ -125,6 +135,7 @@ bool plan(const std::vector<Rule>& rules, const std::vector<Zip::Entry>& files, 
     for (const Rule& rule : rules) {
         const bool folder = rule.to.empty() || rule.to.back() == '/', many = isPattern(rule.from) || rule.from.ends_with('/');
         bool any = false;
+        home = vise::isHome(rule.to);
         if (many) {
             if (!folder) { error = "'" + rule.from + "' is many files, but goes to one"; return false; }
             const std::string pattern = rule.from.ends_with('/') ? rule.from + "**" : rule.from;

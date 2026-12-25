@@ -9,6 +9,7 @@
 #include "core/text.h"
 #include "net/http.h"
 #include "nlohmann/json.hpp"
+#include "store/vise_home.h"
 
 namespace ms::store {
 namespace {
@@ -42,7 +43,14 @@ bool ends(const std::string& s, const char* with) { return s.ends_with(with); }
 
 // "{mods}/x" to "x". Anything else is outside the mods folder, but VISE's own folders have a counterpart there for ViceHook.
 bool inMods(const std::string& place, std::string& out, bool vise = false) {
-    if (place.starts_with("{mods}/")) out = place.substr(7);
+    if (place.starts_with("{mods}/")) {
+        out = place.substr(7);
+        if (vise::isHome(out)) return false;
+    } else if (vise && place.starts_with("{exe}/") && vise::reachable()) {   // the player has VISE: right there
+        const std::string in = place.substr(6), folder = in.substr(0, in.find('/') + 1);
+        if (folder != "plugins/" && folder != "scripts/" && folder != "packages/" && folder != "mods/") return false;
+        out = vise::home(in);
+    }
     else if (vise && place.starts_with("{exe}/plugins/")) out = place.substr(14);
     else if (vise && (place.starts_with("{exe}/scripts/") || place.starts_with("{exe}/packages/"))) out = place.substr(6);
     else return false;
@@ -82,7 +90,7 @@ bool readVersion(const json& j, Version& v, bool vise) {
         Rule rule{str(r, "from"), {}};
         const std::string to = str(r, "to");
         if (rule.from.empty() || !inMods(to, rule.to, vise)) return false;
-        rule.plugins = to.starts_with("{exe}/plugins/");
+        rule.plugins = to.starts_with("{exe}/plugins/") && !vise::isHome(rule.to);
         if (rule.plugins && rule.to.find('/') == std::string::npos && ends(lower(rule.to.empty() ? rule.from : rule.to), ".dll")) return false;
         v.rules.push_back(std::move(rule));
     }
@@ -95,6 +103,10 @@ bool readVersion(const json& j, Version& v, bool vise) {
 // ViceHook runs VISE's plugins since 0.13.0. Its ViceLuau.asi runs VISE's scripts, which may use the modules that come with VISE.
 constexpr char kLuau[] = "viceluau", kModules[] = "vise-modules";
 bool throughHook(Mod& m, const json& newest) {
+    if (vise::reachable()) {   // VISE runs it itself, and has a ViceHook of its own for those that ask for both
+        std::erase_if(m.needs, [](const Need& n) { return n.id == "vicehook"; });
+        return true;
+    }
     bool any = false, scripts = false;
     for (const json& r : newest["install"]) {
         any = any || str(r, "to").starts_with("{exe}/");
@@ -208,7 +220,10 @@ const Mod* Catalogue::find(std::string_view id) const {
     return i == index.end() ? nullptr : &mods[i->second];
 }
 
-bool wantsNewerVise(const Mod& mod) { return mod.vise && compareVersions(mod.viseLeast, "0.9") >= 0; }   // ViceHook 0.31 does what VISE 0.8 does
+bool wantsNewerVise(const Mod& mod) {
+    if (mod.vise && vise::reachable()) return !mod.viseLeast.empty() && !vise::version().empty() && compareVersions(mod.viseLeast, vise::version()) > 0;
+    return mod.vise && compareVersions(mod.viseLeast, "0.9") >= 0;   // ViceHook 0.31 does what VISE 0.8 does
+}
 
 bool signedByAviary(std::string_view json, std::string_view signature) { return hash::ed25519(json, signature, kAviaryKey); }
 

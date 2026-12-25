@@ -1,15 +1,17 @@
 #include "core/paths.h"
 #include <windows.h>
+#include "core/port.h"
 
 namespace ms::paths {
 namespace {
-std::filesystem::path g_mods, g_data, g_dll;
+std::filesystem::path g_mods, g_data, g_dll, g_port;
 }
 
-void initTo(const std::filesystem::path& mods) {
+void initTo(const std::filesystem::path& mods, const std::filesystem::path& port) {
     g_mods = mods;
     g_dll = mods / L"ModStore.dll";
     g_data = mods / L"ModStore";
+    g_port = port.empty() ? mods.parent_path() : port;
     std::error_code ignored;
     std::filesystem::create_directories(g_data, ignored);
 }
@@ -19,9 +21,11 @@ void init(void* module) {
     name.resize(GetModuleFileNameW(static_cast<HMODULE>(module), name.data(), static_cast<DWORD>(name.size())));
     initTo(std::filesystem::path(name).parent_path());
     g_dll = name;
+    g_port = port::program().parent_path();
 }
 
 const std::filesystem::path& mods() { return g_mods; }
 const std::filesystem::path& dll() { return g_dll; }
+const std::filesystem::path& port() { return g_port; }
 const std::filesystem::path& data() { return g_data; }
 }  // namespace ms::paths
