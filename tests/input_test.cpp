@@ -61,6 +61,49 @@ TEST("the game gets no input while the store is open, and the store still sees t
     CHECK(keysNow() == 1);
 }
 
+namespace {
+// A port whose readings don't have the known shape: every function is one of its own.
+bool g_otherDown;
+template <int N> uint32_t other(void*) { return N + 500; }
+uint32_t otherCount(void*) { return g_otherDown ? 1 : 0; }
+uint32_t otherState(void*, uint32_t, void*) { return g_otherDown ? 3 : 0; }
+bool otherPad(void*, input_block::Pad* out) { *out = {input_block::B, 0, 0, 0, 0, 0, 0}; return true; }
+extern const void* const kOther[25] = {
+    F(other<0>), F(other<1>), F(other<2>), F(other<3>), F(other<4>), F(other<5>), F(other<6>), F(other<7>), F(other<8>), F(other<9>), F(other<10>), F(other<11>), F(other<12>),
+    F(other<13>), F(otherCount), F(otherState), F(other<16>), F(other<17>), F(other<18>), F(other<19>), F(other<20>), F(other<21>), F(otherPad), F(other<23>), F(other<24>)};
+Reading g_other = {kOther};
+long give(void*, uint32_t kind, void*, void** out) { if (!kind) return static_cast<long>(0x838A0003); *out = &g_other; return 0; }
+long beside(void*, void*, uint32_t, void*, void** out) { *out = nullptr; return static_cast<long>(0x838A0003); }
+long before(void*, void*, uint32_t, void*, void** out) { *out = &g_other; return 1; }
+extern const void* const kInput[7] = {F(other<30>), F(other<31>), F(other<32>), F(other<33>), F(give), F(beside), F(before)};
+struct Input { const void* const volatile* table; } g_input = {kInput};
+}  // namespace
+
+TEST("a port that answers in another shape is reached through the game's own object") {
+    CHECK(!input_block::follow(nullptr));
+    uint64_t nowhere = 0x10;
+    CHECK(!input_block::follow(&nowhere));
+    CHECK(input_block::follow(&g_input) && !input_block::follow(&g_input));
+    void* reading = nullptr;
+    const auto ask = [&](uint32_t kind) { return reinterpret_cast<long (*)(void*, uint32_t, void*, void**)>(const_cast<const void*>(g_input.table[4]))(&g_input, kind, nullptr, &reading); };
+    const auto count = [&] { return reinterpret_cast<uint32_t (*)(void*)>(const_cast<const void*>(g_other.table[14]))(&g_other); };
+    g_otherDown = true;
+    CHECK(ask(0) < 0 && !reading);
+    CHECK(ask(0x10) == 0 && reading == &g_other && count() == 1);
+    const void* const ours = const_cast<const void*>(g_other.table[14]);
+    CHECK(ours != F(otherCount) && ask(0x10) == 0 && g_other.table[14] == ours);   // once is enough
+    input_block::set(true);
+    CHECK(count() == 0 && keysNow() == 0);
+    input_block::Pad pad{}, seen{};
+    reinterpret_cast<bool (*)(void*, input_block::Pad*)>(const_cast<const void*>(g_other.table[22]))(&g_other, &pad);
+    CHECK(pad.buttons == 0 && input_block::lastPad(seen) && seen.buttons == input_block::B);
+    input_block::set(false);
+    Sleep(260);
+    CHECK(count() == 1 && keysNow() == 1);
+    CHECK(reinterpret_cast<long (*)(void*, void*, uint32_t, void*, void**)>(const_cast<const void*>(g_input.table[6]))(&g_input, nullptr, 1, nullptr, &reading) == 1);
+    g_otherDown = false;
+}
+
 TEST("texts: accents, case and values") {
     CHECK(lower("Câmera AÇÃO É") == "camera acao e");
     CHECK(narrow(wide("ação 🎮")) == "ação 🎮");

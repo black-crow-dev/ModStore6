@@ -1,14 +1,18 @@
 # Input while the store is open
 
-The store's window has the focus, so the keyboard and the mouse go to it. Vodka still reads the keys and the controllers
-for the game, though, because the window belongs to the same program. So three things are held back while the store is open:
+The store's window has the focus, so the keyboard and the mouse go to it. The port still reads the keys and the
+controllers for the game, though, because the window belongs to the same program. So three things are held back while the store is open:
 
-- the keys and controllers that Vodka hands to the game, found by the shape of its table of functions;
+- the keys and controllers that the port hands to the game, found by the shape of its table of functions;
 - the mouse buttons and hotkeys that the same module asks Windows for;
 - the pause menu's own "accept", as a last guard.
 
 A mod can answer for the game's input in Vodka's place, with a copy of the same code (Native Input does). Every module in
-the game's folder and the mods folders is therefore searched, not only `vodka.exe`. Larp answers with the same table.
+the game's folder and the mods folders is therefore searched, not only `vodka.exe`. The other ports whose
+source is public answer with the same table.
+
+When no module has such a table, the store follows the object the game itself asks for its input. The readings it gives out have
+the same functions in the same places, because the game calls them there. The store takes hold of the first one it sees.
 
 Vodka also turns keys into controller buttons for the game: Backspace is B, W moves the stick. Native Input does the same with
 the player's own bindings. The store reads the controller from the same place, so while a key or a mouse button is down, and a

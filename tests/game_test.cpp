@@ -22,6 +22,26 @@ TEST("nothing happens without the game") {
     CHECK(!ms::game::pauseMenuOpen());
 }
 
+TEST("the game is found behind code that a port puts before it") {
+    for (const DWORD protect : {PAGE_READWRITE, PAGE_READONLY}) {   // one region with that code, or a part of its own
+        auto* at = static_cast<uint8_t*>(VirtualAlloc(nullptr, 0x30000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
+        IMAGE_DOS_HEADER dos{};
+        dos.e_magic = IMAGE_DOS_SIGNATURE;
+        dos.e_lfanew = 0x100;
+        IMAGE_NT_HEADERS64 nt{};
+        nt.Signature = IMAGE_NT_SIGNATURE;
+        nt.FileHeader.TimeDateStamp = 1794606036;
+        nt.OptionalHeader.SizeOfImage = 0xB06D000;
+        memcpy(at + 0x10000, &dos, sizeof dos);
+        memcpy(at + 0x10100, &nt, sizeof nt);
+        DWORD old;
+        VirtualProtect(at + 0x10000, 0x1000, protect, &old);
+        CHECK(ms::game::find() == reinterpret_cast<uintptr_t>(at) + 0x10000);
+        VirtualFree(at, 0, MEM_RELEASE);
+    }
+    CHECK(ms::game::find() == 0 && !ms::game::input());
+}
+
 TEST("the player's game file is recognised") {
     if (test::gamePath.empty()) return;
     // Mapped as an image and nothing else: no code of it runs.

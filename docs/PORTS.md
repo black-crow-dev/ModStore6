@@ -1,30 +1,48 @@
 # Ports of the game
 
-The store was made on Vodka, which belongs to the Larp family. The other ports of that family run the same Xbox build of the
-game and load mods the same way.
+All ports known so far run the same Xbox build of the game, so the pause menu row and everything else the store does inside
+the game is the same on each. They differ in how the game gets its input and where the mods folder is.
 
 | Port | State |
 |---|---|
 | Vodka | tried in the game |
-| LarpCity, larp-more-better (`larp.exe`, `larp-*.exe`) | made to work from what is known about them; **not tried in the game yet** |
-| VIctory, Darner, Clancy, Jaxe and others | not supported; the store says so in its log |
+| Larp (LarpCity, larp-more-better, Bandaid), TEQUILA, Yotikz, LimberDev, Hyperport, VCRR, Flint-VI, VIvid, VDL-FSR, VIgilante, Omega | made to work, **not tried in the game yet** |
+| VIctory, VIctory Bogdy, VIctory Suspect, ReVIve, Darner | made to work, **not tried in the game yet** |
+| Jaxe, Palmline, Kelvaroq, Clancy, MiamiVice, ctavi, delphinium | made to work, **not tried in the game yet** |
+| Ports that load no mods, such as Vesper | can't work |
+
+On a port that isn't in this table the store tries the same, and says in its log that it doesn't know it. If it works or
+doesn't on yours, please open an issue with `ModStore.log`.
 
 ## What the store does differently
 
-- **Marks.** The list says for each port whether a mod works. The store uses those of the port that runs it. LarpCity and
-  larp-more-better have the same program names, so the marks of both count; when they disagree, the store says nothing.
-- **Input.** The Larp ports answer the game with the same table of functions as Vodka. It is also looked for in modules from
-  the mods folders, which Larp can have outside its program's folder.
+- **Marks.** The list says for each port whether a mod works. The store uses those of the port that runs it. LarpCity,
+  larp-more-better and Bandaid have the same program name, so the marks of all three count; when they disagree, the store says
+  nothing.
+- **Input.** There are two ways to hold it back from the game, see [Input](INPUT.md).
 - **`.asi` mods.** Larp loads these itself, also without ViceHook. ViceHook then leaves them alone, so a change to one that is
   loaded waits for a restart. A new one can still be [applied without a restart](APPLYING.md).
-- **The pause menu.** Some Larp builds add a row for their own settings after the game's. Ours comes after it.
+- **The pause menu.** Some ports add a row for their own settings after the game's. Ours comes after it.
 
 ## The mods folder
 
-`ModStore.dll` manages the folder it is in. Larp looks for mods in three folders: `mods` beside the folder of `larp.exe`, `mods`
-beside `larp.exe` itself, and `%LOCALAPPDATA%\larp\mods`. A file name that is in more than one of them is loaded from the
-first. Keep all mods in one folder, because the store doesn't see the others.
+`ModStore.dll` manages the folder it is in. Put it into the one that has your mods already:
 
-After a crash, Larp may start in its safe mode, which loads no mods. The store is back at the next normal start.
+| Port | Folders it looks in |
+|---|---|
+| Vodka, VIctory Bogdy, LimberDev, Hyperport, Flint-VI, VDL-FSR, Omega | `mods` beside the program |
+| Larp, Bandaid, VIvid | `mods` beside the program or beside its folder, or `%LOCALAPPDATA%\larp\mods` |
+| Jaxe | `mods` beside the program's folder |
+| VIctory | `%LOCALAPPDATA%\victory\mods` |
+| VIctory Suspect | the first two, or `%LOCALAPPDATA%\VIctorySuspect\mods` |
+| ReVIve | `mods` beside the program, or `%LOCALAPPDATA%\VictoryX\mods` |
+| Kelvaroq | `%LOCALAPPDATA%\Kelvaroq\mods`; a new `.dll` has to be turned on in its Mods page |
+| The others | `mods` beside the program or its folder, or in `%LOCALAPPDATA%` under the port's name |
 
-What is known about larp-more-better comes from reading its public source. None of its code (GPL-3.0) is used here.
+A file name that is in more than one of them is usually loaded from the first. Keep all mods in one folder, because the store
+doesn't see the others.
+
+After a crash, some ports start in a safe mode, which loads no mods. The store is back at the next normal start.
+
+What is known about these ports comes from aVIary's list and from reading the public source of some. None of their code (much of
+it GPL-3.0) is used here.

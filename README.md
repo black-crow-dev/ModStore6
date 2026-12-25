@@ -1,11 +1,12 @@
 # Mod Store
 
-Browse, install and manage mods from the game's pause menu. One DLL for [Vodka](https://vodka.build)'s `mods` folder, and
-it needs no other mod.
+Browse, install and manage mods from the game's pause menu. One DLL for the `mods` folder of
+[Vodka](https://vodka.build) or [another port](docs/PORTS.md), and it needs no other mod.
 
-**A test version.** It hasn't been tried by many people yet: make a copy of your `mods` folder and your saves first.
+**An early version.** So far it has been tried in the game on Vodka only, and not by many people: make a copy of your `mods`
+folder and your saves first.
 
-- **Discover, Categories, Search**: about 180 mods from [aVIary](https://github.com/CrumbleCode/aVIary)'s list, with pictures
+- **Discover, Categories, Search**: about 350 mods from [aVIary](https://github.com/CrumbleCode/aVIary)'s list, with pictures
 - **Install** with one button; the mods it needs come along
 - **Installed**: update, disable, remove, or go back a version. Mods you put in by hand are listed too, and left alone
 - Mouse, keyboard and controller; English and Portuguese, following Windows
@@ -13,8 +14,8 @@ it needs no other mod.
 ## Install it
 
 1. Close the game.
-2. Put `ModStore.dll` into the `mods` folder beside `vodka.exe`. For Larp, use the `mods` folder that already has your mods
-   ([which one, and what is supported](docs/PORTS.md)).
+2. Put `ModStore.dll` into the `mods` folder that already has your mods. For Vodka it is the one beside `vodka.exe`; for the
+   others, see [Ports](docs/PORTS.md#the-mods-folder).
 3. Start the game and open the pause menu: "Mod Store" is the last row. While the pause menu is open, the End key opens it
    too (change it in `mods\ModStore\settings.ini`).
 

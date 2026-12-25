@@ -13,6 +13,8 @@ constexpr uint32_t kTimeStamp = 1794606036, kImageSize = 0xB06D000;
 constexpr uintptr_t kHudManager = 0x0999ABD8, kHudVisible = 0x04DF8430;
 constexpr uint32_t kPauseMenu = 0x01C46AD2;
 
+constexpr uintptr_t kGameInput = 0x09AB15E8;   // filled in by the game when it first asks for input
+
 uintptr_t g_base;
 
 bool isGame(uintptr_t at) {
@@ -45,19 +47,29 @@ uintptr_t component(uint32_t hash) {
 
 uintptr_t base() { return g_base; }
 
-bool attach() {
-    if (g_base) return true;
-    // Vodka maps the game itself, so it isn't in the list of modules: look at the start of every allocation.
+uintptr_t find() {
+    // The ports map the game themselves, so it isn't in the list of modules: look at the start of every allocation. Some put
+    // code of their own right before the game, in the same allocation, so also where a part of one starts, and 64 KB into it.
+    constexpr uintptr_t kStep = 0x10000;   // Windows gives out addresses in such steps
     MEMORY_BASIC_INFORMATION info;
     for (uintptr_t at = 0x10000; at < 0x7FFFFFFE0000 && VirtualQuery(reinterpret_cast<void*>(at), &info, sizeof info);
          at = reinterpret_cast<uintptr_t>(info.BaseAddress) + info.RegionSize) {
-        if (info.State != MEM_COMMIT || info.AllocationBase != info.BaseAddress || (info.Protect & (PAGE_NOACCESS | PAGE_GUARD))) continue;
-        if (!isGame(reinterpret_cast<uintptr_t>(info.BaseAddress))) continue;
-        g_base = reinterpret_cast<uintptr_t>(info.BaseAddress);
-        log("game: Xbox Series 1.0.2.1 found at %p", info.BaseAddress);
-        return true;
+        const auto start = reinterpret_cast<uintptr_t>(info.BaseAddress);
+        if (info.State != MEM_COMMIT || (info.Protect & (PAGE_NOACCESS | PAGE_GUARD)) || start % kStep) continue;
+        const bool second = info.AllocationBase == info.BaseAddress && info.RegionSize > kStep;
+        if (isGame(start)) return start;
+        if (second && isGame(start + kStep)) return start + kStep;
     }
-    return false;
+    return 0;
+}
+bool attach() {
+    if (!g_base && (g_base = find()) != 0) log("game: Xbox Series 1.0.2.1 found at %p", reinterpret_cast<void*>(g_base));
+    return g_base != 0;
+}
+
+void* input() {
+    uint64_t object;
+    return g_base && memory::read(g_base + kGameInput, object) && memory::plausible(object) ? reinterpret_cast<void*>(object) : nullptr;
 }
 
 bool pauseMenuOpen() {

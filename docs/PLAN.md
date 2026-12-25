@@ -22,11 +22,12 @@ Small parts, each its own pull request on top of the one before. The first ten w
 | | 16 | Simpler filters, and signs of its own for the categories |
 | | 17 | Taking over mods that were put in by hand |
 | | 18 | Lighter signs for the categories |
+| | 19 | A look at what each VISE mod uses, and a newer ViceHook in the same question |
+| | 20 | The other ports of the game |
 
 ## Not in the first version
 
 - Mods for VISE itself, with an installer of their own, or with files outside the `mods` folder ([some VISE mods](VISE.md) can)
-- Ports of the game outside the Larp family ([Ports](PORTS.md))
 - Online co-op mods
 - A list of our own for mod authors, ratings and comments
 - Changes to `.dll` mods without restarting the game

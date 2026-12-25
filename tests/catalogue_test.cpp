@@ -90,6 +90,14 @@ TEST("the marks of the port that runs the game count") {
     CHECK(look("VODKA.exe") == "a+ c d ");
     CHECK(look("larp.exe") == "b+ c d " && port::now().name == "Larp");
     CHECK(look("larp-znver5.exe") == "b+ c d ");
+    CHECK(look("victory.exe") == "a b c d " && port::now().name == "VIctory");
+    CHECK(look("vodka-launcher.exe") == "a b c d " && port::now().name.empty());
+    for (const auto& [program, id] : std::initializer_list<std::pair<const char*, const char*>>{
+             {"victory-amd.exe", "victory-bogdy"}, {"victory-suspect-znver5.exe", "victory-suspect"}, {"darner.exe", "darner"}, {"Clancy.exe", "clancy"},
+             {"jaxe.exe", "jaxe"}, {"revive-runtime.exe", "revive"}, {"kelvaroq-engine.exe", "kelvaroq"}, {"LimberDev.exe", "limberdev"}, {"VIvid.exe", "vivid"},
+             {"MiamiViceRuntime.exe", "miamivice"}})
+        CHECK(port::of(program).ids == std::vector<std::string>{id});
+    CHECK(port::of("victoryx.exe").name.empty() && port::of("").name.empty() && port::program().filename() == "modstore_tests.exe");
     CHECK(look("larp-launcher.txt") == "a b c d " && port::now().name.empty());
     port::pretend("vodka.exe");
 }

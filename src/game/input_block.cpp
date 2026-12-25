@@ -10,14 +10,20 @@
 #include <vector>
 #include "core/log.h"
 #include "core/paths.h"
+#include "core/port.h"
+#include "game/game.h"
 #include "game/hook.h"
+#include "game/memory.h"
 
 // The way in comes from Vice Patch (HexAbyss, MIT); see THIRD-PARTY.md.
 //
-// The game asks for input through GameInput, and Vodka and the Larp ports answer with an object of their own: a table of 25 functions in the
+// The game asks for input through GameInput, and the ports answer with an object of their own: a table of 25 functions in the
 // order of Microsoft's public header, most of them one shared "nothing here". That shape is what is looked for. A mod can
 // carry a copy of Vodka's input code and answer in its place (Native Input does), so every module beside the game or in
 // a folder for mods is searched, not only the port itself.
+//
+// When nothing has that shape, the game's own object is followed instead: the readings it gives out have the same functions
+// in the same places, whoever made them, because the game calls them there.
 namespace ms::input_block {
 namespace {
 constexpr int kEntries = 25, kKeyCount = 14, kKeyState = 15, kPadState = 22, kMaxTables = 4;
@@ -69,6 +75,25 @@ bool padState(void* reading, Pad* pad) {
     return true;
 }
 SHORT WINAPI asyncKey(int key) { return keysHidden() ? 0 : g_asyncKey(key); }
+
+// The game's object: which of its functions give a reading, and the originals.
+using ReadingFn = HRESULT (*)(void* self, uint32_t kind, void* device, void** reading);
+using NextFn = HRESULT (*)(void* self, void* from, uint32_t kind, void* device, void** reading);
+constexpr int kCurrent = 4, kNext = 5, kPrevious = 6;
+uintptr_t g_giver[3];
+SRWLOCK g_learning = SRWLOCK_INIT;
+void learn(void* reading);
+
+HRESULT currentReading(void* self, uint32_t kind, void* device, void** reading) {
+    const HRESULT r = reinterpret_cast<ReadingFn>(g_giver[0])(self, kind, device, reading);
+    if (r >= 0 && reading && *reading) learn(*reading);
+    return r;
+}
+template <int N> HRESULT besideReading(void* self, void* from, uint32_t kind, void* device, void** reading) {
+    const HRESULT r = reinterpret_cast<NextFn>(g_giver[N])(self, from, kind, device, reading);
+    if (r >= 0 && reading && *reading) learn(*reading);
+    return r;
+}
 
 struct Range { uintptr_t from, to; bool has(uintptr_t a) const { return a >= from && a < to; } };
 
@@ -132,24 +157,61 @@ bool hideAsyncKeys(uintptr_t base) {
 
 // The program's folder, and the folders for mods: Larp also has one beside the program's folder, and one for the Windows user.
 std::vector<std::wstring> placesToLook() {
-    wchar_t exe[1024];
-    const DWORD n = GetModuleFileNameW(nullptr, exe, 1024);
     std::vector<std::wstring> out{paths::mods().wstring() + L"\\"};
-    if (n && n < 1024) {
-        const std::filesystem::path folder = std::filesystem::path(exe).parent_path();
+    if (const std::filesystem::path folder = port::program().parent_path(); !folder.empty()) {
         out.push_back(folder.wstring() + L"\\");
         out.push_back((folder.parent_path() / L"mods").wstring() + L"\\");
     }
     return out;
 }
+bool isCode(uintptr_t at) {
+    MEMORY_BASIC_INFORMATION info;
+    constexpr DWORD runs = PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
+    return VirtualQuery(reinterpret_cast<void*>(at), &info, sizeof info) && info.State == MEM_COMMIT && (info.Protect & runs);
+}
+uintptr_t moduleOf(uintptr_t code) {
+    HMODULE m = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(code), &m);
+    return reinterpret_cast<uintptr_t>(m);
+}
+bool hold(uintptr_t* t) {
+    Table& mine = g_tables[g_count];
+    mine = {t, reinterpret_cast<KeyCountFn>(t[kKeyCount]), reinterpret_cast<KeyStateFn>(t[kKeyState]), reinterpret_cast<PadStateFn>(t[kPadState])};
+    g_count++;   // the originals are in place before the first call can arrive
+    return put(&t[kKeyCount], reinterpret_cast<uintptr_t>(&keyCount)) && put(&t[kKeyState], reinterpret_cast<uintptr_t>(&keyState)) &&
+           put(&t[kPadState], reinterpret_cast<uintptr_t>(&padState));
+}
+// On a thread of the game, at every reading: after the first of a kind there is nothing left to do.
+void learn(void* reading) {
+    auto* const t = *static_cast<uintptr_t**>(reading);
+    const auto known = [&] { return std::any_of(g_tables, g_tables + g_count, [&](const Table& one) { return one.at == t; }); };
+    if (known() || g_count == kMaxTables || !TryAcquireSRWLockExclusive(&g_learning)) return;
+    if (!known() && g_count < kMaxTables) {
+        const uintptr_t code = t[kPadState];
+        const bool fits = isCode(t[kKeyCount]) && isCode(t[kKeyState]) && isCode(code) && t[kKeyCount] != t[kKeyState] && t[kKeyState] != code;
+        if (fits) {
+            const bool ok = hold(t), keys = moduleOf(code) && hideAsyncKeys(moduleOf(code));
+            log("input: the game's own readings are %s%s", ok ? "held back while the store is open" : "not changeable", keys ? ", with the mouse buttons and hotkeys" : "");
+        }
+    }
+    ReleaseSRWLockExclusive(&g_learning);
+}
 }  // namespace
+
+bool follow(void* input) {
+    uint64_t table = 0, calls[7]{};
+    if (g_giver[0] || !input || !memory::read(reinterpret_cast<uintptr_t>(input), table) || !memory::plausible(table) || !memory::read(table, calls)) return false;
+    if (!isCode(calls[kCurrent]) || !isCode(calls[kNext]) || !isCode(calls[kPrevious])) return false;
+    for (int i = 0; i < 3; i++) g_giver[i] = calls[kCurrent + i];
+    auto* const t = reinterpret_cast<uintptr_t*>(table);
+    return put(&t[kCurrent], reinterpret_cast<uintptr_t>(&currentReading)) && put(&t[kNext], reinterpret_cast<uintptr_t>(&besideReading<1>)) &&
+           put(&t[kPrevious], reinterpret_cast<uintptr_t>(&besideReading<2>));
+}
 
 int tablesIn(void* module) { return findTablesGuarded(reinterpret_cast<uintptr_t>(module), nullptr, 0); }
 
 int install() {
-    static bool done;
-    if (done) return g_count;
-    done = true;
+    if (g_count || g_giver[0]) return g_count;
     g_asyncKey = reinterpret_cast<AsyncKeyFn>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetAsyncKeyState"));
     const std::vector<std::wstring> places = placesToLook();
     HMODULE modules[1024];
@@ -158,24 +220,22 @@ int install() {
     for (DWORD i = 0; i < bytes / sizeof(HMODULE) && i < 1024 && g_count < kMaxTables; i++) {
         wchar_t path[1024];
         const DWORD length = GetModuleFileNameW(modules[i], path, 1024);
-        if (!length || length >= 1024 || std::none_of(places.begin(), places.end(), [&](const std::wstring& p) { return _wcsnicmp(path, p.c_str(), p.size()) == 0; })) continue;
+        const bool program = modules[i] == GetModuleHandleW(nullptr);   // its name isn't always true
+        if (!length || length >= 1024 || (!program && std::none_of(places.begin(), places.end(), [&](const std::wstring& p) { return _wcsnicmp(path, p.c_str(), p.size()) == 0; }))) continue;
         uintptr_t* found[1];
         const auto base = reinterpret_cast<uintptr_t>(modules[i]);
         if (findTablesGuarded(base, found, 1) != 1) continue;   // none, or not sure which
-        uintptr_t* t = found[0];
-        Table& mine = g_tables[g_count];
-        mine = {t, reinterpret_cast<KeyCountFn>(t[kKeyCount]), reinterpret_cast<KeyStateFn>(t[kKeyState]), reinterpret_cast<PadStateFn>(t[kPadState])};
-        g_count++;   // the originals are in place before the first call can arrive
-        const bool ok = put(&t[kKeyCount], reinterpret_cast<uintptr_t>(&keyCount)) && put(&t[kKeyState], reinterpret_cast<uintptr_t>(&keyState)) &&
-                        put(&t[kPadState], reinterpret_cast<uintptr_t>(&padState));
-        const bool keys = hideAsyncKeys(base);
-        log("input: %ls: %s%s", wcsrchr(path, L'\\') + 1, ok ? "held back while the store is open" : "could not be changed", keys ? ", with its mouse buttons and hotkeys" : "");
+        uintptr_t* const t = found[0];
+        const bool ok = hold(t), keys = hideAsyncKeys(base);
+        log("input: %ls: %s%s", std::filesystem::path(path).filename().c_str(), ok ? "held back while the store is open" : "could not be changed", keys ? ", with its mouse buttons and hotkeys" : "");
     }
-    if (!g_count) log("input: no source of the game's input was found; buttons will reach the game behind the store");
+    if (!g_count) log(follow(game::input()) ? "input: found through the game's own object" : "input: no source of the game's input was found; buttons will reach the game behind the store");
     return g_count;
 }
 
 bool onPlugin() {
+    for (const uintptr_t f : g_giver)
+        if (f && hook::inPlugin(reinterpret_cast<const void*>(f))) return true;
     for (int i = 0, n = g_count; i < n; i++)
         for (const void* f : {reinterpret_cast<const void*>(g_tables[i].keyCount), reinterpret_cast<const void*>(g_tables[i].keyState), reinterpret_cast<const void*>(g_tables[i].padState)})
             if (hook::inPlugin(f)) return true;
