@@ -108,7 +108,6 @@ ID2D1PathGeometry* Canvas::path(const char* svg) {   // M, L, H, V, C, A and Z, 
     if (g) return g.Get();
     Com<ID2D1GeometrySink> to;
     if (FAILED(m_d2d->CreatePathGeometry(&g)) || FAILED(g->Open(&to))) return nullptr;
-    to->SetFillMode(D2D1_FILL_MODE_ALTERNATE);
     D2D1_POINT_2F at{};
     bool open = false;
     char what = 0;
@@ -120,8 +119,8 @@ ID2D1PathGeometry* Canvas::path(const char* svg) {   // M, L, H, V, C, A and Z, 
         if (*c >= 'A' && *c <= 'Z') what = *c++;
         switch (what) {
         case 'M':
-            if (open) to->EndFigure(D2D1_FIGURE_END_CLOSED);
-            to->BeginFigure(at = point(), D2D1_FIGURE_BEGIN_FILLED);
+            if (open) to->EndFigure(D2D1_FIGURE_END_OPEN);
+            to->BeginFigure(at = point(), D2D1_FIGURE_BEGIN_HOLLOW);
             open = true;
             break;
         case 'L': to->AddLine(at = point()); break;
@@ -139,11 +138,15 @@ ID2D1PathGeometry* Canvas::path(const char* svg) {   // M, L, H, V, C, A and Z, 
         default: c++;
         }
     }
-    if (open) to->EndFigure(D2D1_FIGURE_END_CLOSED);
+    if (open) to->EndFigure(D2D1_FIGURE_END_OPEN);
     to->Close();
     return g.Get();
 }
-void Canvas::shape(const Rect& box, const char* svg, Color top, Color bottom) {
+void Canvas::lines(const Rect& box, const char* svg, float line, Color top, Color bottom) {
+    if (!m_round) {
+        const auto round = D2D1_CAP_STYLE_ROUND;
+        m_d2d->CreateStrokeStyle(D2D1::StrokeStyleProperties(round, round, round, D2D1_LINE_JOIN_ROUND), nullptr, 0, &m_round);
+    }
     ID2D1PathGeometry* g = path(svg);
     const D2D1_GRADIENT_STOP stops[2] = {{0, d2d(top)}, {1, d2d(bottom)}};
     Com<ID2D1GradientStopCollection> list;
@@ -153,7 +156,7 @@ void Canvas::shape(const Rect& box, const char* svg, Color top, Color bottom) {
         return;
     const float size = std::min(box.w, box.h) * m_scale / 48;
     m_target->SetTransform(D2D1::Matrix3x2F(size, 0, 0, size, box.midX() * m_scale - 24 * size, box.midY() * m_scale - 24 * size));
-    m_target->FillGeometry(g, made.Get());
+    m_target->DrawGeometry(g, made.Get(), line * m_scale / size, m_round.Get());
     m_target->SetTransform(D2D1::Matrix3x2F::Identity());
 }
 void Canvas::outline(const Rect& r, Color c, float thickness, float radius) {

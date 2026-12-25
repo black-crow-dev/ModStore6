@@ -98,10 +98,10 @@ float chip(ui::Ui& ui, float x, float y, const std::string& text, ui::Color ink,
 std::string listed(const std::vector<std::string>& names, size_t most = 6);   // a, b, c and 4 more
 void message(ui::Ui& ui, const Area& a, const std::string& title, const std::string& body);
 
-struct Look { const char* icon; ui::Color from, to; S name; };
+struct Look { const char* icon; ui::Color from, to, ink; S name; };   // ink: of the icon
+void emblem(ui::Ui& ui, const ui::Rect& box, const Look& look, bool lit = false);   // the icon, large; lit like neon when chosen
 Look lookOf(const std::string& category);
 void drawSign(ui::Ui& ui, const ui::Rect& box, const char* icon, ui::Color ink);   // one of icons.h, or of the system's icon font
-void sunset(ui::Ui& ui, const ui::Rect& box, const char* icon);                // one of icons.h, dark before a setting sun
 std::string modCount(size_t n);
 std::string categoryName(const std::string& category);
 

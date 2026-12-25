@@ -21,5 +21,5 @@ kept in `ModStore\cache` (at most 250 MB, the oldest go first). Only the four ad
 `src/screens` has one function for each page. A page draws itself from top to bottom and asks for each item whether it was
 chosen; `src/ui` moves the focus and scrolls. Nothing is drawn while nothing changes.
 
-The signs of the categories are drawn by the store (`src/ui/icons.h`), in the style of the setting sun of Vice City. None of them
-comes from the game.
+The signs of the categories are thin lines drawn by the store (`src/ui/icons.h`). The one that is chosen lights up like a neon
+tube. None of them comes from the game.

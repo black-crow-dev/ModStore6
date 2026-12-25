@@ -140,7 +140,7 @@ void categories(Screens& s, Ui& ui, const Area& a) {
         c.fade(r, look.from, look.to, kRadius);
         if (ui.lit(me)) c.outline(r, kText.with(0.5f), 1.5f, kRadius);
         ui.ring(me, r, kRadius);
-        sunset(ui, {r.right() - 172, r.y + 21, 148, 148}, look.icon);
+        emblem(ui, {r.right() - 128, r.midY() - 50, 100, 100}, look, ui.lit(me));
         c.text({r.x + 28, r.bottom() - 90, r.w - 150, 40}, categoryName(all[i].first), {.size = 27, .color = kText, .weight = 700});
         c.text({r.x + 28, r.bottom() - 52, r.w - 150, 28}, modCount(all[i].second), {.size = 18, .color = kText.with(0.75f)});
     }

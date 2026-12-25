@@ -11,17 +11,18 @@ using namespace ui::theme;
 
 Look lookOf(const std::string& category) {
     static const struct { const char* id; Look look; } all[] = {
-        {"gameplay", {icons::kGamepad, {0x7D2F8F}, {0x2A154D}, S::Gameplay}},   {"vehicles", {icons::kCar, {0x12789A}, {0x11254D}, S::Vehicles}},
-        {"menus", {icons::kMenu, {0xB9502F}, {0x43183A}, S::Menus}},            {"tools", {icons::kWrench, {0x1E8069}, {0x0F2D3D}, S::Tools}},
-        {"camera", {icons::kCamera, {0xAE3579}, {0x331549}, S::Camera}},        {"music", {icons::kTape, {0xB8304C}, {0x3A123D}, S::Music}},
-        {"characters", {icons::kPeople, {0x3F55BF}, {0x1B1B52}, S::Characters}}, {"multiplayer", {icons::kLinked, {0x6048C4}, {0x211A54}, S::Multiplayer}},
-        {"coop", {icons::kLinked, {0x6048C4}, {0x211A54}, S::Coop}},             {"trainers", {icons::kBolt, {0xA87322}, {0x451D38}, S::Trainers}},       {"weapons", {icons::kPistol, {0x93394A}, {0x291631}, S::Weapons}}};
+        {"gameplay", {icons::kGamepad, {0x4A2C5E}, {0x2A1D42}, {0xDDA6FF}, S::Gameplay}}, {"vehicles", {icons::kCar, {0x1F4A63}, {0x16283F}, {0x8FDCFF}, S::Vehicles}},
+        {"menus", {icons::kMenu, {0x5A3A2A}, {0x35211F}, {0xFFC09A}, S::Menus}},          {"tools", {icons::kWrench, {0x2F4F46}, {0x1A2E30}, {0x9BEBCB}, S::Tools}},
+        {"camera", {icons::kCamera, {0x5C2F45}, {0x331D31}, {0xFFA3CC}, S::Camera}},      {"music", {icons::kNote, {0x5B2C2C}, {0x331A22}, {0xFFA79C}, S::Music}},
+        {"characters", {icons::kPeople, {0x2B3B69}, {0x1B2341}, {0xA9BEFF}, S::Characters}}, {"multiplayer", {icons::kGlobe, {0x3B3568}, {0x211F3F}, {0xC1B5FF}, S::Multiplayer}},
+        {"coop", {icons::kGlobe, {0x3B3568}, {0x211F3F}, {0xC1B5FF}, S::Coop}},           {"trainers", {icons::kBolt, {0x54452A}, {0x2F2822}, {0xFFDC94}, S::Trainers}},
+        {"weapons", {icons::kAim, {0x51313A}, {0x2C1E29}, {0xFFABB8}, S::Weapons}}};
     for (const auto& one : all)
         if (category == one.id) return one.look;
-    return {icons::kBox, {0x4A5170}, {0x20242F}, S::Other};
+    return {icons::kBox, {0x343A4C}, {0x20242F}, {0xC4CCE0}, S::Other};
 }
 void drawSign(Ui& ui, const Rect& box, const char* icon, Color ink) {
-    if (*icon == 'M') ui.c.shape(box, icon, ink, ink);
+    if (*icon == 'M') ui.c.lines(box, icon, 1.6f, ink, ink);
     else ui.c.text(box, icon, {.size = box.h * 0.86f, .color = ink, .align = Align::Center, .middle = true, .icon = true});
 }
 std::string modCount(size_t n) { return n == 1 ? tr(S::OneMod) : tr(S::ModCount, {std::to_string(n)}); }
@@ -33,10 +34,12 @@ std::string categoryName(const std::string& category) {
     return name;
 }
 
-void sunset(Ui& ui, const Rect& box, const char* icon) {
-    ui.c.shape(box, icons::kSun, {0xFFB45E}, {0xFF4E8C});
-    const float in = std::min(box.w, box.h) * 0.17f;
-    ui.c.shape(box.inset((box.w - std::min(box.w, box.h)) / 2 + in, (box.h - std::min(box.w, box.h)) / 2 + in), icon, {0x2A1140}, {0x170A28});
+void emblem(Ui& ui, const Rect& box, const Look& look, bool lit) {
+    const float size = std::min(box.w, box.h);
+    if (!lit) return ui.c.lines(box, look.icon, size * 0.034f, look.ink.with(0.85f), look.ink.with(0.35f));
+    ui.c.lines(box, look.icon, size * 0.13f, look.ink.with(0.07f), look.ink.with(0.05f));   // the glow of a neon tube
+    ui.c.lines(box, look.icon, size * 0.075f, look.ink.with(0.13f), look.ink.with(0.08f));
+    ui.c.lines(box, look.icon, size * 0.034f, look.ink, look.ink.with(0.8f));
 }
 
 float cardWidth(float width) { return std::floor((width - (kColumns - 1) * kGap) / kColumns); }
@@ -53,7 +56,7 @@ void picture(Ui& ui, const Mod& m, size_t which, const Rect& r, float radius) {
     const Look look = lookOf(m.categories.empty() ? "" : m.categories.front());
     c.fade(r, look.from, look.to, radius);
     if (which >= m.images.size() || pictures::failed(m.images[which]))
-        sunset(ui, {r.x, r.y + r.h * 0.16f, r.w, r.h * 0.68f}, look.icon);
+        emblem(ui, r.inset(0, r.h * 0.29f), look);
 }
 
 bool card(Ui& ui, const Mod& m, const Rect& r, uint64_t shelf) {

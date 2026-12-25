@@ -21,6 +21,7 @@ Small parts, each its own pull request on top of the one before. The first ten w
 | | 15 | Updates of the store itself |
 | | 16 | Simpler filters, and signs of its own for the categories |
 | | 17 | Taking over mods that were put in by hand |
+| | 18 | Lighter signs for the categories |
 
 ## Not in the first version
 

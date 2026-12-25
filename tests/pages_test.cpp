@@ -57,11 +57,11 @@ TEST("the signs of the categories can be drawn, and each category has one") {
         seen.push_back(icon);
         c.begin();
         c.fill({0, 0, 2000, 2000}, ui::Color(0x000000));
-        c.shape({0, 0, c.width(), c.height()}, icon, ui::Color(0xFFFFFF), ui::Color(0xFFFFFF));
+        c.lines({0, 0, c.width(), c.height()}, icon, 60, ui::Color(0xFFFFFF), ui::Color(0xFFFFFF));
         c.end();
         size_t lit = 0;
         for (int i = 0; i < 200 * 200; i++) lit += (c.pixels()[i] & 0xFF) > 128;
-        CHECK(lit > 4000 && lit < 34000);   // a shape, not nothing and not the whole field
+        CHECK(lit > 2000 && lit < 24000);   // a shape, not nothing and not the whole field
     }
     setLang(Lang::English);
     CHECK(modCount(1) == "1 mod" && modCount(0) == "0 mods" && categoryName("coop") == "Co-op" && categoryName("maps") == "Maps");
