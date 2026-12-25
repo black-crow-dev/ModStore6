@@ -1,5 +1,6 @@
 // The mods that are there: those from the store, and those put in by hand.
 #include <algorithm>
+#include "game/reload.h"
 #include "screens/pages.h"
 #include "store/installer.h"
 #include "store/library.h"
@@ -48,7 +49,12 @@ void draw(Screens& s, Ui& ui, const Row& row, const Rect& r) {
     else if (p.phase == installer::Phase::Asks) { state = tr(S::AskReplace); ink = kWarn; }
     else if (p.phase == installer::Phase::Waiting) state = tr(S::Waiting);
     else if (p.phase != installer::Phase::None) state = tr(p.phase == installer::Phase::Downloading ? S::DownloadingNow : S::InstallingNow, {p.total ? std::to_string(p.done * 100 / p.total) + "%" : ""});
-    else if (library::waits(row.id)) { state = tr(S::RestartApplies); ink = kAccent; }
+    else if (library::waits(row.id)) {
+        const bool soon = library::applies(row.id) && reload::asked();
+        state = tr(soon ? S::ApplyAsked : S::RestartApplies);
+        ink = soon ? kGood : kAccent;
+        if (!soon && library::applies(row.id) && reload::possible()) state.clear();   // the button above says it
+    }
     else if (row.broken) { state = tr(S::Broken); ink = kWarn; }
     else if (row.fresh) { state = tr(S::UpdateReady, {row.mod->newest().name}); ink = kGood; }
     else if (row.disabled) { state = tr(S::DisabledWord); ink = kWarn; }
@@ -90,7 +96,9 @@ void installed(Screens& s, Ui& ui, const Area& a) {
 
     const Rect view{a.x - 12, a.top, a.w + 24, a.bottom - a.top};
     const std::vector<const Mod*> news = s.mods ? installer::updates(*s.mods) : std::vector<const Mod*>();
-    const float top = news.empty() ? 0.f : 70.f;
+    const size_t ready = library::states().size();
+    const bool apply = ready && !reload::asked() && reload::possible();
+    const float top = news.empty() && !apply ? 0.f : 70.f;
     const float tall = 12 + top + store.size() * kStep + (hand.empty() ? 0 : 96 + hand.size() * kStep) + 20;
     float y = view.y + 12 + ui.scroll(id("installed"), view, tall);
     ui.firstFocus(id(store.empty() ? hand[0].id : store[0].id, 300));
@@ -99,8 +107,15 @@ void installed(Screens& s, Ui& ui, const Area& a) {
         ui.firstFocus(id("updateall"));
         if (ui.button(id("updateall"), {a.x, y, ui.buttonWidth(all, true), 52}, all, true, "\uE896"))
             for (const Mod* m : news) installer::install(*s.mods, *m);
-        y += top;
     }
+    if (apply) {
+        const std::string all = tr(S::ApplyAll, {std::to_string(ready)});
+        const float x = news.empty() ? a.x : a.x + ui.buttonWidth(tr(S::UpdateAll, {std::to_string(news.size())}), true) + 14, w = ui.buttonWidth(all, true);
+        if (news.empty()) ui.firstFocus(id("applyall"));
+        if (ui.button(id("applyall"), {x, y, w, 52}, all, news.empty(), "\uE768")) { reload::ask(); ui.redraw(); }
+        ui.c.text({x + w + 20, y, a.x + a.w - x - w - 20, 52}, tr(S::ApplyBody), {.size = 16, .color = kFaint, .lines = 2, .middle = true});
+    }
+    y += top;
     for (const Row& r : store) { draw(s, ui, r, {a.x, y, a.w, kRow}); y += kStep; }
     if (!hand.empty()) {
         y += 14;

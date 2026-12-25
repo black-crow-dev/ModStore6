@@ -2,6 +2,7 @@
 // a crash or a power cut, is undone at the next start.
 #pragma once
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -29,7 +30,12 @@ namespace library {
 void start();                        // at the start of the game: undo what was cut short, delete what was removed
 std::shared_ptr<const Library> now();
 bool waits(std::string_view id);     // changed since the game started; an id, or the name of a file put in by hand
+std::vector<std::string> pending();  // all those, also what was removed
 int waiting();                       // how many are
+// Loading ViceHook's mods again is enough for this change. A .dll that the game loads itself needs a restart.
+bool applies(std::string_view id);
+std::map<std::string, std::string> states();   // of what is pending: to tell later what a reload has loaded
+void applied(const std::map<std::string, std::string>& states, const std::vector<std::string>& broken);   // broken: .asi files that did not load
 bool whole(const Installed& mod);    // false: a file that loads it was renamed or deleted by something else
 std::string fileNow(const Installed& mod, const PlacedFile& file);   // its place now, with .disabled if so
 

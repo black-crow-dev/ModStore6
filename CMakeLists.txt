@@ -26,6 +26,11 @@ target_link_libraries(ModStore PRIVATE modstore_core)
 file(GLOB TEST_SOURCES CONFIGURE_DEPENDS tests/*.cpp)
 add_executable(modstore_tests ${TEST_SOURCES})
 target_link_libraries(modstore_tests PRIVATE modstore_core)
+# Stand-ins for ViceHook and a mod it loads, for the test of changes without a restart.
+add_library(standin_hook MODULE tests/standin/hook.cpp)
+add_library(standin_mod MODULE tests/standin/mod.cpp)
+set_target_properties(standin_mod PROPERTIES SUFFIX ".asi")
+add_dependencies(modstore_tests standin_hook standin_mod)
 
 # The store in an ordinary window, without the game: for looking at the design.
 add_executable(modstore_preview preview/main.cpp)

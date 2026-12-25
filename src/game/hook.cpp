@@ -8,6 +8,9 @@
 namespace ms::hook {
 namespace {
 constexpr size_t kPage = 64, kTrampoline = 16;
+struct Placed { uintptr_t target; const uint8_t* island; uint8_t before[8]; const void* original; };
+Placed g_placed[16];
+int g_count;
 
 // A little executable memory within a 32-bit jump of `target`.
 uint8_t* allocateNear(uintptr_t target) {
@@ -98,6 +101,11 @@ Result install(uintptr_t target, const uint8_t* code, size_t whole, void* detour
         }
         FlushInstructionCache(GetCurrentProcess(), page, kPage);
         if (writeJump(target, page, seen)) {
+            if (g_count < 16) {
+                Placed& p = g_placed[g_count++];
+                p = {target, page, {}, *original};
+                memcpy(p.before, seen, 8);
+            }
             if (other) log("hook: %p was already hooked by another mod; it is called after ours", reinterpret_cast<void*>(target));
             return Result::Installed;
         }
@@ -105,5 +113,27 @@ Result install(uintptr_t target, const uint8_t* code, size_t whole, void* detour
         Sleep(1);
     }
     return Result::Failed;
+}
+
+bool inPlugin(const void* code) {
+    HMODULE m = nullptr;
+    wchar_t path[1024];
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, static_cast<LPCWSTR>(code), &m)) return false;
+    const DWORD n = GetModuleFileNameW(m, path, 1024);
+    return n > 4 && n < 1024 && _wcsicmp(path + n - 4, L".asi") == 0;
+}
+bool onPlugin() {
+    for (int i = 0; i < g_count; i++)
+        if (inPlugin(g_placed[i].original)) return true;
+    return false;
+}
+void repair() {
+    for (int i = 0; i < g_count; i++) {
+        uint8_t is[8];
+        const Placed& p = g_placed[i];
+        // The bytes from before ours: a mod that had hooked after us put back what it thought was there.
+        if (!memory::copy(is, p.target, 8) || memcmp(is, p.before, 8) != 0) continue;
+        log("hook: %p had been taken out; %s", reinterpret_cast<void*>(p.target), writeJump(p.target, p.island, is) ? "it is back" : "it can't be put back");
+    }
 }
 }  // namespace ms::hook

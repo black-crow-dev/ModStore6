@@ -2,8 +2,10 @@
 #include <windows.h>
 #include <psapi.h>
 #include <atomic>
+#include <initializer_list>
 #include <cstring>
 #include "core/log.h"
+#include "game/hook.h"
 
 // The way in comes from Vice Patch (HexAbyss, MIT); see THIRD-PARTY.md.
 //
@@ -161,6 +163,13 @@ int install() {
     }
     if (!g_count) log("input: no source of the game's input was found; buttons will reach the game behind the store");
     return g_count;
+}
+
+bool onPlugin() {
+    for (int i = 0, n = g_count; i < n; i++)
+        for (const void* f : {reinterpret_cast<const void*>(g_tables[i].keyCount), reinterpret_cast<const void*>(g_tables[i].keyState), reinterpret_cast<const void*>(g_tables[i].padState)})
+            if (hook::inPlugin(f)) return true;
+    return false;
 }
 
 void heartbeat() { g_beat = GetTickCount64(); }

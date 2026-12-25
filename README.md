@@ -17,7 +17,8 @@ it needs no other mod.
 3. Start the game and open the pause menu: "Mod Store" is the last row. While the pause menu is open, the End key opens it
    too (change it in `mods\ModStore\settings.ini`).
 
-What you install, update, disable or remove takes effect when you restart the game.
+What you install, update, disable or remove takes effect when you restart the game. With ViceHook, its `.asi` mods and scripts
+can also be applied without a restart: the store shows a button for it.
 
 It only works with the Xbox Series build 1.0.2.1 of the game. On any other it does nothing. The mod contains no game files.
 
@@ -50,4 +51,4 @@ generation are not touched. The internet is used only while the store is open, o
 ## How it works
 
 [The plan](docs/PLAN.md) · [The pause menu row](docs/PAUSE-ROW.md) · [Input](docs/INPUT.md) · [The store](docs/STORE.md) ·
-[Installing](docs/INSTALLING.md) · [Third-party notices](THIRD-PARTY.md)
+[Installing](docs/INSTALLING.md) · [Applying changes without a restart](docs/APPLYING.md) · [Third-party notices](THIRD-PARTY.md)

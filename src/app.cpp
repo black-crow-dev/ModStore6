@@ -6,8 +6,10 @@
 #include "game/game.h"
 #include "game/input_block.h"
 #include "game/pause_row.h"
+#include "game/reload.h"
 #include "game/text.h"
 #include "screens/store.h"
+#include "store/library.h"
 #include "ui/window.h"
 
 namespace ms::app {
@@ -36,6 +38,20 @@ void open(const char* from) {
     input_block::set(false);
     ResetEvent(g_open);
 }
+// The player asked for changes to be applied. ViceHook does it once the game goes on.
+void watchReload() {
+    static ULONGLONG next;
+    static std::map<std::string, std::string> then;
+    if (!reload::asked() || GetTickCount64() < next) return;
+    next = GetTickCount64() + 250;
+    if (game::pauseMenuOpen() || then.empty()) then = store::library::states();   // what was in place when the game went on
+    if (!reload::finished()) return;
+    std::vector<std::string> broken;
+    for (const reload::Plugin& p : reload::plugins())
+        if (p.error) { broken.push_back(p.file); log("reload: %s did not load (error %u)", p.file.c_str(), p.error); }
+    store::library::applied(then, broken);
+    then.clear();
+}
 }  // namespace
 
 void run() {
@@ -54,6 +70,7 @@ void run() {
             if (row == pause_row::State::Ready) log("ready: a row in the pause menu, and %s while it is open", settings::openKeyName());
             if (row == pause_row::State::Off) log("ready: %s in the pause menu. Its code is not as expected, so it gets no row", settings::openKeyName());
         }
+        watchReload();
         if (WaitForSingleObject(g_open, kTick) == WAIT_OBJECT_0) open("pause menu");
         const bool down = settings::openKey() && (GetAsyncKeyState(settings::openKey()) & 0x8000);
         // Only in the pause menu: the game would go on behind the store.

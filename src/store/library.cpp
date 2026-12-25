@@ -30,17 +30,26 @@ namespace fs = std::filesystem;
 std::mutex g_lock;                            // the pointer below
 std::mutex g_change;                          // one change at a time
 std::shared_ptr<const Library> g_now = std::make_shared<Library>();
-std::map<std::string, std::string, std::less<>> g_atStart;   // id -> version and state when the game started
+struct Loaded { std::string state; std::map<std::string, std::string> files; };   // files: its place -> fingerprint, those in use
+std::map<std::string, Loaded, std::less<>> g_atStart;   // what the game has loaded, by id; guarded by g_lock
 std::vector<std::string> g_later;             // files of removed mods that were in use
 std::string g_last;                           // the last change that was finished
 int g_count;
-std::map<std::string, bool, std::less<>> g_handAtStart;     // files put in by hand -> disabled
+std::map<std::string, bool, std::less<>> g_handAtStart;     // files put in by hand -> disabled; guarded by g_lock
 
 fs::path at(std::string_view place) { return (paths::mods() / wide(place)).make_preferred(); }
 fs::path record() { return paths::data() / L"installed.json"; }
 fs::path journal() { return paths::data() / L"journal.json"; }
 bool there(const fs::path& p) { return GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES; }
 std::string state(const Installed& m) { return m.version + (m.disabled ? " off" : ""); }
+bool isScript(std::string_view path) { const std::string s = placeKey(path); return s.ends_with(".lua") || s.ends_with(".luau"); }
+Loaded loadedNow(const Installed& m) {
+    Loaded l{state(m), {}};
+    if (!m.disabled)
+        for (const PlacedFile& f : m.files)
+            if (isPlugin(f.path) || isScript(f.path)) l.files.emplace(placeKey(f.path), f.sha256);
+    return l;
+}
 bool isSettings(std::string_view path) {
     const std::string s = placeKey(path);
     for (const char* e : {".ini", ".json", ".cfg", ".conf", ".toml", ".yaml", ".yml", ".xml"})
@@ -218,11 +227,13 @@ void start() {
     std::error_code e;
     for (const wchar_t* folder : {L"trash", L"staging", L"downloads"}) fs::remove_all(paths::data() / folder, e);
     std::erase_if(g_later, [&](const std::string& f) { return ownerOf(*l, f, "") || !there(at(f)) || DeleteFileW(at(f).c_str()); });
-    g_atStart.clear();
-    for (const Installed& m : l->mods) g_atStart.emplace(m.id, state(m));
     show(l);
+    const std::vector<ByHand> hand = byHand();
+    std::lock_guard lock(g_lock);
+    g_atStart.clear();
+    for (const Installed& m : l->mods) g_atStart.emplace(m.id, loadedNow(m));
     g_handAtStart.clear();
-    for (const ByHand& h : byHand()) g_handAtStart.emplace(placeKey(h.file), h.disabled);
+    for (const ByHand& h : hand) g_handAtStart.emplace(placeKey(h.file), h.disabled);
     log("library: %zu mods installed by the store, %zu files put in by hand", l->mods.size(), g_handAtStart.size());
 }
 
@@ -235,20 +246,75 @@ bool waits(std::string_view id) {
     const Installed* m = l->find(id);
     if (!m && isPlugin(id)) {
         const std::string key = placeKey(id);
-        const auto was = g_handAtStart.find(key);
         const bool is = there(at(id)), off = !is && there(at(std::string(id) + ".disabled"));
+        std::lock_guard lock(g_lock);
+        const auto was = g_handAtStart.find(key);
         return was == g_handAtStart.end() ? is : !(is || off) || was->second != off;
     }
+    std::lock_guard lock(g_lock);
     const auto then = g_atStart.find(id);
-    return m ? then == g_atStart.end() || then->second != state(*m) : then != g_atStart.end();
+    return m ? then == g_atStart.end() || then->second.state != state(*m) : then != g_atStart.end();
 }
-int waiting() {
+std::vector<std::string> pending() {
     const auto l = now();
-    int n = 0;
-    for (const Installed& m : l->mods) n += waits(m.id);
-    for (const auto& [id, version] : g_atStart) n += !l->find(id);
-    for (const ByHand& h : byHand()) n += waits(h.file);
-    return n;
+    std::vector<std::string> out;
+    for (const Installed& m : l->mods)
+        if (waits(m.id)) out.push_back(m.id);
+    for (const ByHand& h : byHand())
+        if (waits(h.file)) out.push_back(h.file);
+    std::lock_guard lock(g_lock);
+    for (const auto& [id, was] : g_atStart)
+        if (!l->find(id)) out.push_back(id);
+    return out;
+}
+int waiting() { return static_cast<int>(pending().size()); }
+
+bool applies(std::string_view id) {
+    if (!waits(id)) return false;
+    const auto l = now();
+    const Installed* m = l->find(id);
+    Loaded was;
+    {
+        std::lock_guard lock(g_lock);
+        if (const auto then = g_atStart.find(id); then != g_atStart.end()) was = then->second;
+        else if (!m) return placeKey(id).ends_with(".asi");   // put in by hand
+    }
+    const Loaded is = m ? loadedNow(*m) : Loaded{};
+    bool any = false;
+    for (const std::map<std::string, std::string>* side : {&std::as_const(was.files), &is.files})
+        for (const auto& [place, sum] : *side) {
+            const bool direct = place.find('/') == std::string::npos;   // the game's port and ViceHook load only these
+            const auto a = std::as_const(was.files).find(place), b = is.files.find(place);
+            const bool same = a != was.files.end() && b != is.files.end() && a->second == b->second, both = a != was.files.end() && b != is.files.end();
+            // One of a mod's own folder comes and goes with its .asi, but Windows keeps the old one while anything uses it.
+            if (place.ends_with(".dll") && !same && (direct || both)) return false;
+            any = any || (direct && place.ends_with(".asi")) || isScript(place);
+        }
+    return any;
+}
+std::map<std::string, std::string> states() {
+    const auto l = now();
+    std::map<std::string, std::string> out;
+    for (const std::string& id : pending()) {
+        const Installed* m = l->find(id);
+        if (applies(id)) out.emplace(id, m ? state(*m) : there(at(id)) ? "on" : "");
+    }
+    return out;
+}
+void applied(const std::map<std::string, std::string>& then, const std::vector<std::string>& broken) {
+    const auto l = now();
+    for (const auto& [id, was] : then) {
+        const Installed* m = l->find(id);
+        const Loaded is = m ? loadedNow(*m) : Loaded{};
+        if (m ? is.state != was : was != (there(at(id)) ? "on" : "")) continue;   // changed again since
+        const bool bad = std::any_of(broken.begin(), broken.end(), [&](const std::string& f) { return m ? is.files.contains(placeKey(f)) : placeKey(f) == placeKey(id); });
+        if (bad) { log("library: %s did not load; it waits for a restart", id.c_str()); continue; }
+        std::lock_guard lock(g_lock);
+        if (m) g_atStart[id] = is;
+        else if (const auto i = g_atStart.find(id); i != g_atStart.end()) g_atStart.erase(i);
+        else g_handAtStart[placeKey(id)] = !there(at(id));
+        log("library: %s is applied without a restart", id.c_str());
+    }
 }
 
 std::vector<std::string> keptBy(std::string_view id) {

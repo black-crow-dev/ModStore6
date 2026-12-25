@@ -1,6 +1,6 @@
 # Plan
 
-Small parts, each its own pull request on top of the one before. All ten are written; none has been tried in the game yet.
+Small parts, each its own pull request on top of the one before. The first ten were tried in the game on 25 December 2026.
 
 | Stage | Part | What it adds |
 |---|---|---|
@@ -14,10 +14,12 @@ Small parts, each its own pull request on top of the one before. All ten are wri
 | | 8 | Installed: turn mods on and off, see the ones added by hand |
 | | 9 | Updates |
 | | 10 | Languages, messages and the last checks |
+| 4. After the first test | 11 | Typing no longer presses the controller's buttons |
+| | 12 | Changes to `.asi` mods without restarting, through ViceHook |
 
 ## Not in the first version
 
 - Mods that need VISE, have an installer of their own or put files outside the `mods` folder
 - Online co-op mods
 - A list of our own for mod authors, ratings and comments
-- Changes without restarting the game
+- Changes to `.dll` mods without restarting the game

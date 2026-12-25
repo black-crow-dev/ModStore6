@@ -1,5 +1,6 @@
 // Installing and removing: the buttons on a mod's page, and the questions they ask first.
 #include <algorithm>
+#include "game/reload.h"
 #include "screens/pages.h"
 #include "store/installer.h"
 #include "store/library.h"
@@ -11,6 +12,14 @@ using namespace ui::theme;
 namespace {
 float note(Ui& ui, float x, float y, float w, const std::string& text, Color ink) {
     return ui.c.text({x, y, w, 0}, text, {.size = 17, .color = ink, .weight = 600, .lines = 5}).h;
+}
+// A change that is waiting: the button to apply it now, where that can be done, or what it is waiting for. The height.
+float pending(Ui& ui, const Mod& m, float x, float y, float w, S restart) {
+    if (!library::applies(m.id) || !(reload::asked() || reload::possible())) return 10 + note(ui, x, y + 10, w, tr(restart), kAccent);
+    if (reload::asked()) return 10 + note(ui, x, y + 10, w, tr(S::ApplyAsked), kGood);
+    const std::string now = tr(S::ApplyNow);
+    if (ui.button(id("apply"), {x, y + 12, ui.buttonWidth(now, true), 48}, now, false, "\uE768")) { reload::ask(); ui.redraw(); }
+    return 70 + ui.c.text({x, y + 70, w, 0}, tr(S::ApplyBody), {.size = 16, .color = kFaint, .lines = 4}).h;
 }
 }  // namespace
 
@@ -104,7 +113,7 @@ float actions(Screens& s, Ui& ui, const Mod& m, float x, float y, float w) {
             if (ui.button(id("goback"), {x, at + 12, ui.buttonWidth(back, true), 48}, back, false, "\uE7A7")) ask(s, ui, Dialog::GoBack, m.id);
             at += 60;
         }
-        if (library::waits(m.id)) at += 10 + note(ui, x, at + 10, w, tr(is->disabled ? S::RestartApplies : S::RestartToUse), kAccent);
+        if (library::waits(m.id)) at += pending(ui, m, x, at, w, is->disabled ? S::RestartApplies : S::RestartToUse);
         return at - y;
     }
     if (ui.button(main, {x, at, w, tall}, tr(S::InstallSize, {sizeText(m.newest().size)}), true, "\uE896")) {
@@ -113,7 +122,7 @@ float actions(Screens& s, Ui& ui, const Mod& m, float x, float y, float w) {
         else installer::install(*s.mods, m);
     }
     at += tall;
-    if (library::waits(m.id)) at += 10 + note(ui, x, at + 10, w, tr(S::RestartToDrop), kAccent);
+    if (library::waits(m.id)) at += pending(ui, m, x, at, w, S::RestartToDrop);
     else if (installer::isByHand(m)) at += 10 + note(ui, x, at + 10, w, tr(S::IsByHand), kWarn);
     return at - y;
 }

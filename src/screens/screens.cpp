@@ -1,6 +1,7 @@
 // The frame around every page: the name, the tabs, the hints, and going from page to page.
 #include <windows.h>
 #include <algorithm>
+#include "game/reload.h"
 #include "screens/pages.h"
 #include "screens/store.h"
 #include "store/installer.h"
@@ -151,7 +152,12 @@ bool draw(Screens& s, Ui& ui) {
     }
 
     const float y = c.height() - 50;
-    if (const int n = library::waiting()) c.text({x, y + 3, w * 0.6f, 28}, tr(S::RestartFor, {std::to_string(n)}), {.size = 18, .color = kAccent, .weight = 600});
+    if (const int n = library::waiting()) {
+        const int soon = static_cast<int>(library::states().size());
+        const bool now = soon == n && (reload::asked() || reload::possible());
+        const std::string words = !now ? tr(S::RestartFor, {std::to_string(n)}) : reload::asked() ? tr(S::ApplyAsked) : tr(S::ApplyReady, {std::to_string(n)});
+        c.text({x, y + 3, w * 0.6f, 28}, words, {.size = 18, .color = kAccent, .weight = 600});
+    }
     else if (s.state.offline && s.mods) c.text({x, y + 3, w * 0.6f, 28}, tr(S::Offline), {.size = 17, .color = kWarn});
     else if (s.mods) c.text({x, y + 3, w * 0.6f, 28}, tr(S::Source), {.size = 16, .color = kFaint});
     float right = x + w;

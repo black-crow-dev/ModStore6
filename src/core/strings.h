@@ -112,6 +112,11 @@ Lang systemLang();
     T(Disable, "Disable", "Desativar") \
     T(DisabledWord, "Disabled", "Desativado") \
     T(RestartApplies, "Restart the game to apply this", "Reinicie o jogo para aplicar") \
+    T(ApplyNow, "Use without restarting", "Usar sem reiniciar") \
+    T(ApplyAll, "Apply without restarting ({0})", "Aplicar sem reiniciar ({0})") \
+    T(ApplyBody, "ViceHook loads all of its mods again, so what they are doing in the game starts over.", "O ViceHook carrega todos os mods dele de novo, então o que eles estiverem fazendo no jogo recomeça.") \
+    T(ApplyAsked, "Applied when you go back to the game", "Aplicado quando você voltar ao jogo") \
+    T(ApplyReady, "Changes ready to apply: {0}. See Installed", "Mudanças prontas para aplicar: {0}. Veja em Instalados") \
     T(NothingInstalled, "No mods yet", "Nenhum mod ainda") \
     T(NothingInstalledBody, "The mods you install show up here.", "Os mods que você instalar aparecem aqui.") \
     T(ByHandTitle, "Installed by hand", "Instalados à mão") \

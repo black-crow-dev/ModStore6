@@ -195,6 +195,7 @@ int wmain(int count, wchar_t** args) {
         if (name == L"--offline") net::pretendOffline(value == L"yes");
         if (name == L"--install") swscanf(value.c_str(), L"%d/%d", &part, &parts);
         if (name == L"--under") under = _wcstoui64(value.c_str(), nullptr, 10);
+        if (name == L"--load") LoadLibraryW((mods / value).c_str());   // a stand-in for ViceHook in that folder: give --mods first
         if (name == L"--wait") waitMs = _wtoi(value.c_str());
     }
     paths::initTo(mods);

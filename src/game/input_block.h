@@ -11,5 +11,6 @@ int install();              // once the game's window is up; how many sources of
 void set(bool on);          // what is held when it goes off stays hidden from the game until it is let go
 void heartbeat();           // while on, at least once a second: if the store hangs, the game gets its input back
 bool lastPad(Pad& out);     // what the controllers really do, as last read by the game
+bool onPlugin();             // what we call lies in an .asi mod, so that one must not be unloaded
 int tablesIn(void* module); // for the tests: how many places in a module look like a source of input
 }
