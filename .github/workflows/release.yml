@@ -1,0 +1,84 @@
+# Every merge into master that brings a new version is released. See docs/UPDATES.md.
+name: Release
+
+on:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency: release   # one at a time
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      new: ${{ steps.version.outputs.new }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - id: version
+        run: bash tools/version.sh
+
+  build:
+    needs: version
+    if: needs.version.outputs.new == 'true'
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - run: .\release.ps1
+        shell: powershell
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: release
+          if-no-files-found: error
+          path: |
+            dist/release-${{ needs.version.outputs.version }}/
+            release-notes/${{ needs.version.outputs.version }}.en.txt
+            build/modstore_sign.exe
+
+  # The only job that sees the key. It builds nothing and runs nothing but the signer.
+  publish:
+    needs: [version, build]
+    runs-on: windows-2022
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333   # v8.0.2
+        with:
+          name: release
+      - name: Sign
+        shell: powershell
+        env:
+          SIGNING_KEY: ${{ secrets.MODSTORE_SIGNING_KEY }}
+        run: |
+          if (-not $env:SIGNING_KEY) { throw 'The secret MODSTORE_SIGNING_KEY is missing in the environment "release".' }
+          $about = "dist\release-$env:VERSION\update.json"
+          $key = Join-Path $env:RUNNER_TEMP 'signing.key'
+          try {
+              [IO.File]::WriteAllText($key, $env:SIGNING_KEY.Trim() + "`n")
+              .\build\modstore_sign.exe sign $key $about
+              if ($LASTEXITCODE) { throw 'Signing failed.' }
+          } finally { Remove-Item $key -ErrorAction SilentlyContinue }
+          .\build\modstore_sign.exe check $about
+          if ($LASTEXITCODE) { throw 'The signature does not fit the key in src\store\self_key.h, so no store would take this release.' }
+      - name: Publish
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $files = Get-ChildItem "dist\release-$env:VERSION" | ForEach-Object FullName
+          if ($files.Count -ne 4) { throw "Expected 4 files, found $($files.Count)." }
+          gh release create "v$env:VERSION" --target $env:GITHUB_SHA --title "Mod Store $env:VERSION" --notes-file "release-notes\$env:VERSION.en.txt" $files
+          if ($LASTEXITCODE) { throw 'The release was not published.' }

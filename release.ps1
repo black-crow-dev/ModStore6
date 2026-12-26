@@ -1,10 +1,11 @@
 # Prepares a release of the version in src\core\version.h: builds, tests, packs, and signs the file that tells the stores of
 # the players about it. Publishes nothing; the last line says how to.
 #   .\release.ps1 -Key <your key file> [-Game <game exe>]
+# Without a key it stops before signing. .github\workflows\release.yml uses that, and signs and publishes in a step of its own.
 # What is new comes from release-notes\<version>.en.txt and .pt.txt. The first key: docs\UPDATES.md.
-param([Parameter(Mandatory)][string]$Key, [string]$Game = '')
+param([string]$Key = '', [string]$Game = '')
 $ErrorActionPreference = 'Stop'
-$Key = (Resolve-Path $Key).Path
+if ($Key) { $Key = (Resolve-Path $Key).Path }
 Set-Location $PSScriptRoot
 
 if (-not ((Get-Content src\core\version.h -Raw) -match 'MODSTORE_VERSION "([0-9.]+)"')) { throw 'No version in src\core\version.h.' }
@@ -30,6 +31,7 @@ $about = [ordered]@{
     sha256 = (Get-FileHash $dll -Algorithm SHA256).Hash.ToLower(); size = $dll.Length; notes = $notes
 } | ConvertTo-Json
 [IO.File]::WriteAllText("$PSScriptRoot\$out\update.json", $about)   # UTF-8, without a mark at the start
+if (-not $Key) { "`nReady in $out, but not signed."; exit 0 }
 & .\build\modstore_sign.exe sign $Key "$out\update.json"
 if ($LASTEXITCODE) { throw 'Signing failed.' }
 & .\build\modstore_sign.exe check "$out\update.json"
