@@ -8,6 +8,7 @@
 #include "test.h"
 #include <windows.h>
 #include <atomic>
+#include <fstream>
 
 using namespace ms;
 using namespace ms::store;
@@ -72,6 +73,23 @@ TEST("the list keeps what the store can install, the newest version first") {
     CHECK(gone && gone->mods[0].newest().name == "1");
 }
 
+TEST("the native version of a port has the folder of the classic one") {
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / ("ms-port-" + std::to_string(GetCurrentProcessId()));
+    fs::create_directories(root / "native");
+    CHECK(port::home(root / "native" / "tequila.exe") == root / "native");   // some folder of that name
+    std::ofstream(root / "tequila.exe") << "x";
+    CHECK(port::home(root / "native" / "tequila.exe") == root && port::home(root / "Native" / "tequila-native.exe") == root);
+    CHECK(port::home(root / "tequila.exe") == root && port::home(root / "mods" / "x.exe") == root / "mods");
+    CHECK(port::of("tequila.exe").name == "TEQUILA" && port::of("tequila-native.exe").name == "TEQUILA");
+    fs::remove(root / "tequila.exe");
+    std::ofstream(root / "darner.exe") << "x";
+    CHECK(port::home(root / "native" / "darner.exe") == root / "native");   // Darner loads VISE from there
+    std::ofstream(root / "bogdy.exe") << "x";
+    CHECK(port::home(root / "native" / "victory-amd.exe") == root);
+    fs::remove_all(root);
+}
+
 TEST("the marks of the port that runs the game count") {
     const auto marked = [](const char* id, const char* builds) {
         std::string v = version("1", "2026-12-01");
@@ -95,8 +113,12 @@ TEST("the marks of the port that runs the game count") {
     for (const auto& [program, id] : std::initializer_list<std::pair<const char*, const char*>>{
              {"victory-amd.exe", "victory-bogdy"}, {"victory-suspect-znver5.exe", "victory-suspect"}, {"darner.exe", "darner"}, {"Clancy.exe", "clancy"},
              {"jaxe.exe", "jaxe"}, {"revive-runtime.exe", "revive"}, {"kelvaroq-engine.exe", "kelvaroq"}, {"LimberDev.exe", "limberdev"}, {"VIvid.exe", "vivid"},
-             {"MiamiViceRuntime.exe", "miamivice"}})
+             {"MiamiViceRuntime.exe", "miamivice"}, {"bogdy.exe", "victory-bogdy"}, {"suspect-classic-znver5.exe", "victory-suspect"},
+             {"suspect-native.exe", "victory-suspect"}, {"coroq-engine.exe", "coroq"}})
         CHECK(port::of(program).ids == std::vector<std::string>{id});
+    CHECK(port::of("vodka-continued.exe").name == "Vodka Continued" && port::of("vodka-znver5.exe").name == "Vodka");
+    CHECK(look("vodka-continued.exe") == "a+ c d ");   // Vodka's marks, until it has its own
+    CHECK(port::of("suspect-launcher.exe").name.empty());
     CHECK(port::of("victoryx.exe").name.empty() && port::of("").name.empty() && port::program().filename() == "modstore_tests.exe");
     CHECK(look("larp-launcher.txt") == "a b c d " && port::now().name.empty());
     port::pretend("vodka.exe");
@@ -121,6 +143,28 @@ TEST("mods made for VISE go where ViceHook looks for them, with what they need")
     CHECK(luau && luau->hidden && luau->versions.size() == 2 && luau->newest().name == "0.31.0" && luau->needs[0].least == "0.31.0");
     CHECK(luau && luau->newest().rules[0].from == "bin/ViceLuau.asi" && luau->newest().sha256 == l->find("vicehook")->newest().sha256);
     CHECK(modules && modules->hidden && modules->newest().rules[0].to == "scripts/lib/" && modules->needs[0].id == "viceluau");
+}
+
+TEST("plugins made for VISE 0.9 to 1.1 run on ViceHook 0.36, and only from there on") {
+    const auto with = [](const char* hook) {
+        const auto asks = [](const char* id, const char* least, const char* to) {
+            return mod(id, version("1", "2026-12-02", "", to), (std::string(R"(,"requires":[{"id":"vise","min":")") + least + "\"}]").c_str());
+        };
+        return list({mod("vicehook", version(hook, "2026-12-20")), mod("vise", version("1.1.0", "2026-12-27", R"(,"launch":{"program":"x.exe"})", "{exe}/scripts/lib/")),
+                     asks("old", "0.8.0", "{exe}/plugins/x.asi"), asks("plugin", "0.9.5", "{exe}/plugins/x.asi"), asks("latest", "1.1.0", "{exe}/plugins/x.asi"),
+                     asks("next", "1.2.0", "{exe}/plugins/x.asi"), asks("script", "0.9.5", "{exe}/scripts/")});
+    };
+    const auto before = with("0.35.0"), after = with("0.36.0");
+    const auto say = [](const Catalogue& l) {
+        std::string out;
+        for (const char* id : {"old", "plugin", "latest", "next", "script"}) {
+            const Mod* m = l.find(id);
+            out += m ? std::string(wantsNewer(l, *m) ? "newer " : "fine ") + viseOn(l, *m) + " " + m->needs[0].least + ", " : "none, ";
+        }
+        return out;
+    };
+    CHECK(before && say(*before) == "fine 0.8 0.13.0, newer 0.8 0.13.0, newer 0.8 0.13.0, newer 0.8 0.13.0, newer 0.8 0.13.0, ");
+    CHECK(after && say(*after) == "fine 1.1 0.13.0, fine 1.1 0.36.0, fine 1.1 0.36.0, newer 1.1 0.36.0, newer 0.8 0.13.0, ");
 }
 
 TEST("a broken or newer list is refused") {

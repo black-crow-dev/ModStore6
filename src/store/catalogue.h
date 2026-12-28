@@ -62,6 +62,7 @@ bool signedByAviary(std::string_view json, std::string_view signature);
 std::shared_ptr<const Catalogue> parse(std::string_view json, std::string& error);   // the side of what the player uses
 std::shared_ptr<const Catalogue> side(const Catalogue& list, bool vise);
 bool wantsNewer(const Catalogue& list, const Mod& mod);   // VISE or ViceHook than there is on this side
+const char* viseOn(const Catalogue& hook, const Mod& mod);   // the VISE that ViceHook does the work of, for this mod
 int compareVersions(std::string_view a, std::string_view b);   // below, 0 or above zero, like strcmp
 bool safePath(std::string_view path);   // a plain relative path that stays where it is put
 }

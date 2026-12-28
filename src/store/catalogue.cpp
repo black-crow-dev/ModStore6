@@ -116,6 +116,7 @@ bool readVersion(const json& j, Version& v, const Reads& how) {
 
 // ViceHook runs VISE's plugins since 0.13.0. Its ViceLuau.asi runs VISE's scripts, which may use the modules that come with VISE.
 constexpr char kLuau[] = "viceluau", kModules[] = "vise-modules";
+constexpr char kPluginHook[] = "0.36.0";   // the first that runs plugins made for VISE 0.9 to 1.1
 bool throughHook(Mod& m, const json& newest) {
     bool any = false, scripts = false;
     for (const json& r : newest["install"]) {
@@ -241,7 +242,14 @@ const Mod* Catalogue::find(std::string_view id) const {
 bool wantsNewer(const Catalogue& list, const Mod& mod) {
     if (list.vise && mod.vise) return !mod.viseLeast.empty() && !vise::version().empty() && compareVersions(mod.viseLeast, vise::version()) > 0;
     if (list.vise) return mod.hook && !mod.hookLeast.empty() && !list.bridge.empty() && compareVersions(mod.hookLeast, list.bridge) > 0;
-    return mod.vise && compareVersions(mod.viseLeast, "0.9") >= 0;   // ViceHook 0.31 does what VISE 0.8 does
+    return mod.vise && compareVersions(mod.viseLeast, std::string(viseOn(list, mod)) + ".99") > 0;
+}
+// ViceHook 0.36 has VISE's plugin interface 1.10. It had 1.8, and a plugin that asks for a newer one doesn't start. What scripts
+// can use is still that of VISE 0.8.
+const char* viseOn(const Catalogue& hook, const Mod& mod) {
+    const Mod* there = hook.find("vicehook");
+    const bool scripts = std::any_of(mod.needs.begin(), mod.needs.end(), [](const Need& n) { return n.id == kLuau; });
+    return !scripts && there && compareVersions(there->newest().name, kPluginHook) >= 0 ? "1.1" : "0.8";
 }
 std::shared_ptr<const Catalogue> side(const Catalogue& list, bool vise) {
     const Catalogue* is = list.vise == vise || !list.other ? &list : list.other;
@@ -344,6 +352,11 @@ void fill(Catalogue& list, const json& mods, const std::unordered_set<std::strin
         if (str(entry, "id") == "vicehook") add(part(entry, kLuau, "ViceLuau", "The part of ViceHook that runs scripts made for VISE."), true);
         if (str(entry, "id") == "vise") add(part(entry, kModules, "VISE script modules", "Modules from VISE that scripts made for it can use."), true);
     }
+    if (const auto hook = at.find("vicehook"); !list.vise && hook != at.end() && compareVersions(all[hook->second].newest().name, kPluginHook) >= 0)
+        for (Mod& m : all)
+            if (m.vise && compareVersions(m.viseLeast, "0.9") >= 0 && std::any_of(m.newest().rules.begin(), m.newest().rules.end(), [](const Rule& r) { return r.plugins; }))
+                for (Need& n : m.needs)
+                    if (n.id == "vicehook" && compareVersions(n.least, kPluginHook) < 0) n.least = kPluginHook;
     // A mod whose needs can't be installed here, or their needs in turn, isn't offered.
     std::unordered_map<std::string, int> known;   // 1: being looked at, 2: fine, 3: not
     const std::function<bool(const std::string&)> fine = [&](const std::string& id) {

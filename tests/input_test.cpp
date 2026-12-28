@@ -62,6 +62,65 @@ TEST("the game gets no input while the store is open, and the store still sees t
 }
 
 namespace {
+// A port that gives the game its controllers itself, and asks for a reading only when `g_create` isn't its own any more.
+long createInput(void** out) { *out = &g_reading; return 0; }
+uintptr_t g_create = reinterpret_cast<uintptr_t>(&createInput);
+input_block::Pad portGives() {
+    if (g_create == reinterpret_cast<uintptr_t>(&createInput)) return g_pad;
+    void* object = nullptr;
+    return reinterpret_cast<long (*)(void**)>(g_create)(&object) == 0 && object == &g_reading ? padNow() : input_block::Pad{~0u};
+}
+}  // namespace
+
+TEST("a port that gives the game its controllers itself asks us while the store is open, and only then") {
+    const uintptr_t own = g_create;
+    input_block::install();
+    CHECK(!input_block::stepIn(nullptr));
+    uintptr_t wrong = 0x10;
+    CHECK(!input_block::stepIn(&wrong));
+    uintptr_t windows = reinterpret_cast<uintptr_t>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetTickCount64"));
+    CHECK(!input_block::stepIn(&windows));       // not the port's: a mod answers there
+    CHECK(input_block::stepIn(&g_create) && !input_block::stepIn(&g_create));
+    CHECK(g_create == own);
+    g_pad = {input_block::B, 0, 0, 0, 0.75f, 0, 0};
+    CHECK(portGives().buttons == input_block::B);
+    input_block::set(true);
+    CHECK(g_create != own);
+    const input_block::Pad given = portGives();
+    input_block::Pad seen{};
+    CHECK(given.buttons == 0 && given.leftY == 0 && input_block::lastPad(seen) && seen.buttons == input_block::B && seen.leftY == 0.75f);
+    input_block::set(false);
+    Sleep(260);
+    CHECK(portGives().buttons == 0);             // B closed the store and is still held
+    input_block::settle();
+    CHECK(g_create != own);
+    g_pad.buttons = 0;
+    portGives();
+    input_block::settle();
+    CHECK(g_create == own);
+    g_pad.buttons = input_block::B;
+    CHECK(portGives().buttons == input_block::B);
+    // A controller that is taken away while a button is held: no reading comes any more.
+    input_block::set(true);
+    portGives();
+    input_block::set(false);
+    Sleep(600);
+    input_block::settle();
+    CHECK(g_create == own);
+    // Somebody else's answer stays.
+    input_block::set(true);
+    const uintptr_t ours = g_create;
+    g_create = windows;
+    input_block::set(false);
+    Sleep(260);
+    input_block::settle();
+    CHECK(ours != own && g_create == windows);
+    g_create = own;
+    g_pad.buttons = 0;
+    padNow();
+}
+
+namespace {
 // A port whose readings don't have the known shape: every function is one of its own.
 bool g_otherDown;
 template <int N> uint32_t other(void*) { return N + 500; }
@@ -80,6 +139,7 @@ struct Input { const void* const volatile* table; } g_input = {kInput};
 }  // namespace
 
 TEST("a port that answers in another shape is reached through the game's own object") {
+    input_block::install();   // the first test did, unless this one runs without it
     CHECK(!input_block::follow(nullptr));
     uint64_t nowhere = 0x10;
     CHECK(!input_block::follow(&nowhere));
@@ -87,7 +147,7 @@ TEST("a port that answers in another shape is reached through the game's own obj
     void* reading = nullptr;
     const auto ask = [&](uint32_t kind) { return reinterpret_cast<long (*)(void*, uint32_t, void*, void**)>(const_cast<const void*>(g_input.table[4]))(&g_input, kind, nullptr, &reading); };
     const auto count = [&] { return reinterpret_cast<uint32_t (*)(void*)>(const_cast<const void*>(g_other.table[14]))(&g_other); };
-    g_otherDown = true;
+    g_keyDown = g_otherDown = true;
     CHECK(ask(0) < 0 && !reading);
     CHECK(ask(0x10) == 0 && reading == &g_other && count() == 1);
     const void* const ours = const_cast<const void*>(g_other.table[14]);
@@ -102,6 +162,68 @@ TEST("a port that answers in another shape is reached through the game's own obj
     CHECK(count() == 1 && keysNow() == 1);
     CHECK(reinterpret_cast<long (*)(void*, void*, uint32_t, void*, void**)>(const_cast<const void*>(g_input.table[6]))(&g_input, nullptr, 1, nullptr, &reading) == 1);
     g_otherDown = false;
+}
+
+namespace {
+// As much of the game as reads its controllers: the call, the step it goes to, and the four objects the step fills.
+constexpr uintptr_t kCall = 0xA1C281, kStep = 0x7A40F0, kReadOne = 0x7A4150, kPads[] = {0x9AB1CE0, 0x9AB2190, 0x9AB2640, 0x9AB2AF0};
+uint8_t* g_game;
+uint32_t g_bits[4];
+float g_down;
+uint32_t& bits(int i) { return *reinterpret_cast<uint32_t*>(g_game + kPads[i] + 0x30); }
+float* levels(int i) { return reinterpret_cast<float*>(g_game + kPads[i] + 0x38); }   // two sticks, then a pressure for each button
+void portReads() {   // a port without GameInput
+    for (int i = 0; i < 4; i++) {
+        *reinterpret_cast<uint32_t*>(g_game + kPads[i] + 0x34) = bits(i);
+        bits(i) = g_bits[i];
+        levels(i)[1] = i == 2 ? g_down : 0;
+        for (int b = 0; b < 16; b++) levels(i)[4 + b] = g_bits[i] >> b & 1 ? 1.f : 0.f;
+    }
+}
+void jump(uintptr_t at, const void* to) {
+    const uint8_t code[6] = {0xFF, 0x25, 0, 0, 0, 0};
+    memcpy(g_game + at, code, 6);
+    memcpy(g_game + at + 6, &to, 8);
+}
+void frame() { reinterpret_cast<void (*)()>(g_game + kCall - 4)(); }
+}  // namespace
+
+TEST("a port without GameInput: the controllers are held back where the game reads them") {
+    g_game = static_cast<uint8_t*>(VirtualAlloc(nullptr, 0x9AC0000, MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+    for (const uintptr_t page : {0x7A4000, 0xA1C000, 0x9AB1000, 0x9AB2000}) CHECK(VirtualAlloc(g_game + page, 0x1000, MEM_COMMIT, PAGE_EXECUTE_READWRITE));
+    const uint8_t around[13] = {0x48, 0x83, 0xEC, 0x28, 0xE8, 0x6A, 0x7E, 0xD8, 0xFF, 0x48, 0x83, 0xC4, 0x28};   // the game's own bytes
+    memcpy(g_game + kCall - 4, around, sizeof around);
+    g_game[kCall - 4 + sizeof around] = 0xC3;
+    jump(kStep, F(portReads));
+    jump(kReadOne, F(portReads));
+    frame();
+    const HWND inFront = GetForegroundWindow();
+    CHECK(!input_block::atStep(0) && input_block::atStep(reinterpret_cast<uintptr_t>(g_game)) && input_block::atStep(0));
+
+    g_bits[1] = 1u << 6 | 1u << 12;   // A and Up, on the second controller
+    g_down = 0.5f;
+    frame();
+    input_block::Pad seen{};
+    CHECK(bits(1) == g_bits[1] && levels(1)[4 + 6] == 1.f && levels(2)[1] == 0.5f);
+    CHECK(input_block::lastPad(seen) && seen.buttons == (input_block::A | input_block::Up) && seen.leftY == -0.5f);
+    input_block::set(true);
+    frame();
+    CHECK(bits(1) == 0 && levels(1)[4 + 6] == 0 && levels(2)[1] == 0 && !GetForegroundWindow());
+    CHECK(input_block::lastPad(seen) && seen.buttons == (input_block::A | input_block::Up) && seen.leftY == -0.5f);
+    input_block::set(false);
+    g_bits[1] |= 1u << 5;             // A is still held, B is new
+    frame();
+    CHECK(bits(1) == 1u << 5 && levels(1)[4 + 6] == 0 && levels(1)[4 + 5] == 1.f && levels(2)[1] == 0.5f);
+    g_bits[1] = 0;
+    frame();
+    g_bits[1] = 1u << 6;
+    frame();
+    CHECK(bits(1) == 1u << 6 && levels(1)[4 + 6] == 1.f);
+    Sleep(260);
+    CHECK(!inFront || GetForegroundWindow());
+    g_bits[1] = 0;
+    g_down = 0;
+    frame();
 }
 
 TEST("texts: accents, case and values") {

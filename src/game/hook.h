@@ -18,6 +18,9 @@ Result inside(uintptr_t at, const uint8_t (&code)[8], void (*visit)(void*));
 // A function of the game that is only called: it starts as expected, or with another mod's jump.
 bool callable(uintptr_t at, const uint8_t* code, size_t size);
 
+// Where the jump at the start of a function leads, 0 when there is none.
+uintptr_t leadsTo(uintptr_t at);
+
 // ViceHook can unload .asi mods while the game runs.
 bool inPlugin(const void* code);   // it is part of an .asi mod
 bool onPlugin();                   // one of our hooks calls into one, so it must not go

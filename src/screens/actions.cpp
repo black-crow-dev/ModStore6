@@ -33,7 +33,7 @@ About about(const Catalogue& list, const Mod& m) {
         return {(wantsNewer(list, m) ? tr(S::HookNewer, {m.hookLeast, list.bridge}) : tr(S::HookRuns)) + " " + tr(S::ViseLooks), kWarn};
     }
     if (lacks) return *lacks ? About{tr(S::ViseLacks, {listed(vise::names(*lacks))}), kWarn} : About{tr(S::ViseFits), kSoft};
-    return {(wantsNewer(list, m) ? tr(S::ViseNewer, {m.viseLeast}) : tr(S::ViseRuns)) + " " + tr(S::ViseLooks), kWarn};
+    return {(wantsNewer(list, m) ? tr(S::ViseNewer, {m.viseLeast, viseOn(list, m)}) : tr(S::ViseRuns)) + " " + tr(S::ViseLooks), kWarn};
 }
 // A change that is waiting: the button to apply it now, where that can be done, or what it is waiting for. The height.
 float pending(Ui& ui, const Mod& m, float x, float y, float w, S restart) {

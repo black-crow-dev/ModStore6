@@ -62,7 +62,7 @@ Lang systemLang();
     T(FitsMine, "Made for what I use", "Feitos para o que eu uso") \
     T(MadeForVise, "Made for VISE", "Feito para o VISE") \
     T(ViseRuns, "It was made for VISE. ViceHook runs it here, and parts of it may not work.", "Ele foi feito para o VISE. Aqui quem o roda é o ViceHook, e partes dele podem não funcionar.") \
-    T(ViseNewer, "It asks for VISE {0}. ViceHook does what VISE 0.8 does, so this mod may not work.", "Ele pede o VISE {0}. O ViceHook faz o que o VISE 0.8 faz, então este mod pode não funcionar.") \
+    T(ViseNewer, "It asks for VISE {0}. For this mod, ViceHook does what VISE {1} does, so it may not work.", "Ele pede o VISE {0}. Para este mod, o ViceHook faz o que o VISE {1} faz, então este mod pode não funcionar.") \
     T(ViseFits, "It was made for VISE. The store looked at its files: ViceHook has everything it uses.", "Ele foi feito para o VISE. A loja olhou os arquivos: o ViceHook tem tudo o que ele usa.") \
     T(ViseLacks, "It was made for VISE. ViceHook doesn't have everything it uses. This may not work: {0}.", "Ele foi feito para o VISE. O ViceHook não tem tudo o que ele usa. Isto pode não funcionar: {0}.") \
     T(ViseLooks, "After the download, the store looks at what it uses and tells you before installing if something is missing.", "Depois de baixar, a loja olha o que ele usa e avisa antes de instalar se faltar alguma coisa.") \
@@ -81,6 +81,8 @@ Lang systemLang();
     T(PartSound, "radio and engine sounds", "rádio e sons de motor") \
     T(PartMoves, "its own animations", "animações próprias") \
     T(PartStory, "the story", "a história") \
+    T(PartCars, "how vehicles drive, break and are tuned", "como os veículos andam, quebram e são modificados") \
+    T(PartWeather, "the weather and the light", "o clima e a luz") \
     T(PartCore, "what needs VISE's own program", "o que precisa do programa do VISE") \
     T(PartOther, "other functions of VISE", "outras funções do VISE") \
     T(ViseIsThere, "You have VISE, but the store can't put mods into its folders here. This one has to be installed by hand.", "Você tem o VISE, mas aqui a loja não consegue colocar mods nas pastas dele. Este precisa ser instalado à mão.") \

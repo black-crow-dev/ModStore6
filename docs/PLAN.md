@@ -1,6 +1,7 @@
 # Plan
 
-Small parts, each its own pull request on top of the one before. The first ten were tried in the game on 25 December 2026.
+Small parts, each its own pull request on top of the one before. This is how
+the store got to 1.0.0. It was tested in the game on Vodka and on both versions of TEQUILA.
 
 | Stage | Part | What it adds |
 |---|---|---|
@@ -24,10 +25,15 @@ Small parts, each its own pull request on top of the one before. The first ten w
 | | 18 | Lighter signs for the categories |
 | | 19 | A look at what each VISE mod uses, and a newer ViceHook in the same question |
 | | 20 | The other ports of the game |
+| 5. After the first release | 21 | Sharing the pause menu with other mods that add rows |
+| | 22 | The choice between VISE and ViceHook, and changing later |
+| | 23 | Releases made by GitHub |
+| | 24 | The native versions of the ports |
+| | 25 | The store's version next to its name |
 
-## Not in the first version
+## Not in it
 
-- Mods for VISE itself, with an installer of their own, or with files outside the `mods` folder ([some VISE mods](VISE.md) can)
+- Mods with an installer of their own, or with files outside the `mods` folder and [VISE's folders](VISE.md)
 - Online co-op mods
 - A list of our own for mod authors, ratings and comments
 - Changes to `.dll` mods without restarting the game

@@ -20,6 +20,7 @@ TEST("nothing happens without the game") {
     CHECK(!ms::game::attach());
     CHECK(ms::game::base() == 0);
     CHECK(!ms::game::pauseMenuOpen());
+    CHECK(!ms::game::inputCreate());
 }
 
 namespace {
@@ -47,6 +48,7 @@ struct Copy {
             memcpy(at + place, &value, sizeof value);
         }
     }
+    void sized(uint32_t size) { reinterpret_cast<IMAGE_NT_HEADERS64*>(at + 0x100)->OptionalHeader.SizeOfImage = size; }
     uintptr_t address() const { return reinterpret_cast<uintptr_t>(at); }
 private:
     size_t m_before;
@@ -76,6 +78,15 @@ TEST("a copy of the game's file is not taken for the game") {
     CHECK(ms::game::find() == 0);
 }
 
+TEST("the game is found when a port has added to its end") {
+    Copy game;
+    game.runsAt(game.address());
+    game.sized(0xB06D000 + 0x9000);
+    CHECK(ms::game::find() == game.address());
+    game.sized(0xB06C000);
+    CHECK(ms::game::find() == 0);
+}
+
 TEST("the player's game file is recognised") {
     if (test::gamePath.empty()) return;
     Copy file;                         // found first, because it is at a lower address
@@ -85,5 +96,14 @@ TEST("the player's game file is recognised") {
     CHECK(image != nullptr);
     CHECK(ms::game::attach());
     CHECK(ms::game::base() == reinterpret_cast<uintptr_t>(image));
+    CHECK(!ms::game::inputCreate());   // it isn't the program here
+    // Where the store expects the import of GameInputCreate, which is number 1 of its library. Nothing has filled it in.
+    const auto* at = reinterpret_cast<const uint8_t*>(image);
+    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(at + reinterpret_cast<const IMAGE_DOS_HEADER*>(at)->e_lfanew);
+    int found = 0;
+    for (auto* d = reinterpret_cast<const IMAGE_IMPORT_DESCRIPTOR*>(at + nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress); d->Name; d++)
+        if (_stricmp(reinterpret_cast<const char*>(at + d->Name), "gameinput.dll") == 0)
+            found += d->FirstThunk == 0x6793F10 && *reinterpret_cast<const uint64_t*>(at + d->FirstThunk) == (IMAGE_ORDINAL_FLAG64 | 1);
+    CHECK(found == 1);
     CHECK(!ms::game::pauseMenuOpen());
 }

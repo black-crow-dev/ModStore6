@@ -78,6 +78,7 @@ void run() {
             if (row != pause_row::State::Waiting) store::self::started();
         }
         watchReload();
+        input_block::settle();
         if (WaitForSingleObject(g_open, kTick) == WAIT_OBJECT_0) open("pause menu");
         const bool down = settings::openKey() && (GetAsyncKeyState(settings::openKey()) & 0x8000);
         // Only in the pause menu: the game would go on behind the store.

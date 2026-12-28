@@ -1,6 +1,7 @@
 // The frame around every page: the name, the tabs, the hints, and going from page to page.
 #include <windows.h>
 #include <algorithm>
+#include "core/version.h"
 #include "game/reload.h"
 #include "screens/pages.h"
 #include "screens/store.h"
@@ -56,7 +57,8 @@ void header(Screens& s, Ui& ui, float x, float w, bool& stay) {
     Canvas& c = ui.c;
     c.fill({x, 40, 7, 36}, kAccent, 3.5f);
     float at = x + 22;
-    at += c.text({at, 28, 400, 60}, "Mod Store", {.size = 34, .color = kText, .weight = 700, .middle = true}).w + 44;
+    at += c.text({at, 28, 400, 60}, "Mod Store", {.size = 34, .color = kText, .weight = 700, .middle = true}).w + 10;
+    at += c.text({at, 47, 100, 24}, MODSTORE_VERSION, {.size = 16, .color = kFaint}).w + 34;
     const PageKind root = s.pages.front().kind;
     int current = 0;
     for (int i = 0; i < static_cast<int>(std::size(kTabs)); i++) {
