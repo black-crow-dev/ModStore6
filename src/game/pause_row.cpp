@@ -4,6 +4,7 @@
 #include <cstring>
 #include "core/log.h"
 #include "game/hook.h"
+#include "game/icon.h"
 #include "game/text.h"
 
 // The method, the addresses and the layouts come from Vice Patch (HexAbyss, MIT); see THIRD-PARTY.md.
@@ -34,7 +35,7 @@ constexpr uint32_t kSettingsLabel = 0x2226FB22;
 // The game's own rows, in their order; the third is Store. The labels are the same in every language.
 constexpr uint32_t kGameLabels[] = {0x8860E613, 0xA08ABCF1, 0x487E79D9, 0x0D50921B, 0x343AA933, kSettingsLabel};
 constexpr uint64_t kIconSet = 0xF12C8D5E71C5119B;
-constexpr uint32_t kSettingsIcon[2] = {0xEEEF2841, 0xB832F9A3}, kOurIcon[2] = {0xFC40FF6E, 0x803C5B31};   // plain, selected; ours is Store's
+constexpr uint32_t kSettingsIcon[2] = {0xEEEF2841, 0xB832F9A3}, kStoreIcon[2] = {0xFC40FF6E, 0x803C5B31};   // plain, selected
 constexpr char kMark[] = "~MS";   // the end of our copy's name; tells it from every other row
 constexpr int kGameRows = 6;
 // What the layout calls the game's rows, in the same order.
@@ -216,20 +217,25 @@ void dress(void* list) {
         log("pause row: the row did not reach the menu (%u entries, %d of them Settings)", n, settings);
         return;
     }
-    auto visit = [](void* w) {
+    const bool own = icon::ready();   // else the game's icon for its Store
+    auto visit = [own](void* w) {
         if (kind(w) == kTextKind || kind(w) == kTextKind2) {
             at<uint32_t>(w, kLabel) = text::kRow;
             at<uint64_t>(w, kResolved) = 0;   // forget "Settings", so it asks for our text
         } else if (kind(w) == kIconKind && at<uint64_t>(w, kTextureSet) == kIconSet) {
-            uint32_t& icon = at<uint32_t>(w, kTexture);
+            uint32_t& texture = at<uint32_t>(w, kTexture);
             for (int i = 0; i < 2; i++)
-                if (icon == kSettingsIcon[i]) { icon = kOurIcon[i]; break; }
+                if (texture == kSettingsIcon[i]) {
+                    texture = own ? icon::kTextures[i] : kStoreIcon[i];
+                    if (own) at<uint64_t>(w, kTextureSet) = icon::kSet;
+                    break;
+                }
         }
         return false;
     };
     each(ours, 0, visit);
     InterlockedAnd(&at<LONG>(ours, kStyle), ~kSelectedLook);   // a copy may start with the selected look
-    log("pause row: in the menu, %u entries", n);
+    log("pause row: in the menu, %u entries, with %s icon", n, own ? "its own" : "the game's Store");
 }
 
 // A row's first child is its highlight bar. The bars of rows that aren't selected all have one style; the selected one's
@@ -344,6 +350,7 @@ State install(uintptr_t gameBase, void (*pressed)()) {
         if (result == hook::Result::Unexpected) return State::Waiting;
         if (result == hook::Result::Failed) return State::Off;
     }
+    icon::install(gameBase);
     g_on = true;
     return State::Ready;
 }

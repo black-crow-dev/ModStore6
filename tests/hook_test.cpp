@@ -4,6 +4,7 @@
 #include <vector>
 #include "game/game.h"
 #include "game/hook.h"
+#include "game/icon.h"
 #include "game/input_block.h"
 #include "game/pause_row.h"
 #include "game/text.h"
@@ -91,6 +92,7 @@ TEST("every hook fits the player's game file, and leaves what other mods look at
     const auto* code = reinterpret_cast<const uint8_t*>(base + text.VirtualAddress);
     const std::vector<uint8_t> before(code, code + text.Misc.VirtualSize);
     CHECK(pause_row::install(base, [] {}) == pause_row::State::Ready);
+    CHECK(icon::install(base));   // it finds the functions that make our icon, and changes nothing
     // The five places that changed, and nothing else in the game's code.
     std::vector<uintptr_t> places;
     for (size_t i = 0; i < before.size(); i++)

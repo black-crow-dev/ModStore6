@@ -3,8 +3,17 @@
 Each time the pause menu opens, the game reads a layout (six rows and a hidden panel) and builds its widgets from it. Mod
 Store copies the Settings row in that layout before it is read. The game then builds, places and animates the copy itself.
 
-Once the widgets exist, the copy gets a text of its own (label `0x4D535452`), the icon the game has for its Store row, and none of the
-"selected" look a copy may carry. Choosing the row opens the store, and the game never sees that press.
+Once the widgets exist, the copy gets a text and an icon of its own (label `0x4D535452`), and none of the "selected" look a
+copy may carry. Choosing the row opens the store, and the game never sees that press.
+
+## The icon
+
+`src/game/icon.cpp` draws it, as an outline for the plain row and filled for the selected one, in the size and the colours of
+the game's icons. The first time the menu opens, the game is asked to make a set of two textures from it, named `ModStore`,
+and the row's icon then names that set in place of the menu's own. The set stays until the game closes; at 64 x 64 it takes about 32 KB.
+Nothing in the game's code is changed for it, and the icons of other rows stay as they are.
+
+If the functions it needs aren't there, or the game refuses, the row shows the icon that the game has for its Store.
 
 ## Sharing the menu with other mods
 
