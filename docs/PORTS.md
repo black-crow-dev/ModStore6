@@ -9,7 +9,7 @@ source or from what aVIary's list says, but it needs more tests: we haven't hear
 | Port | Classic version | Native version |
 |---|---|---|
 | Vodka | **tested** | |
-| TEQUILA | **tested** | supported |
+| TEQUILA | **tested** | **tested** |
 | Vodka Continued | supported | can't work: it loads no mods. It is off by default |
 | VIctory Bogdy, Darner, VIctory Suspect | supported | supported |
 | larp-more-better | supported | supported (since its 0.9) |

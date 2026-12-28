@@ -1,7 +1,7 @@
 # Plan
 
 Small parts, each its own pull request on top of the one before. This is how
-the store got to 1.0.0. It was tested in the game on Vodka and on TEQUILA's classic version.
+the store got to 1.0.0. It was tested in the game on Vodka and on both versions of TEQUILA.
 
 | Stage | Part | What it adds |
 |---|---|---|

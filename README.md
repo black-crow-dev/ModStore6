@@ -5,7 +5,7 @@
 Browse, install and manage mods inside the game, from the pause menu. One DLL for the `mods` folder of
 your port, and it needs no other mod.
 
-Tested in the game on **Vodka** and **TEQUILA** (its classic version). Vodka Continued, Larp, VIctory, Darner,
+Tested in the game on **Vodka** and **TEQUILA** (classic and native). Vodka Continued, Larp, VIctory, Darner,
 Suspect and [others](docs/PORTS.md) are supported, but need more tests: tell us how it goes on yours. As with any mod, make a
 copy of your `mods` folder and your saves first.
 
