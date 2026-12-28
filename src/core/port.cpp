@@ -46,6 +46,13 @@ std::filesystem::path program() {
     return QueryFullProcessImageNameW(GetCurrentProcess(), 0, path, &n) ? std::filesystem::path(std::wstring_view(path, n)) : std::filesystem::path();
 }
 
+std::filesystem::path home(const std::filesystem::path& program) {
+    // TEQUILA's native version runs from a folder of its own; mods and VISE stay where they are for the classic one.
+    const std::filesystem::path in = program.parent_path();
+    const bool below = lower(narrow(in.filename().wstring())) == "native" && GetFileAttributesW((in.parent_path() / L"tequila.exe").c_str()) != INVALID_FILE_ATTRIBUTES;
+    return below ? in.parent_path() : in;
+}
+
 Port of(std::string_view program) {
     const std::string s = lower(program);
     if (!s.ends_with(".exe")) return {};

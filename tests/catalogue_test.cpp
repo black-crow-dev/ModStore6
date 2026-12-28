@@ -8,6 +8,7 @@
 #include "test.h"
 #include <windows.h>
 #include <atomic>
+#include <fstream>
 
 using namespace ms;
 using namespace ms::store;
@@ -70,6 +71,18 @@ TEST("the list keeps what the store can install, the newest version first") {
     CHECK(!list({mod("moved", version("2", "2026-12-05", "", "{exe}/") + "," + version("1", "2026-12-01"))}));
     const auto gone = list({mod("gone", version("2", "2026-12-05", R"(,"available":false)") + "," + version("1", "2026-12-01"))});
     CHECK(gone && gone->mods[0].newest().name == "1");
+}
+
+TEST("the native version of a port has the folder of the classic one") {
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / ("ms-port-" + std::to_string(GetCurrentProcessId()));
+    fs::create_directories(root / "native");
+    CHECK(port::home(root / "native" / "tequila.exe") == root / "native");   // some folder of that name
+    std::ofstream(root / "tequila.exe") << "x";
+    CHECK(port::home(root / "native" / "tequila.exe") == root && port::home(root / "Native" / "tequila-native.exe") == root);
+    CHECK(port::home(root / "tequila.exe") == root && port::home(root / "mods" / "x.exe") == root / "mods");
+    CHECK(port::of("tequila.exe").name == "TEQUILA" && port::of("tequila-native.exe").name == "TEQUILA");
+    fs::remove_all(root);
 }
 
 TEST("the marks of the port that runs the game count") {

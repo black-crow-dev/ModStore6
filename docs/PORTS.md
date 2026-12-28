@@ -22,6 +22,9 @@ doesn't on yours, please open an issue with `ModStore.log`.
 - **Input.** There are two ways to hold it back from the game, see [Input](INPUT.md).
 - **`.asi` mods.** Larp loads these itself, also without ViceHook. ViceHook then leaves them alone, so a change to one that is
   loaded waits for a restart. A new one can still be [applied without a restart](APPLYING.md).
+- **TEQUILA's native version.** It makes a program of its own from the game and runs it from the folder `native`. The game's
+  addresses are the same, but its image is a little bigger, and its controllers don't come through the
+  [usual table](INPUT.md). Mods and VISE stay beside `tequila.exe`, for both versions.
 - **The pause menu.** Some ports add a row for their own settings after the game's. Ours comes after it.
 
 ## The mods folder
@@ -30,7 +33,7 @@ doesn't on yours, please open an issue with `ModStore.log`.
 
 | Port | Folders it looks in |
 |---|---|
-| Vodka, VIctory Bogdy, LimberDev, Hyperport, Flint-VI, VDL-FSR, Omega | `mods` beside the program |
+| Vodka, TEQUILA, VIctory Bogdy, LimberDev, Hyperport, Flint-VI, VDL-FSR, Omega | `mods` beside the program |
 | Larp, Bandaid, VIvid | `mods` beside the program or beside its folder, or `%LOCALAPPDATA%\larp\mods` |
 | Jaxe | `mods` beside the program's folder |
 | VIctory | `%LOCALAPPDATA%\victory\mods` |

@@ -1,0 +1,1 @@
+Funciona com a versão nativa do TEQUILA: nela a loja muitas vezes não aparecia, os botões do controle chegavam ao jogo atrás dela e o VISE era procurado na pasta errada. Nada muda nos outros ports.

@@ -62,6 +62,65 @@ TEST("the game gets no input while the store is open, and the store still sees t
 }
 
 namespace {
+// A port that gives the game its controllers itself, and asks for a reading only when `g_create` isn't its own any more.
+long createInput(void** out) { *out = &g_reading; return 0; }
+uintptr_t g_create = reinterpret_cast<uintptr_t>(&createInput);
+input_block::Pad portGives() {
+    if (g_create == reinterpret_cast<uintptr_t>(&createInput)) return g_pad;
+    void* object = nullptr;
+    return reinterpret_cast<long (*)(void**)>(g_create)(&object) == 0 && object == &g_reading ? padNow() : input_block::Pad{~0u};
+}
+}  // namespace
+
+TEST("a port that gives the game its controllers itself asks us while the store is open, and only then") {
+    const uintptr_t own = g_create;
+    input_block::install();
+    CHECK(!input_block::stepIn(nullptr));
+    uintptr_t wrong = 0x10;
+    CHECK(!input_block::stepIn(&wrong));
+    uintptr_t windows = reinterpret_cast<uintptr_t>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetTickCount64"));
+    CHECK(!input_block::stepIn(&windows));       // not the port's: a mod answers there
+    CHECK(input_block::stepIn(&g_create) && !input_block::stepIn(&g_create));
+    CHECK(g_create == own);
+    g_pad = {input_block::B, 0, 0, 0, 0.75f, 0, 0};
+    CHECK(portGives().buttons == input_block::B);
+    input_block::set(true);
+    CHECK(g_create != own);
+    const input_block::Pad given = portGives();
+    input_block::Pad seen{};
+    CHECK(given.buttons == 0 && given.leftY == 0 && input_block::lastPad(seen) && seen.buttons == input_block::B && seen.leftY == 0.75f);
+    input_block::set(false);
+    Sleep(260);
+    CHECK(portGives().buttons == 0);             // B closed the store and is still held
+    input_block::settle();
+    CHECK(g_create != own);
+    g_pad.buttons = 0;
+    portGives();
+    input_block::settle();
+    CHECK(g_create == own);
+    g_pad.buttons = input_block::B;
+    CHECK(portGives().buttons == input_block::B);
+    // A controller that is taken away while a button is held: no reading comes any more.
+    input_block::set(true);
+    portGives();
+    input_block::set(false);
+    Sleep(600);
+    input_block::settle();
+    CHECK(g_create == own);
+    // Somebody else's answer stays.
+    input_block::set(true);
+    const uintptr_t ours = g_create;
+    g_create = windows;
+    input_block::set(false);
+    Sleep(260);
+    input_block::settle();
+    CHECK(ours != own && g_create == windows);
+    g_create = own;
+    g_pad.buttons = 0;
+    padNow();
+}
+
+namespace {
 // A port whose readings don't have the known shape: every function is one of its own.
 bool g_otherDown;
 template <int N> uint32_t other(void*) { return N + 500; }

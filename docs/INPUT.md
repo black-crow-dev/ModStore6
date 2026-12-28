@@ -14,6 +14,10 @@ source is public answer with the same table.
 When no module has such a table, the store follows the object the game itself asks for its input. The readings it gives out have
 the same functions in the same places, because the game calls them there. The store takes hold of the first one it sees.
 
+TEQUILA's native version has the table too, but gives the game its controllers without it. It uses the table only when a mod
+has put its own function where the game keeps `GameInputCreate`. So the store puts one there while it is open, which gives out
+TEQUILA's own object, and takes it back once no button is held any more. When a mod answers there already, it is left alone.
+
 Vodka also turns keys into controller buttons for the game: Backspace is B, W moves the stick. Native Input does the same with
 the player's own bindings. The store reads the controller from the same place, so while a key or a mouse button is down, and a
 quarter of a second after, it pays no attention to the controller. Otherwise typing would press its buttons.

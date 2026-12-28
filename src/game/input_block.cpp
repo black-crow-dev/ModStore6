@@ -95,6 +95,12 @@ template <int N> HRESULT besideReading(void* self, void* from, uint32_t kind, vo
     return r;
 }
 
+// The place of GameInputCreate, and what stood there.
+using CreateFn = HRESULT (*)(void** out);
+uintptr_t* g_create;
+CreateFn g_realCreate;
+HRESULT create(void** out) { return g_realCreate(out); }
+
 struct Range { uintptr_t from, to; bool has(uintptr_t a) const { return a >= from && a < to; } };
 
 const IMAGE_NT_HEADERS64* headers(uintptr_t base) {
@@ -141,6 +147,15 @@ bool put(uintptr_t* slot, uintptr_t value) {
     *slot = value;
     VirtualProtect(slot, sizeof *slot, old, &old);
     return true;
+}
+
+// Only when `from` stands there: another mod may have put its own there since.
+bool exchange(uintptr_t* slot, uintptr_t from, uintptr_t to) {
+    DWORD old;
+    if (!VirtualProtect(slot, sizeof *slot, PAGE_READWRITE, &old)) return false;
+    const bool done = InterlockedCompareExchange64(reinterpret_cast<volatile LONG64*>(slot), static_cast<LONG64>(to), static_cast<LONG64>(from)) == static_cast<LONG64>(from);
+    VirtualProtect(slot, sizeof *slot, old, &old);
+    return done;
 }
 
 // Mouse buttons and hotkeys are asked for with GetAsyncKeyState: the module's own calls get "nothing is pressed".
@@ -208,6 +223,27 @@ bool follow(void* input) {
            put(&t[kPrevious], reinterpret_cast<uintptr_t>(&besideReading<2>));
 }
 
+bool stepIn(uintptr_t* slot) {
+    uintptr_t now = 0;
+    if (g_create || !slot || !memory::read(reinterpret_cast<uintptr_t>(slot), now) || !isCode(now)) return false;
+    // A mod that answers already is asked by the port anyway.
+    const uintptr_t module = moduleOf(now);
+    wchar_t path[1024];
+    const DWORD length = module ? GetModuleFileNameW(reinterpret_cast<HMODULE>(module), path, 1024) : 0;
+    std::error_code e;
+    if (!length || length >= 1024 || !std::filesystem::equivalent(std::filesystem::path(path).parent_path(), port::program().parent_path(), e)) return false;
+    g_realCreate = reinterpret_cast<CreateFn>(now);
+    g_create = slot;
+    return true;
+}
+
+void settle() {
+    if (!g_create || *g_create != reinterpret_cast<uintptr_t>(&create) || keysHidden()) return;
+    Pad unused;
+    if (g_heldBack && lastPad(unused)) return;   // still held; without new readings there is nothing to wait for
+    exchange(g_create, reinterpret_cast<uintptr_t>(&create), reinterpret_cast<uintptr_t>(g_realCreate));
+}
+
 int tablesIn(void* module) { return findTablesGuarded(reinterpret_cast<uintptr_t>(module), nullptr, 0); }
 
 int install() {
@@ -229,6 +265,7 @@ int install() {
         const bool ok = hold(t), keys = hideAsyncKeys(base);
         log("input: %ls: %s%s", std::filesystem::path(path).filename().c_str(), ok ? "held back while the store is open" : "could not be changed", keys ? ", with its mouse buttons and hotkeys" : "");
     }
+    if (g_count && stepIn(game::inputCreate())) log("input: the game is the program itself; its controllers are held back by way of GameInput");
     if (!g_count) log(follow(game::input()) ? "input: found through the game's own object" : "input: no source of the game's input was found; buttons will reach the game behind the store");
     return g_count;
 }
@@ -248,6 +285,7 @@ void set(bool turnOn) {
     heartbeat();
     if (g_on && !turnOn) g_keysUntil = GetTickCount64() + kQuiet;
     g_on = turnOn;
+    if (g_create && turnOn) exchange(g_create, reinterpret_cast<uintptr_t>(g_realCreate), reinterpret_cast<uintptr_t>(&create));
 }
 
 bool lastPad(Pad& out) {

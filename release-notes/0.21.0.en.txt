@@ -1,0 +1,1 @@
+Works with the native version of TEQUILA: there the store often didn't show up, controller buttons reached the game behind it, and VISE was looked for in the wrong folder. Nothing changes on other ports.
