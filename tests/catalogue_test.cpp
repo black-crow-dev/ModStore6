@@ -145,6 +145,28 @@ TEST("mods made for VISE go where ViceHook looks for them, with what they need")
     CHECK(modules && modules->hidden && modules->newest().rules[0].to == "scripts/lib/" && modules->needs[0].id == "viceluau");
 }
 
+TEST("plugins made for VISE 0.9 to 1.1 run on ViceHook 0.36, and only from there on") {
+    const auto with = [](const char* hook) {
+        const auto asks = [](const char* id, const char* least, const char* to) {
+            return mod(id, version("1", "2026-12-02", "", to), (std::string(R"(,"requires":[{"id":"vise","min":")") + least + "\"}]").c_str());
+        };
+        return list({mod("vicehook", version(hook, "2026-12-20")), mod("vise", version("1.1.0", "2026-12-27", R"(,"launch":{"program":"x.exe"})", "{exe}/scripts/lib/")),
+                     asks("old", "0.8.0", "{exe}/plugins/x.asi"), asks("plugin", "0.9.5", "{exe}/plugins/x.asi"), asks("latest", "1.1.0", "{exe}/plugins/x.asi"),
+                     asks("next", "1.2.0", "{exe}/plugins/x.asi"), asks("script", "0.9.5", "{exe}/scripts/")});
+    };
+    const auto before = with("0.35.0"), after = with("0.36.0");
+    const auto say = [](const Catalogue& l) {
+        std::string out;
+        for (const char* id : {"old", "plugin", "latest", "next", "script"}) {
+            const Mod* m = l.find(id);
+            out += m ? std::string(wantsNewer(l, *m) ? "newer " : "fine ") + viseOn(l, *m) + " " + m->needs[0].least + ", " : "none, ";
+        }
+        return out;
+    };
+    CHECK(before && say(*before) == "fine 0.8 0.13.0, newer 0.8 0.13.0, newer 0.8 0.13.0, newer 0.8 0.13.0, newer 0.8 0.13.0, ");
+    CHECK(after && say(*after) == "fine 1.1 0.13.0, fine 1.1 0.36.0, fine 1.1 0.36.0, newer 1.1 0.36.0, newer 0.8 0.13.0, ");
+}
+
 TEST("a broken or newer list is refused") {
     std::string error;
     CHECK(!parse("", error) && !parse("[]", error) && !parse("{\"mods\":1}", error) && !parse("{\"schema\":2,\"mods\":[]}", error));

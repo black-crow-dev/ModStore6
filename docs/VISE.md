@@ -65,13 +65,16 @@ A mod isn't offered when it puts anything elsewhere beside the game, brings a pr
 
 ## Versions
 
-ViceHook 0.31 offers what VISE 0.8 did (its plugin interface 1.8). The page of a mod, and the question before installing, say:
+ViceHook 0.36 runs plugins made for VISE 0.9 to 1.1 (plugin interface 1.10). Older ones have interface 1.8, that of VISE 0.8,
+and a plugin that asks for more doesn't start there. For scripts, ViceHook still offers what VISE 0.8 did. The page of a mod, and
+the question before installing, say:
 
 - that ViceHook runs it and parts may not work, for every mod made for VISE;
-- in yellow, which VISE it asks for, when that is 0.9 or newer. It can still be installed;
+- in yellow, which VISE it asks for, when that is newer than what ViceHook offers. It can still be installed;
 - that a ViceHook put in by hand is too old. The store reads the version from the file, and asks before it replaces it.
 
-The limit is `wantsNewer` in `src/store/catalogue.cpp`. Raise it when ViceHook catches up.
+Once the list has ViceHook 0.36, a plugin that asks for VISE 0.9 or newer brings it along. The limits are in `viseOn` in
+`src/store/catalogue.cpp`. Raise them when ViceHook catches up.
 
 ## What a mod really uses
 
@@ -86,7 +89,7 @@ installs the mod, and the page says that ViceHook has everything it uses. The an
 shows it from then on.
 
 It is a hint and not a promise. A mod can check first whether a function is there and do without it, or build a name while it
-runs. The rules are in `src/store/vise_check.cpp`, made from ViceHook 0.31 and VISE 0.9.10. When ViceHook gets more: change
+runs. The rules are in `src/store/vise_check.cpp`, made from ViceHook 0.36 and VISE 1.2. When ViceHook gets more: change
 them, `kComparedWith` and `kRules`. Until then the question says that the player's ViceHook is newer than the comparison.
 
 ## A newer ViceHook

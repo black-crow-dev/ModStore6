@@ -20,6 +20,12 @@ TEST("what a VISE script uses that ViceHook doesn't have") {
     CHECK(inScript("vise.native.call(\"VISE::_ADD_CASH\", 'i32->b', 5) call('VISE::_CREATE_PED')") == (Money | Spawn));
     CHECK(inScript("vise.native.call('VISE::_SET_TEXT_LABEL') vise.native.call('VISE::_GET_TIMECYCLE_VAR')") == 0);
     CHECK(inScript("vise.native.call('VISE::_SOMETHING_NEW')") == Other);
+    // New in VISE 1.0 to 1.2.
+    CHECK(inScript("local tc = vise.timecycle\ntc.set_var('x', 1) vise.native.call('VISE::_WEATHER_SET_WETNESS_OVERRIDE')") == Weather);
+    CHECK(inScript("vise.modshop.set_price(1) vise.vehicle.durability.add_crumple_rule({}) vise.native.call('VISE::_GET_VEHICLE_HANDLING_F32')") == Cars);
+    CHECK(inScript("vise.weapon.tuning.set(1) vise.story.launch_with_args('a') vise.gameui.raster_frame('a')") == (Items | Story | Pictures));
+    CHECK(inScript("vise.anim.play(p, 'a', 'b', vise.anim.flags.LOOP)") == Moves);
+    CHECK(inScript("vise.story.is_mission_active() vise.vehicle.durability.is_available()") == 0);
     // Not used: in a comment, in a text, under another name, or only asked about.
     CHECK(inScript("-- vise.menu.sync(x)\n--[[ vise.menu.sync\n VISE::_ADD_CASH ]] --[==[ ]] vise.menu.sync ]==] local a = 1") == 0);
     CHECK(inScript("print('vise.menu.sync') other.menu.sync() my.vise.menu.sync()") == 0);

@@ -103,11 +103,11 @@ bool own(std::string_view place) {
         if (s == std::string("plugins/") + f) return true;
     if (!s.starts_with("scripts/lib/")) return false;
     const std::string name = s.substr(12);
-    static constexpr std::string_view kModules[] = {   // of VISE 0.9.10, without ui_kit*
-        "anim_graph", "anim_visualizer", "audio", "body_prop", "debug_draw", "debug_inspect", "entity_meta", "game_ui", "game_ui_icons",
+    static constexpr std::string_view kModules[] = {   // of VISE 1.2.0, without ui_kit*
+        "anim_graph", "anim_visualizer", "audio", "body_prop", "body_rig", "debug_draw", "debug_inspect", "door_helpers", "entity_meta", "game_ui", "game_ui_icons",
         "game_ui_native", "game_ui_sprites", "game_ui_styles", "list_menu_helpers", "math_helpers", "menu_bridge", "mission_flow", "npc_director",
-        "phone_app", "phone_comms", "prompt_helpers", "prompt_hub", "shop", "social_feed", "spawn_hooks", "vehicle_helpers", "vise_helpers",
-        "vise_test", "wardrobe_shop", "world_helpers", "world_nav", "xml_patch"};
+        "phone_app", "phone_comms", "pose_helpers", "prompt_helpers", "prompt_hub", "shop", "social_feed", "spawn_hooks", "vehicle_helpers", "vise_helpers",
+        "vise_test", "wardrobe_shop", "weapon_helpers", "world_helpers", "world_nav", "xml_patch"};
     return name.starts_with("ui_kit") || (name.ends_with(".luau") && std::find(std::begin(kModules), std::end(kModules), std::string_view(name).substr(0, name.size() - 5)) != std::end(kModules));
 }
 }  // namespace ms::store::vise

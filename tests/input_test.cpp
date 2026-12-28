@@ -139,6 +139,7 @@ struct Input { const void* const volatile* table; } g_input = {kInput};
 }  // namespace
 
 TEST("a port that answers in another shape is reached through the game's own object") {
+    input_block::install();   // the first test did, unless this one runs without it
     CHECK(!input_block::follow(nullptr));
     uint64_t nowhere = 0x10;
     CHECK(!input_block::follow(&nowhere));
@@ -146,7 +147,7 @@ TEST("a port that answers in another shape is reached through the game's own obj
     void* reading = nullptr;
     const auto ask = [&](uint32_t kind) { return reinterpret_cast<long (*)(void*, uint32_t, void*, void**)>(const_cast<const void*>(g_input.table[4]))(&g_input, kind, nullptr, &reading); };
     const auto count = [&] { return reinterpret_cast<uint32_t (*)(void*)>(const_cast<const void*>(g_other.table[14]))(&g_other); };
-    g_otherDown = true;
+    g_keyDown = g_otherDown = true;
     CHECK(ask(0) < 0 && !reading);
     CHECK(ask(0x10) == 0 && reading == &g_other && count() == 1);
     const void* const ours = const_cast<const void*>(g_other.table[14]);

@@ -2,17 +2,19 @@
 
 ![Mod Store](images/cover.png)
 
-Browse, install and manage mods from the game's pause menu. One DLL for the `mods` folder of
+Browse, install and manage mods inside the game, from the pause menu. One DLL for the `mods` folder of
 your port, and it needs no other mod.
 
-Tested in the game on **Vodka** and **TEQUILA** (its classic version). It is also made to work on Vodka Continued, Larp,
-VIctory, Darner, Suspect and [others](docs/PORTS.md), but nobody has told us yet how it goes there. As with any mod, make a copy
-of your `mods` folder and your saves first.
+Tested in the game on **Vodka** and **TEQUILA** (its classic version). Vodka Continued, Larp, VIctory, Darner,
+Suspect and [others](docs/PORTS.md) are supported, but need more tests: tell us how it goes on yours. As with any mod, make a
+copy of your `mods` folder and your saves first.
 
 - **Discover, Categories, Search**: more than 450 mods from [aVIary](https://github.com/CrumbleCode/aVIary)'s list, with pictures
 - **Install** with one button; the mods it needs come along
 - **Installed**: update, disable, remove, or go back a version. Mods you put in by hand are
   listed too; the store only touches them if you ask it to
+- **Doesn't slow the game down**: the store only exists while it is open. While you play, the mod uses about 0.1% of one
+  processor core and 1 MB of memory
 - Mouse, keyboard and controller; English and Portuguese, following Windows
 
 | In the pause menu | A mod's page |

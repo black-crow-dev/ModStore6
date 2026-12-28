@@ -4,7 +4,7 @@ All ports known so far run the same Xbox build of the game, so the pause menu ro
 the game is the same on each. They differ in how the game gets its input and where the mods folder is.
 
 **Tested** means that the store was used in the game there. **Supported** means that it is made to work, from the port's public
-source or from what aVIary's list says, but nobody has tried it in the game yet.
+source or from what aVIary's list says, but it needs more tests: we haven't heard yet how it goes in the game.
 
 | Port | Classic version | Native version |
 |---|---|---|
