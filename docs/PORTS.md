@@ -6,10 +6,12 @@ the game is the same on each. They differ in how the game gets its input and whe
 | Port | State |
 |---|---|
 | Vodka | tried in the game |
-| Larp (LarpCity, larp-more-better, Bandaid), TEQUILA, Yotikz, LimberDev, Hyperport, VCRR, Flint-VI, VIvid, VDL-FSR, VIgilante, Omega | made to work, **not tried in the game yet** |
+| Vodka Continued | made to work, **not tried in the game yet**. Its native version, which is off by default, loads no mods |
+| Larp (LarpCity, larp-more-better, Bandaid, Anachronic), TEQUILA, Yotikz, LimberDev, Hyperport, VCRR, Flint-VI, VIvid, VDL-FSR, VIgilante, Omega | made to work, **not tried in the game yet** |
 | VIctory, VIctory Bogdy, VIctory Suspect, ReVIve, Darner | made to work, **not tried in the game yet** |
-| Jaxe, Palmline, Kelvaroq, Clancy, MiamiVice, ctavi, delphinium | made to work, **not tried in the game yet** |
+| Jaxe, Palmline, Kelvaroq, Clancy, Coroq, MiamiVice, ctavi, delphinium | made to work, **not tried in the game yet** |
 | Ports that load no mods, such as Vesper | can't work |
+| PengVIn | can't work: it is for Linux, and so are its mods |
 
 On a port that isn't in this table the store tries the same, and says in its log that it doesn't know it. If it works or
 doesn't on yours, please open an issue with `ModStore.log`.
@@ -17,14 +19,16 @@ doesn't on yours, please open an issue with `ModStore.log`.
 ## What the store does differently
 
 - **Marks.** The list says for each port whether a mod works. The store uses those of the port that runs it. LarpCity,
-  larp-more-better and Bandaid have the same program name, so the marks of all three count; when they disagree, the store says
-  nothing.
+  larp-more-better, Bandaid and Anachronic have the same program name, so the marks of all count; when they disagree, the store
+  says nothing. Vodka Continued goes by Vodka's marks too.
 - **Input.** There are two ways to hold it back from the game, see [Input](INPUT.md).
 - **`.asi` mods.** Larp loads these itself, also without ViceHook. ViceHook then leaves them alone, so a change to one that is
   loaded waits for a restart. A new one can still be [applied without a restart](APPLYING.md).
-- **TEQUILA's native version.** It makes a program of its own from the game and runs it from the folder `native`. The game's
-  addresses are the same, but its image is a little bigger, and its controllers don't come through the
-  [usual table](INPUT.md). Mods and VISE stay beside `tequila.exe`, for both versions.
+- **Native versions.** TEQUILA, VIctory Bogdy, Darner, Suspect and larp-more-better (since 0.9) can make a program of their own
+  from the game. The game's addresses are the same, but its image is a little bigger. On most of them its controllers don't come
+  through the [usual table](INPUT.md).
+- **VISE next to a native version.** All but larp-more-better run it from the folder `native`. TEQUILA and Bogdy load VISE from
+  beside `tequila.exe` or `bogdy.exe`, for both versions. Darner and Suspect load it from `native`, beside the game's program.
 - **The pause menu.** Some ports add a row for their own settings after the game's. Ours comes after it.
 
 ## The mods folder
@@ -33,11 +37,14 @@ doesn't on yours, please open an issue with `ModStore.log`.
 
 | Port | Folders it looks in |
 |---|---|
-| Vodka, TEQUILA, VIctory Bogdy, LimberDev, Hyperport, Flint-VI, VDL-FSR, Omega | `mods` beside the program |
+| Vodka, TEQUILA, LimberDev, Hyperport, Flint-VI, VDL-FSR, Omega | `mods` beside the program |
+| Vodka Continued | `mods` beside the program, or the folder that `LARP_MODS_DIR` names |
 | Larp, Bandaid, VIvid | `mods` beside the program or beside its folder, or `%LOCALAPPDATA%\larp\mods` |
+| VIctory Bogdy, Darner | `mods` beside `bogdy.exe` or `darner.exe`, or beside its folder, or in `%LOCALAPPDATA%` under `bogdy` or `darner` |
 | Jaxe | `mods` beside the program's folder |
 | VIctory | `%LOCALAPPDATA%\victory\mods` |
-| VIctory Suspect | the first two, or `%LOCALAPPDATA%\VIctorySuspect\mods` |
+| VIctory Suspect | the one its launcher's Mods page shows: `%LOCALAPPDATA%\Suspect\mods`, or `mods` in the folder you chose. Before 3.0: `%LOCALAPPDATA%\VIctorySuspect\mods` |
+| Coroq | `%LOCALAPPDATA%\Coroq\mods`; only `.dll` files, and only those that `COROQ_MODS` names (`all` for every one) |
 | ReVIve | `mods` beside the program, or `%LOCALAPPDATA%\VictoryX\mods` |
 | Kelvaroq | `%LOCALAPPDATA%\Kelvaroq\mods`; a new `.dll` has to be turned on in its Mods page |
 | The others | `mods` beside the program or its folder, or in `%LOCALAPPDATA%` under the port's name |

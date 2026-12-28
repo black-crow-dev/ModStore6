@@ -8,7 +8,8 @@ struct Known { std::string_view program; const char* name; std::vector<std::stri
 const std::vector<Known>& all() {
     static const std::vector<Known> known = {
         {"vodka", "Vodka", {"vodka"}},
-        {"larp", "Larp", {"larpcity", "larp-more-better", "bandaid"}},   // all three call their program larp.exe, so all marks count
+        {"vodka-continued", "Vodka Continued", {"vodka-continued", "vodka"}},   // Vodka, kept up by others
+        {"larp", "Larp", {"larpcity", "larp-more-better", "bandaid", "anachronic"}},   // all call their program larp.exe, so all marks count
         {"tequila", "TEQUILA", {"tequila"}},
         {"yotikz", "Yotikz", {"yotikz"}},
         {"limberdev", "LimberDev", {"limberdev"}},
@@ -21,13 +22,17 @@ const std::vector<Known>& all() {
         {"omega", "Omega", {"omega"}},
         {"victory", "VIctory", {"victory"}},
         {"victory-amd", "VIctory Bogdy", {"victory-bogdy"}},
+        {"bogdy", "VIctory Bogdy", {"victory-bogdy"}},
         {"victory-suspect", "VIctory Suspect", {"victory-suspect"}},
+        {"suspect-classic", "VIctory Suspect", {"victory-suspect"}},
+        {"suspect-native", "VIctory Suspect", {"victory-suspect"}},
         {"revive-runtime", "ReVIve", {"revive"}},
         {"darner", "Darner", {"darner"}},
         {"clancy", "Clancy", {"clancy"}},
         {"jaxe", "Jaxe", {"jaxe"}},
         {"kelvaroq-engine", "Kelvaroq", {"kelvaroq"}},
         {"palmline", "Palmline", {"palmline"}},
+        {"coroq-engine", "Coroq", {"coroq"}},
         {"miamiviceruntime", "MiamiVice", {"miamivice"}},
         {"ctavi", "ctavi", {"ctavi"}},
         {"delphinium", "delphinium", {"delphinium"}}};
@@ -47,10 +52,13 @@ std::filesystem::path program() {
 }
 
 std::filesystem::path home(const std::filesystem::path& program) {
-    // TEQUILA's native version runs from a folder of its own; mods and VISE stay where they are for the classic one.
+    // The native versions run from a folder of their own. TEQUILA and Bogdy load VISE from the folder above it, as for the
+    // classic one. Darner and Suspect don't: there it has to be beside the program.
     const std::filesystem::path in = program.parent_path();
-    const bool below = lower(narrow(in.filename().wstring())) == "native" && GetFileAttributesW((in.parent_path() / L"tequila.exe").c_str()) != INVALID_FILE_ATTRIBUTES;
-    return below ? in.parent_path() : in;
+    if (lower(narrow(in.filename().wstring())) == "native")
+        for (const wchar_t* above : {L"tequila.exe", L"bogdy.exe"})
+            if (GetFileAttributesW((in.parent_path() / above).c_str()) != INVALID_FILE_ATTRIBUTES) return in.parent_path();
+    return in;
 }
 
 Port of(std::string_view program) {

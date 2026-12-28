@@ -82,6 +82,11 @@ TEST("the native version of a port has the folder of the classic one") {
     CHECK(port::home(root / "native" / "tequila.exe") == root && port::home(root / "Native" / "tequila-native.exe") == root);
     CHECK(port::home(root / "tequila.exe") == root && port::home(root / "mods" / "x.exe") == root / "mods");
     CHECK(port::of("tequila.exe").name == "TEQUILA" && port::of("tequila-native.exe").name == "TEQUILA");
+    fs::remove(root / "tequila.exe");
+    std::ofstream(root / "darner.exe") << "x";
+    CHECK(port::home(root / "native" / "darner.exe") == root / "native");   // Darner loads VISE from there
+    std::ofstream(root / "bogdy.exe") << "x";
+    CHECK(port::home(root / "native" / "victory-amd.exe") == root);
     fs::remove_all(root);
 }
 
@@ -108,8 +113,12 @@ TEST("the marks of the port that runs the game count") {
     for (const auto& [program, id] : std::initializer_list<std::pair<const char*, const char*>>{
              {"victory-amd.exe", "victory-bogdy"}, {"victory-suspect-znver5.exe", "victory-suspect"}, {"darner.exe", "darner"}, {"Clancy.exe", "clancy"},
              {"jaxe.exe", "jaxe"}, {"revive-runtime.exe", "revive"}, {"kelvaroq-engine.exe", "kelvaroq"}, {"LimberDev.exe", "limberdev"}, {"VIvid.exe", "vivid"},
-             {"MiamiViceRuntime.exe", "miamivice"}})
+             {"MiamiViceRuntime.exe", "miamivice"}, {"bogdy.exe", "victory-bogdy"}, {"suspect-classic-znver5.exe", "victory-suspect"},
+             {"suspect-native.exe", "victory-suspect"}, {"coroq-engine.exe", "coroq"}})
         CHECK(port::of(program).ids == std::vector<std::string>{id});
+    CHECK(port::of("vodka-continued.exe").name == "Vodka Continued" && port::of("vodka-znver5.exe").name == "Vodka");
+    CHECK(look("vodka-continued.exe") == "a+ c d ");   // Vodka's marks, until it has its own
+    CHECK(port::of("suspect-launcher.exe").name.empty());
     CHECK(port::of("victoryx.exe").name.empty() && port::of("").name.empty() && port::program().filename() == "modstore_tests.exe");
     CHECK(look("larp-launcher.txt") == "a b c d " && port::now().name.empty());
     port::pretend("vodka.exe");

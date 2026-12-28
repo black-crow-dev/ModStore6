@@ -1,1 +1,1 @@
-Funciona com a versão nativa do TEQUILA: nela a loja muitas vezes não aparecia, os botões do controle chegavam ao jogo atrás dela e o VISE era procurado na pasta errada. Nada muda nos outros ports.
+Funciona com as versões nativas do TEQUILA, do VIctory Bogdy e do larp-more-better 0.9: nelas a loja muitas vezes não aparecia, e em algumas os botões do controle chegavam ao jogo atrás dela. O VISE é procurado na pasta certa no TEQUILA e no Bogdy. Vodka Continued, Suspect 3 e Coroq são reconhecidos pelo nome.
