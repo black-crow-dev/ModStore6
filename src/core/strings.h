@@ -223,6 +223,7 @@ Lang systemLang();
     T(ByHandBody, "These were in your mods folder already. The store never changes them unless you ask.", "Estes já estavam na sua pasta mods. A loja nunca mexe neles sem você pedir.") \
     T(MaybeIs, "Looks like {0}", "Parece ser {0}") \
     T(CameAlong, "Installed because another mod needs it", "Instalado porque outro mod precisa") \
+    T(NotForStore, "The store can't install its current version", "A loja não consegue instalar a versão atual") \
     T(NotListed, "No longer in the list", "Não está mais na lista") \
     T(AskDisable, "Disable {0}?", "Desativar {0}?") \
     T(DisableByHand, "The store didn't install this file. It is renamed to {0}.disabled, and you can enable it again here.", "A loja não instalou este arquivo. Ele será renomeado para {0}.disabled, e você pode ativá-lo de novo aqui.") \

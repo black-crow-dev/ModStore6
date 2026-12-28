@@ -411,6 +411,13 @@ void addNewer(json& mods, const official::Release& r) {
         return;
     }
 }
+void nameOthers(Catalogue& list, const json& mods) {
+    for (const json& m : mods) {
+        const auto all = m.is_object() ? m.find("versions") : m.end();
+        if (!m.is_object() || all == m.end() || !all->is_array() || list.find(str(m, "id"))) continue;
+        if (std::any_of(all->begin(), all->end(), [](const json& v) { return v.is_object() && !(v.contains("available") && v["available"] == false); })) list.others.insert(str(m, "id"));
+    }
+}
 void index(Catalogue& list) {
     for (size_t i = 0; i < list.mods.size(); i++) list.index.emplace(list.mods[i].id, i);
 }
@@ -452,6 +459,8 @@ std::shared_ptr<const Catalogue> parse(std::string_view text, std::string& error
     lend(both->vise, both->hook, hooks);
     index(both->hook);
     index(both->vise);
+    nameOthers(both->hook, j["mods"]);
+    nameOthers(both->vise, j["mods"]);
     if (both->hook.mods.empty()) { error = "none of its mods can be installed"; return nullptr; }
     return {both, vise::reachable() ? &both->vise : &both->hook};
 }

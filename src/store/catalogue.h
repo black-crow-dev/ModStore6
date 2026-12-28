@@ -6,6 +6,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 #include "store/official.h"
 
@@ -57,6 +58,7 @@ struct Catalogue {
     std::vector<Mod> mods;                       // only those the store can install
     std::unordered_map<std::string, size_t> index;
     int listed = 0;                              // how many the list has in all
+    std::unordered_set<std::string> others;      // ids of those it has and the store can't install
     const Mod* find(std::string_view id) const;
 };
 

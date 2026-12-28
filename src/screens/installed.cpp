@@ -86,7 +86,7 @@ void installed(Screens& s, Ui& ui, const Area& a) {
     std::vector<Row> store, hand;
     for (const Installed& m : have->mods) {
         Row r{m.id, m.name, m.author + kDot + m.version, s.find(m.id), m.disabled, false};
-        if (s.mods && !r.mod) r.line += kDot + tr(S::NotListed);
+        if (s.mods && !r.mod) r.line += kDot + tr(s.mods->others.contains(m.id) ? S::NotForStore : S::NotListed);
         else if (!m.asked) r.line += kDot + tr(S::CameAlong);
         r.fresh = r.mod && !r.mod->elsewhere && installer::hasUpdate(*r.mod, m) && installer::of(m.id).phase != installer::Phase::Installing && !installer::clashes(*s.mods, *r.mod);
         r.broken = !library::whole(m);

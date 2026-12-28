@@ -187,3 +187,12 @@ TEST("files are replaced whole, and jobs run") {
     for (int i = 0; i < 300 && !jobs::idle(); i++) Sleep(10);
     CHECK(n == 50);
 }
+
+TEST("the list still names the mods that the store can't install") {
+    const auto l = list({mod("fine", version("1", "2026-12-01")), mod("setup", version("1", "2026-12-01", R"(,"installer":{"file":"a.exe"})")),
+                         mod("program", version("1", "2026-12-01") + "," + version("2", "2026-12-02", R"(,"installer":{"file":"a.exe"})")),
+                         mod("needs-setup", version("1", "2026-12-01"), R"(,"requires":[{"id":"setup"}])"),
+                         mod("retired", version("1", "2026-12-01", R"(,"available":false)"))});
+    CHECK(l && l->mods.size() == 1 && l->others == std::unordered_set<std::string>({"setup", "program", "needs-setup"}));
+    CHECK(l && side(*l, true)->others == l->others);
+}
