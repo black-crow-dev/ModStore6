@@ -24,8 +24,8 @@ quarter of the list for real, removes it again, and reports anything left behind
 
 It lists what the store installed and, apart from that, the `.dll` and `.asi` files that were put in by hand. Disabling a mod
 adds `.disabled` to the names of its `.dll` and `.asi` files, which is how Vodka and other managers do it too. With scripts, all
-of its files get it. A file put in by
-hand can be disabled as well, after a question; the store does nothing else with it.
+of its files get it. A file put in by hand can be disabled as well, after a question. The store does nothing else with it,
+unless the player lets the store [take it over](#mods-that-were-put-in-by-hand).
 
 ## Updates
 

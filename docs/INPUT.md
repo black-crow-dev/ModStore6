@@ -8,15 +8,16 @@ controllers for the game, though, because the window belongs to the same program
 - the pause menu's own "accept", as a last guard.
 
 A mod can answer for the game's input in Vodka's place, with a copy of the same code (Native Input does). Every module in
-the game's folder and the mods folders is therefore searched, not only `vodka.exe`. The other ports whose
-source is public answer with the same table.
+the game's folder and the mods folders is therefore searched, not only `vodka.exe`. The classic versions of the other ports
+whose source is public answer with the same table.
 
 When no module has such a table, the store follows the object the game itself asks for its input. The readings it gives out have
 the same functions in the same places, because the game calls them there. The store takes hold of the first one it sees.
 
-TEQUILA's native version has the table too, but gives the game its controllers without it. It uses the table only when a mod
-has put its own function where the game keeps `GameInputCreate`. So the store puts one there while it is open, which gives out
-TEQUILA's own object, and takes it back once no button is held any more. When a mod answers there already, it is left alone.
+The native versions of TEQUILA and VIctory Bogdy have the table too, but give the game its controllers without it. They use the
+table only when a mod has put its own function where the game keeps `GameInputCreate`. So the store puts one there while it is
+open, which gives out the port's own object, and takes it back once no button is held any more. When a mod answers there
+already, it is left alone.
 
 Darner's native version, and Suspect's, which is made from it, have no GameInput at all: they write what the controllers do
 straight into the game. When neither a table nor the game's own object is found, the store looks at the controllers where the

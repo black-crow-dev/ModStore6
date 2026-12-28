@@ -3,14 +3,16 @@
 ![Mod Store](images/cover.png)
 
 Browse, install and manage mods from the game's pause menu. One DLL for the `mods` folder of
-[Vodka](https://vodka.build) or [another port](docs/PORTS.md), and it needs no other mod.
+your port, and it needs no other mod.
 
-**An early version.** So far it has been tried in the game on Vodka only, and not by many people: make a copy of your `mods`
-folder and your saves first.
+Tested in the game on **Vodka** and **TEQUILA** (its classic version). It is also made to work on Vodka Continued, Larp,
+VIctory, Darner, Suspect and [others](docs/PORTS.md), but nobody has told us yet how it goes there. As with any mod, make a copy
+of your `mods` folder and your saves first.
 
-- **Discover, Categories, Search**: about 350 mods from [aVIary](https://github.com/CrumbleCode/aVIary)'s list, with pictures
+- **Discover, Categories, Search**: more than 450 mods from [aVIary](https://github.com/CrumbleCode/aVIary)'s list, with pictures
 - **Install** with one button; the mods it needs come along
-- **Installed**: update, disable, remove, or go back a version. Mods you put in by hand are listed too, and left alone
+- **Installed**: update, disable, remove, or go back a version. Mods you put in by hand are
+  listed too; the store only touches them if you ask it to
 - Mouse, keyboard and controller; English and Portuguese, following Windows
 
 | In the pause menu | A mod's page |
@@ -19,20 +21,31 @@ folder and your saves first.
 
 More pictures are in [images](images).
 
+## VISE or ViceHook? You choose
+
+Most mods need one of these two to run, and the two together can crash the game. Mod Store sorts that out for you:
+
+- **Pick one, once.** If you have neither, the store asks with the first mod that needs one, and gets it for you.
+- **Many mods run on both.** You aren't limited to those made for the one you picked. For the others, the store looks at the
+  mod's files before installing and tells you what may not work.
+- **Change with one button.** Your mods and their settings move along. If anything fails on the way, all goes back as it was.
+- **Never both at once.** The store doesn't turn on one next to the other, and warns you if both were put in by hand.
+
+How it works, and what was checked: [VISE and ViceHook](docs/VISE.md).
+
 ## Install it
 
 1. Close the game.
-2. Put `ModStore.dll` into the `mods` folder that already has your mods. For Vodka it is the one beside `vodka.exe`; for the
-   others, see [Ports](docs/PORTS.md#the-mods-folder).
+2. Put `ModStore.dll` into the `mods` folder that already has your mods. For Vodka and TEQUILA it is the one
+   beside the program; for the others, see [Ports](docs/PORTS.md#the-mods-folder).
 3. Start the game and open the pause menu: "Mod Store" is the last row. While the pause menu is open, the End key opens it
    too (change it in `mods\ModStore\settings.ini`).
 
 What you install, update, disable or remove takes effect when you restart the game. With ViceHook, its `.asi` mods and scripts
 can also be applied without a restart: the store shows a button for it.
 
-Many mods need VISE or ViceHook, which run them inside the game. If you have neither, the store asks which one you want with the
-first mod that needs one, and gets it for you. You can change between them later in **Installed**, and your mods go along. See
-[VISE and ViceHook](docs/VISE.md).
+When there is a new version of the store, a button at the top offers it. It is never put in without your yes, unless you
+[choose that](docs/UPDATES.md#for-players).
 
 It only works with the Xbox Series build 1.0.2.1 of the game. On any other it does nothing. The mod contains no game files.
 
@@ -45,6 +58,13 @@ folder. Mods that are still installed stay and go on working.
 
 `mods\ModStore\ModStore.log` says what the mod did, and `ModStore.previous.log` what it did the time before. If the game
 doesn't start after installing a mod, add `.disabled` to the name of that mod's `.dll` or `.asi` file in `mods`.
+
+Some browsers and antivirus programs warn about the download, because the file is new and has no paid signature. Get it only from
+the [releases](https://github.com/black-crow-dev/ModStore6/releases) here, or from Mod Store's pages on gta6-mods.fr and
+PortWatch. If yours says it is a virus, please open an issue with the name it gives.
+
+If the store doesn't show up or something else goes wrong, open an issue with `ModStore.log` and the name of your port. The
+store's version is next to its name.
 
 ## Build it
 

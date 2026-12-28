@@ -3,18 +3,28 @@
 All ports known so far run the same Xbox build of the game, so the pause menu row and everything else the store does inside
 the game is the same on each. They differ in how the game gets its input and where the mods folder is.
 
-| Port | State |
-|---|---|
-| Vodka | tried in the game |
-| Vodka Continued | made to work, **not tried in the game yet**. Its native version, which is off by default, loads no mods |
-| Larp (LarpCity, larp-more-better, Bandaid, Anachronic), TEQUILA, Yotikz, LimberDev, Hyperport, VCRR, Flint-VI, VIvid, VDL-FSR, VIgilante, Omega | made to work, **not tried in the game yet** |
-| VIctory, VIctory Bogdy, VIctory Suspect, ReVIve, Darner | made to work, **not tried in the game yet** |
-| Jaxe, Palmline, Kelvaroq, Clancy, Coroq, MiamiVice, ctavi, delphinium | made to work, **not tried in the game yet** |
-| Ports that load no mods, such as Vesper | can't work |
-| PengVIn | can't work: it is for Linux, and so are its mods |
+**Tested** means that the store was used in the game there. **Supported** means that it is made to work, from the port's public
+source or from what aVIary's list says, but nobody has tried it in the game yet.
+
+| Port | Classic version | Native version |
+|---|---|---|
+| Vodka | **tested** | |
+| TEQUILA | **tested** | supported |
+| Vodka Continued | supported | can't work: it loads no mods. It is off by default |
+| VIctory Bogdy, Darner, VIctory Suspect | supported | supported |
+| larp-more-better | supported | supported (since its 0.9) |
+| LarpCity, Bandaid, Anachronic | supported | |
+| VIctory, ReVIve | supported | |
+| Yotikz, LimberDev, Hyperport, VCRR, Flint-VI, VIvid, VDL-FSR, VIgilante, Omega | supported | |
+| Jaxe, Palmline, Kelvaroq, Clancy, Coroq, MiamiVice, ctavi, delphinium | supported | |
+| Ports that load no mods, such as Vesper | can't work | |
+| PengVIn | can't work: it is for Linux, and so are its mods | |
+
+An empty place means that we know of no such version. A native version makes a program of its own from the game; the port's
+launcher or settings say which one you use.
 
 On a port that isn't in this table the store tries the same, and says in its log that it doesn't know it. If it works or
-doesn't on yours, please open an issue with `ModStore.log`.
+doesn't on yours, please open an issue with `ModStore.log`. That goes for the supported ones too.
 
 ## What the store does differently
 
@@ -24,9 +34,8 @@ doesn't on yours, please open an issue with `ModStore.log`.
 - **Input.** There are several ways to hold it back from the game, see [Input](INPUT.md).
 - **`.asi` mods.** Larp loads these itself, also without ViceHook. ViceHook then leaves them alone, so a change to one that is
   loaded waits for a restart. A new one can still be [applied without a restart](APPLYING.md).
-- **Native versions.** TEQUILA, VIctory Bogdy, Darner, Suspect and larp-more-better (since 0.9) can make a program of their own
-  from the game. The game's addresses are the same, but its image is a little bigger. On most of them its controllers don't come
-  through the [usual table](INPUT.md).
+- **Native versions.** The game's addresses are the same, but its image is a little bigger. On most of them its controllers
+  don't come through the [usual table](INPUT.md).
 - **VISE next to a native version.** All but larp-more-better run it from the folder `native`. TEQUILA and Bogdy load VISE from
   beside `tequila.exe` or `bogdy.exe`, for both versions. Darner and Suspect load it from `native`, beside the game's program.
 - **The pause menu.** Some ports add a row for their own settings after the game's. Ours comes after it.

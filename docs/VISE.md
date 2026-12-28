@@ -119,6 +119,6 @@ whichever button was pressed. A mod that brings its own `ViceHook.dll` isn't ins
 
 ## Checked
 
-About 350 mods of the list, all but the largest, were installed for ViceHook, changed to VISE, compared with the same mods
+For 0.20.0, about 350 mods of the list, all but the largest, were installed for ViceHook, changed to VISE, compared with the same mods
 installed for VISE right away, changed back and removed, with nothing left behind. That says the files are right. It doesn't
 say that each mod works in the game.

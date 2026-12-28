@@ -1,1 +1,0 @@
-Works with the native versions of TEQUILA, VIctory Bogdy, Darner, Suspect and larp-more-better 0.9: there the store often didn't show up, and on some controller buttons and keys reached the game behind it. VISE is looked for in the right folder on TEQUILA and Bogdy. Vodka Continued, Suspect 3 and Coroq are known by name. The store shows its version next to its name.
