@@ -61,7 +61,7 @@ void draw(Screens& s, Ui& ui, const Row& row, const Rect& r) {
         if (!soon && library::applies(row.id) && reload::possible()) state.clear();   // the button above says it
     }
     else if (row.broken) { state = tr(S::Broken); ink = kWarn; }
-    else if (row.fresh) { state = tr(S::UpdateReady, {row.mod->newest().name}); ink = kGood; }
+    else if (row.fresh) { state = tr(row.mod->newest().direct ? S::UpdateDirect : S::UpdateReady, {row.mod->newest().name}); ink = kGood; }
     else if (row.disabled) { state = tr(S::DisabledWord); ink = kWarn; }
     if (!state.empty()) {
         const Style style{.size = 17, .color = ink, .weight = 600, .align = Align::Right, .lines = 3};
@@ -71,7 +71,7 @@ void draw(Screens& s, Ui& ui, const Row& row, const Rect& r) {
     float bx = r.right() - 20 - buttons;
     const float by = r.y + (kRow - 50) / 2;
     if (row.fresh && ui.button(id(row.id, 303), {bx, by, uw - 12, 50}, update, true)) {
-        if (installer::outline(*s.mods, *row.mod).mods.size() > 1) ask(s, ui, Dialog::Install, row.id);
+        if (row.mod->newest().direct || installer::outline(*s.mods, *row.mod).mods.size() > 1) ask(s, ui, Dialog::Install, row.id);
         else installer::install(*s.mods, *row.mod);
     }
     if (can && ui.button(id(row.id, 304), {bx, by, aw - 12, 50}, adopt)) ask(s, ui, Dialog::Install, row.mod->id);
@@ -114,7 +114,10 @@ void installed(Screens& s, Ui& ui, const Area& a) {
         const std::string all = tr(S::UpdateAll, {std::to_string(news.size())});
         ui.firstFocus(id("updateall"));
         if (ui.button(id("updateall"), {a.x, y, ui.buttonWidth(all, true), 52}, all, true, "\uE896"))
-            for (const Mod* m : news) installer::install(*s.mods, *m);
+            for (const Mod* m : news) {   // one that comes straight from its author gets its question
+                if (!m->newest().direct) installer::install(*s.mods, *m);
+                else if (s.dialog.kind == Dialog::None || m->id == "vicehook") ask(s, ui, Dialog::Install, m->id);
+            }
     }
     if (apply) {
         const std::string all = tr(S::ApplyAll, {std::to_string(ready)});

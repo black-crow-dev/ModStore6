@@ -41,6 +41,7 @@ Side sideOf(Screens& s, Base base, const std::string& id, bool has) {
     std::vector<std::string> counted;   // two can come from one download
     for (const Mod* x : all)
         if (std::find(counted.begin(), counted.end(), x->newest().sha256) == counted.end()) { counted.push_back(x->newest().sha256); o.size += x->newest().size; }
+    if (const std::string from = direct(all); !from.empty()) o.counts += "\n" + from;
     return o;
 }
 }  // namespace
@@ -67,7 +68,7 @@ void choose(Screens& s, Ui& ui) {
     const float words = c.measure(text, body, inner).h;
     float cards = 0;
     for (const Side& o : sides)
-        cards = std::max(cards, pad + 44 + c.measure(o.says, {.size = 19, .weight = 600, .lines = 4}, half - 2 * pad).h + 12 + c.measure(o.counts, {.size = 17, .lines = 4}, half - 2 * pad).h + 24 + 54 + pad);
+        cards = std::max(cards, pad + 44 + c.measure(o.says, {.size = 19, .weight = 600, .lines = 4}, half - 2 * pad).h + 12 + c.measure(o.counts, {.size = 17, .lines = 8}, half - 2 * pad).h + 24 + 54 + pad);
     const float h = 36 + 58 + words + 26 + cards + 28 + 54 + 36;
     c.fill({0, 0, c.width(), c.height()}, Color(0x05060A, 0.72f));
     const Rect box{(c.width() - w) / 2, (c.height() - h) / 2, w, h};
@@ -89,7 +90,7 @@ void choose(Screens& s, Ui& ui) {
         c.text({x, at, in, 36}, nameOf(o.base), {.size = 26, .color = o.can ? kText : kFaint, .weight = 700});
         at += 44;
         at += c.text({x, at, in, 0}, o.says, {.size = 19, .color = o.ink, .weight = 600, .lines = 4}).h + 12;
-        c.text({x, at, in, 0}, o.counts, {.size = 17, .color = kFaint, .lines = 4});
+        c.text({x, at, in, 0}, o.counts, {.size = 17, .color = kFaint, .lines = 8});
         const Rect button{x, card.bottom() - pad - 54, in, 54};
         const std::string label = tr(S::UseIt, {nameOf(o.base)}) + (o.size ? " (" + sizeText(o.size) + ")" : "");
         if (o.can) { if (ui.button(id("use", i), button, label)) chosen = &o; }

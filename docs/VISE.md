@@ -13,8 +13,8 @@ what was made for the other. The store takes no side. It shows all mods, asks on
 - **Installed** says what the mods run on, with a button to change. It also says when both are on, when both are off, when mods
   are still set up for the other one, and when the game didn't load VISE.
 
-VISE is the one from aVIary's list, checked like any other download. One that the player put in by hand is used as it is, and
-never replaced.
+VISE and ViceHook are the ones from aVIary's list, or [newer ones from their authors](#new-versions-straight-from-the-authors).
+A VISE that the player put in by hand is used as it is, and never replaced.
 
 ## Changing
 
@@ -125,3 +125,23 @@ whichever button was pressed. A mod that brings its own `ViceHook.dll` isn't ins
 For 0.20.0, about 350 mods of the list, all but the largest, were installed for ViceHook, changed to VISE, compared with the same mods
 installed for VISE right away, changed back and removed, with nothing left behind. That says the files are right. It doesn't
 say that each mod works in the game.
+
+## New versions straight from the authors
+
+Both change often, and it takes some hours until a new version is in the list. So after the list, the store asks GitHub for the
+latest release of these two, and offers the newer one of the two answers. It takes a few KB, only while the store is open.
+All other mods come from the list alone.
+
+| | Where | What has to fit |
+|---|---|---|
+| VISE | `letilav0/VISE` | `SHA256SUMS.txt`, signed by its author (minisign). Its key is in the store |
+| ViceHook | `0x000NULL/vicehook` | `vicehook-bundle.json`, its file for mod managers, and the fingerprint GitHub gives. There is no signature |
+
+- The store says that the version comes straight from its author and that aVIary hasn't checked it, and asks. Nothing is
+  updated by itself.
+- The files go where the list's rules for the version before say. If one of them isn't in the download, nothing is
+  changed, and the store goes back to the list's version.
+- Once the list has that version, or a newer one, the list counts. A version that the list has taken out isn't offered.
+- Without an answer from GitHub, or when something doesn't fit, it is the list's version, as for any mod.
+
+The code is in `src/store/official.cpp`.

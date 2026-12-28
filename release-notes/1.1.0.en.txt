@@ -1,0 +1,1 @@
+New versions of VISE and ViceHook come straight from their authors, without waiting for the mod list. The store asks before it installs one. Mod Store has an icon of its own in the pause menu.

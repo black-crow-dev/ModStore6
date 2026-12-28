@@ -90,6 +90,7 @@ void changeTo(Screens& s, ui::Ui& ui, Base base, const std::string& then = {}); 
 const char* nameOf(Base base);
 Base otherThan(Base base);
 bool canUse(const Screens& s, Base base);       // the store can put it here, or it is there
+std::string direct(const std::vector<const Mod*>& mods);   // says which of them come straight from their author, "" when none does
 
 // choose.cpp
 void choose(Screens& s, ui::Ui& ui);            // VISE or ViceHook, side by side

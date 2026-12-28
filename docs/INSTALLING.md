@@ -1,7 +1,7 @@
 # Installing and removing
 
 A mod is downloaded from its author's own page. Its size and SHA-256 fingerprint must be the ones in the signed list, or it
-isn't installed. Then it is unpacked in `ModStore\staging`, and only when every file is ready are they moved into place.
+isn't installed. (Only VISE and ViceHook can be [newer than the list](VISE.md#new-versions-straight-from-the-authors).) Then it is unpacked in `ModStore\staging`, and only when every file is ready are they moved into place.
 
 - The mods it needs are installed first. The store says which ones before it starts.
 - Changes apply when the game is restarted, or sooner [through ViceHook](APPLYING.md). Windows lets a loaded DLL be moved but not deleted, so old files go to

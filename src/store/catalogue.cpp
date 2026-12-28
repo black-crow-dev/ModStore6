@@ -111,6 +111,8 @@ bool readVersion(const json& j, Version& v, const Reads& how) {
             if (how.onVise && how.hook && k.starts_with("{mods}/")) v.keep.push_back(lower(k.substr(7)));   // where it stays in mods
         }
     v.changes = english(j, "changelog");
+    v.direct = j.value("direct", json()) == true;
+    if (v.direct) v.works = false;   // that was said of the version before
     return true;
 }
 
@@ -154,7 +156,7 @@ json part(const json& whole, const char* id, const char* name, const char* summa
                     if (r.is_object() && str(r, "to") == "{exe}/scripts/lib/") rules.push_back({{"from", str(r, "from")}, {"to", "{mods}/scripts/lib/"}});
             if (rules.empty()) continue;
             json one{{"version", str(v, "version")}, {"released", str(v, "released")}, {"install", rules}};
-            for (const char* key : {"asset", "available"})
+            for (const char* key : {"asset", "available", "direct"})
                 if (v.contains(key)) one[key] = v[key];
             if (const auto a = v.find("available"); (a == v.end() || *a != false) && str(v, "released") >= date) {
                 if (str(v, "released") > date || compareVersions(str(v, "version"), newest) > 0) newest = str(v, "version");
@@ -218,7 +220,7 @@ bool readMod(const json& j, Mod& m, bool onVise, const std::unordered_set<std::s
     for (size_t i = 0; i < order.size() && m.versions.size() < 5; i++) {
         Version v;
         if (readVersion(*order[i], v, how)) m.versions.push_back(std::move(v));
-        else if (i == 0) return false;
+        else if (m.versions.empty() && order[i]->value("direct", json()) != true) return false;
     }
     if (m.versions.empty() || (m.vise && !onVise && !throughHook(m, *order[0]))) return false;
     if (onVise && !itself) {   // VISE has a ViceHook of its own for those that ask for that
@@ -376,6 +378,39 @@ void fill(Catalogue& list, const json& mods, const std::unordered_set<std::strin
     for (Mod& m : all)
         if (fine(m.id)) list.mods.push_back(m);
 }
+// A version that its author has and the list hasn't, as the list would say it: like the newest one there, whose rules it follows.
+void addNewer(json& mods, const official::Release& r) {
+    for (json& m : mods) {
+        if (!m.is_object() || str(m, "id") != r.id || !m.contains("versions") || !m["versions"].is_array()) continue;
+        const json* last = nullptr;
+        for (const json& v : m["versions"]) {
+            if (!v.is_object()) continue;
+            if (compareVersions(str(v, "version"), r.version) >= 0) return;   // the list knows it, or has taken it out
+            if (v.contains("available") && v["available"] == false) continue;
+            if (!last || compareVersions(str(v, "version"), str(*last, "version")) > 0) last = &v;
+        }
+        if (!last || !last->contains("install") || !(*last)["install"].is_array()) return;
+        json next = *last;
+        const std::string old = str(*last, "version");
+        if (old.empty()) return;
+        for (json& rule : next["install"]) {
+            if (!rule.is_object()) return;
+            std::string from = str(rule, "from");
+            for (size_t i = 0; (i = from.find(old, i)) != std::string::npos; i += r.version.size()) from.replace(i, old.size(), r.version);
+            rule["from"] = from;
+        }
+        for (const auto& [from, to] : r.files)
+            if (std::none_of(next["install"].begin(), next["install"].end(), [&](const json& rule) { return lower(str(rule, "from")) == lower(from); }))
+                next["install"].push_back({{"from", from}, {"to", "{mods}/" + to}});
+        next["version"] = r.version;
+        next["released"] = std::max(r.released, str(*last, "released"));   // the order goes by date first
+        next["asset"] = {{"url", r.url}, {"sha256", r.sha256}, {"size", r.size}};
+        next["changelog"] = {{"en", r.changes}};
+        next["direct"] = true;
+        m["versions"].push_back(std::move(next));
+        return;
+    }
+}
 void index(Catalogue& list) {
     for (size_t i = 0; i < list.mods.size(); i++) list.index.emplace(list.mods[i].id, i);
 }
@@ -388,10 +423,11 @@ void lend(Catalogue& to, const Catalogue& from, size_t count) {   // what only r
 }
 }  // namespace
 
-std::shared_ptr<const Catalogue> parse(std::string_view text, std::string& error) {
-    const json j = json::parse(text, nullptr, false);
+std::shared_ptr<const Catalogue> parse(std::string_view text, std::string& error, const std::vector<official::Release>& newer) {
+    json j = json::parse(text, nullptr, false);
     if (!j.is_object() || !j.contains("mods") || !j["mods"].is_array()) { error = "it is not a list of mods"; return nullptr; }
     if (number(j, "schema") != 1) { error = "it is in a newer format; the store needs an update"; return nullptr; }
+    for (const official::Release& r : newer) addNewer(j["mods"], r);
     std::unordered_map<std::string, std::string> least;
     const std::unordered_set<std::string> hooked = onHook(j["mods"], least);
     auto both = std::make_shared<Both>();

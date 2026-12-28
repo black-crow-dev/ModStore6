@@ -184,6 +184,7 @@ Lang systemLang();
     T(ErrorFingerprint, "The file isn't the one that was checked for the list, so it wasn't installed. The author may have just changed it; try again later.", "O arquivo não é o que foi verificado para a lista, por isso não foi instalado. O autor pode ter acabado de mudá-lo; tente mais tarde.") \
     T(ErrorSpace, "There isn't enough free space on the disk.", "Não há espaço livre suficiente no disco.") \
     T(ErrorWrite, "The files couldn't be written to the mods folder.", "Não foi possível gravar os arquivos na pasta mods.") \
+    T(ErrorDirect, "This version isn't put together as expected. The store goes back to the one in aVIary's list.", "Esta versão não está organizada como esperado. A loja volta para a da lista do aVIary.") \
     T(ErrorPackage, "The download isn't put together the way the list says.", "O pacote baixado não está organizado como a lista diz.") \
     T(ErrorUnpack, "The download couldn't be unpacked.", "Não foi possível descompactar o arquivo baixado.") \
     T(ErrorPlace, "There is a folder where this file should go: {0}", "Existe uma pasta onde este arquivo deveria ficar: {0}") \
@@ -191,8 +192,11 @@ Lang systemLang();
     T(Broken, "Renamed or deleted outside the store. Remove it and install it again to repair it.", "Renomeado ou apagado fora da loja. Remova e instale de novo para consertar.") \
     T(Update, "Update", "Atualizar") \
     T(UpdateTo, "Update to {0} ({1})", "Atualizar para {0} ({1})") \
+    T(AskUpdate, "Update {0}?", "Atualizar {0}?") \
     T(UpdateAll, "Update all ({0})", "Atualizar todos ({0})") \
     T(UpdateReady, "Version {0} is out", "Saiu a versão {0}") \
+    T(UpdateDirect, "Version {0} is out, straight from its author", "Saiu a versão {0}, direto do autor") \
+    T(Direct, "{0} comes straight from its author. aVIary hasn't checked this version yet.", "O {0} vem direto do autor. O aVIary ainda não conferiu esta versão.") \
     T(SelfOut, "Mod Store {0} is out", "Mod Store {0} disponível") \
     T(SelfReady, "Mod Store {0} is ready", "Mod Store {0} pronta") \
     T(SelfRestart, "It is installed. Restart the game to use it.", "Já está instalada. Reinicie o jogo para usar.") \

@@ -1,8 +1,11 @@
 #include "core/hash.h"
 #include <windows.h>
 #include <bcrypt.h>
+#include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include "monocypher-ed25519.h"
+#include "monocypher.h"
 
 namespace ms::hash {
 Sha256::Sha256() {
@@ -76,5 +79,29 @@ bool ed25519(std::string_view message, std::string_view signature64, std::string
     const auto signature = base64(signature64), key = base64(publicKey64);
     return signature && signature->size() == 64 && key && key->size() == 32 &&
            crypto_ed25519_check(signature->data(), key->data(), reinterpret_cast<const uint8_t*>(message.data()), message.size()) == 0;
+}
+
+// Four lines: a comment, the signature, the signed comment, and a signature of the first signature with that comment.
+bool minisign(std::string_view message, std::string_view file, std::string_view publicKey64, std::string& comment) {
+    std::string_view lines[4];
+    for (std::string_view& line : lines) {
+        line = file.substr(0, file.find('\n'));
+        file.remove_prefix(std::min(line.size() + 1, file.size()));
+        if (line.ends_with('\r')) line.remove_suffix(1);
+    }
+    constexpr std::string_view kSays = "trusted comment: ";
+    const auto key = base64(publicKey64), signature = base64(lines[1]), second = base64(lines[3]);
+    if (!key || key->size() != 42 || !signature || signature->size() != 74 || !second || second->size() != 64 || !lines[2].starts_with(kSays)) return false;
+    // Both begin with the method and the key's number. "ED" signs the message's BLAKE2b hash, which is what minisign does now.
+    if (memcmp(key->data(), "Ed", 2) != 0 || memcmp(signature->data(), "ED", 2) != 0 || memcmp(key->data() + 2, signature->data() + 2, 8) != 0) return false;
+    uint8_t digest[64];
+    crypto_blake2b(digest, sizeof digest, reinterpret_cast<const uint8_t*>(message.data()), message.size());
+    if (crypto_ed25519_check(signature->data() + 10, key->data() + 10, digest, sizeof digest) != 0) return false;
+    const std::string_view said = lines[2].substr(kSays.size());
+    std::vector<uint8_t> both(signature->begin() + 10, signature->end());
+    both.insert(both.end(), said.begin(), said.end());
+    if (crypto_ed25519_check(second->data(), key->data() + 10, both.data(), both.size()) != 0) return false;
+    comment = said;
+    return true;
 }
 }  // namespace ms::hash
