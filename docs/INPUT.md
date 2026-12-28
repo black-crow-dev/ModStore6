@@ -18,6 +18,12 @@ TEQUILA's native version has the table too, but gives the game its controllers w
 has put its own function where the game keeps `GameInputCreate`. So the store puts one there while it is open, which gives out
 TEQUILA's own object, and takes it back once no button is held any more. When a mod answers there already, it is left alone.
 
+Darner's native version, and Suspect's, which is made from it, have no GameInput at all: they write what the controllers do
+straight into the game. When neither a table nor the game's own object is found, the store looks at the controllers where the
+game has just read them (the call at `0xA1C281`, once a frame), and takes from there what the game must not see. The port is
+told meanwhile that no window is in front, so it reads neither the keyboard nor the mouse. The same place would do for every
+port, but where the other ways work, this one is left out.
+
 Vodka also turns keys into controller buttons for the game: Backspace is B, W moves the stick. Native Input does the same with
 the player's own bindings. The store reads the controller from the same place, so while a key or a mouse button is down, and a
 quarter of a second after, it pays no attention to the controller. Otherwise typing would press its buttons.

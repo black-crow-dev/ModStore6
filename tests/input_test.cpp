@@ -163,6 +163,68 @@ TEST("a port that answers in another shape is reached through the game's own obj
     g_otherDown = false;
 }
 
+namespace {
+// As much of the game as reads its controllers: the call, the step it goes to, and the four objects the step fills.
+constexpr uintptr_t kCall = 0xA1C281, kStep = 0x7A40F0, kReadOne = 0x7A4150, kPads[] = {0x9AB1CE0, 0x9AB2190, 0x9AB2640, 0x9AB2AF0};
+uint8_t* g_game;
+uint32_t g_bits[4];
+float g_down;
+uint32_t& bits(int i) { return *reinterpret_cast<uint32_t*>(g_game + kPads[i] + 0x30); }
+float* levels(int i) { return reinterpret_cast<float*>(g_game + kPads[i] + 0x38); }   // two sticks, then a pressure for each button
+void portReads() {   // a port without GameInput
+    for (int i = 0; i < 4; i++) {
+        *reinterpret_cast<uint32_t*>(g_game + kPads[i] + 0x34) = bits(i);
+        bits(i) = g_bits[i];
+        levels(i)[1] = i == 2 ? g_down : 0;
+        for (int b = 0; b < 16; b++) levels(i)[4 + b] = g_bits[i] >> b & 1 ? 1.f : 0.f;
+    }
+}
+void jump(uintptr_t at, const void* to) {
+    const uint8_t code[6] = {0xFF, 0x25, 0, 0, 0, 0};
+    memcpy(g_game + at, code, 6);
+    memcpy(g_game + at + 6, &to, 8);
+}
+void frame() { reinterpret_cast<void (*)()>(g_game + kCall - 4)(); }
+}  // namespace
+
+TEST("a port without GameInput: the controllers are held back where the game reads them") {
+    g_game = static_cast<uint8_t*>(VirtualAlloc(nullptr, 0x9AC0000, MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+    for (const uintptr_t page : {0x7A4000, 0xA1C000, 0x9AB1000, 0x9AB2000}) CHECK(VirtualAlloc(g_game + page, 0x1000, MEM_COMMIT, PAGE_EXECUTE_READWRITE));
+    const uint8_t around[13] = {0x48, 0x83, 0xEC, 0x28, 0xE8, 0x6A, 0x7E, 0xD8, 0xFF, 0x48, 0x83, 0xC4, 0x28};   // the game's own bytes
+    memcpy(g_game + kCall - 4, around, sizeof around);
+    g_game[kCall - 4 + sizeof around] = 0xC3;
+    jump(kStep, F(portReads));
+    jump(kReadOne, F(portReads));
+    frame();
+    const HWND inFront = GetForegroundWindow();
+    CHECK(!input_block::atStep(0) && input_block::atStep(reinterpret_cast<uintptr_t>(g_game)) && input_block::atStep(0));
+
+    g_bits[1] = 1u << 6 | 1u << 12;   // A and Up, on the second controller
+    g_down = 0.5f;
+    frame();
+    input_block::Pad seen{};
+    CHECK(bits(1) == g_bits[1] && levels(1)[4 + 6] == 1.f && levels(2)[1] == 0.5f);
+    CHECK(input_block::lastPad(seen) && seen.buttons == (input_block::A | input_block::Up) && seen.leftY == -0.5f);
+    input_block::set(true);
+    frame();
+    CHECK(bits(1) == 0 && levels(1)[4 + 6] == 0 && levels(2)[1] == 0 && !GetForegroundWindow());
+    CHECK(input_block::lastPad(seen) && seen.buttons == (input_block::A | input_block::Up) && seen.leftY == -0.5f);
+    input_block::set(false);
+    g_bits[1] |= 1u << 5;             // A is still held, B is new
+    frame();
+    CHECK(bits(1) == 1u << 5 && levels(1)[4 + 6] == 0 && levels(1)[4 + 5] == 1.f && levels(2)[1] == 0.5f);
+    g_bits[1] = 0;
+    frame();
+    g_bits[1] = 1u << 6;
+    frame();
+    CHECK(bits(1) == 1u << 6 && levels(1)[4 + 6] == 1.f);
+    Sleep(260);
+    CHECK(!inFront || GetForegroundWindow());
+    g_bits[1] = 0;
+    g_down = 0;
+    frame();
+}
+
 TEST("texts: accents, case and values") {
     CHECK(lower("Câmera AÇÃO É") == "camera acao e");
     CHECK(narrow(wide("ação 🎮")) == "ação 🎮");

@@ -21,7 +21,7 @@ doesn't on yours, please open an issue with `ModStore.log`.
 - **Marks.** The list says for each port whether a mod works. The store uses those of the port that runs it. LarpCity,
   larp-more-better, Bandaid and Anachronic have the same program name, so the marks of all count; when they disagree, the store
   says nothing. Vodka Continued goes by Vodka's marks too.
-- **Input.** There are two ways to hold it back from the game, see [Input](INPUT.md).
+- **Input.** There are several ways to hold it back from the game, see [Input](INPUT.md).
 - **`.asi` mods.** Larp loads these itself, also without ViceHook. ViceHook then leaves them alone, so a change to one that is
   loaded waits for a restart. A new one can still be [applied without a restart](APPLYING.md).
 - **Native versions.** TEQUILA, VIctory Bogdy, Darner, Suspect and larp-more-better (since 0.9) can make a program of their own

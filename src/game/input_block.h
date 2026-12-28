@@ -13,6 +13,8 @@ bool follow(void* input);   // the other way in, from the game's own IGameInput:
 // asks its own IGameInput only when somebody else has answered for it. `create` is where the game keeps GameInputCreate: while
 // the store is open an answer of ours stands there, which gives out the port's object.
 bool stepIn(uintptr_t* create);
+// For a port without any GameInput: where the game itself reads its controllers. install() does this when nothing else is found.
+bool atStep(uintptr_t gameBase);
 void settle();              // now and then while the store is closed: takes that back once no button is held any more
 void set(bool on);          // what is held when it goes off stays hidden from the game until it is let go
 void heartbeat();           // while on, at least once a second: if the store hangs, the game gets its input back

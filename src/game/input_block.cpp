@@ -14,6 +14,7 @@
 #include "game/game.h"
 #include "game/hook.h"
 #include "game/memory.h"
+#include "game/pad_step.h"
 
 // The way in comes from Vice Patch (HexAbyss, MIT); see THIRD-PARTY.md.
 //
@@ -24,6 +25,9 @@
 //
 // When nothing has that shape, the game's own object is followed instead: the readings it gives out have the same functions
 // in the same places, whoever made them, because the game calls them there.
+//
+// A port can also have no GameInput at all, and give the game its controllers and keys directly (Darner's native version).
+// Then the controllers are looked at where the game has just read them, and the port is told that no window is in front.
 namespace ms::input_block {
 namespace {
 constexpr int kEntries = 25, kKeyCount = 14, kKeyState = 15, kPadState = 22, kMaxTables = 4;
@@ -38,6 +42,9 @@ struct Table { uintptr_t* at; KeyCountFn keyCount; KeyStateFn keyState; PadState
 Table g_tables[kMaxTables];
 std::atomic<int> g_count;
 AsyncKeyFn g_asyncKey;
+using FrontFn = HWND(WINAPI*)();
+FrontFn g_front;
+bool g_stepped;
 
 std::atomic<bool> g_on;
 std::atomic<ULONGLONG> g_beat, g_keysUntil;   // keysUntil: the keyboard stays hidden a moment longer
@@ -58,23 +65,30 @@ const Table* tableOf(void* reading) {
 
 uint32_t keyCount(void* reading) { return keysHidden() ? 0 : tableOf(reading)->keyCount(reading); }
 uint32_t keyState(void* reading, uint32_t room, void* keys) { return keysHidden() ? 0 : tableOf(reading)->keyState(reading, room, keys); }
-bool padState(void* reading, Pad* pad) {
-    if (!tableOf(reading)->padState(reading, pad)) return false;
-    if (!pad) return true;
+// Keeps what the controllers do for the store, and takes from it what the game must not see. True when that is everything.
+bool pass(Pad& pad) {
     AcquireSRWLockExclusive(&g_lock);
-    g_seen = *pad;
+    g_seen = pad;
     g_seenAt = GetTickCount64();
     ReleaseSRWLockExclusive(&g_lock);
     if (on()) {
-        g_heldBack = pad->buttons;
-        *pad = {};
-    } else if (g_heldBack) {
-        g_heldBack &= pad->buttons;
-        pad->buttons &= ~g_heldBack;
+        g_heldBack = pad.buttons;
+        pad = {};
+        return true;
     }
+    if (g_heldBack) {
+        g_heldBack &= pad.buttons;
+        pad.buttons &= ~g_heldBack;
+    }
+    return false;
+}
+bool padState(void* reading, Pad* pad) {
+    if (!tableOf(reading)->padState(reading, pad)) return false;
+    if (pad) pass(*pad);
     return true;
 }
 SHORT WINAPI asyncKey(int key) { return keysHidden() ? 0 : g_asyncKey(key); }
+HWND WINAPI front() { return keysHidden() ? nullptr : g_front(); }
 
 // The game's object: which of its functions give a reading, and the originals.
 using ReadingFn = HRESULT (*)(void* self, uint32_t kind, void* device, void** reading);
@@ -158,17 +172,20 @@ bool exchange(uintptr_t* slot, uintptr_t from, uintptr_t to) {
     return done;
 }
 
-// Mouse buttons and hotkeys are asked for with GetAsyncKeyState: the module's own calls get "nothing is pressed".
-bool hideAsyncKeys(uintptr_t base) {
-    const auto real = reinterpret_cast<uintptr_t>(g_asyncKey);
+// The module's own calls of a function of Windows go to ours.
+bool divert(uintptr_t base, uintptr_t real, uintptr_t ours) {
     const IMAGE_DATA_DIRECTORY& imports = headers(base)->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
     bool done = false;
     if (!imports.VirtualAddress) return false;
     for (auto* d = reinterpret_cast<const IMAGE_IMPORT_DESCRIPTOR*>(base + imports.VirtualAddress); d->Name; d++)
         for (auto* slot = reinterpret_cast<uintptr_t*>(base + d->FirstThunk); *slot; slot++)
-            if (*slot == real) done = put(slot, reinterpret_cast<uintptr_t>(&asyncKey)) || done;
+            if (*slot == real) done = put(slot, ours) || done;
     return done;
 }
+// Mouse buttons and hotkeys are asked for with GetAsyncKeyState: it says that nothing is pressed.
+bool hideAsyncKeys(uintptr_t base) { return divert(base, reinterpret_cast<uintptr_t>(g_asyncKey), reinterpret_cast<uintptr_t>(&asyncKey)); }
+// A port takes the store's window for the game's, as both are of one program. Behind another window it reads no keys and no mouse.
+bool hideFront(uintptr_t base) { return divert(base, reinterpret_cast<uintptr_t>(g_front), reinterpret_cast<uintptr_t>(&front)); }
 
 // The program's folder, and the folders for mods: Larp also has one beside the program's folder, and one for the Windows user.
 std::vector<std::wstring> placesToLook() {
@@ -244,10 +261,21 @@ void settle() {
     exchange(g_create, reinterpret_cast<uintptr_t>(&create), reinterpret_cast<uintptr_t>(g_realCreate));
 }
 
+bool atStep(uintptr_t gameBase) {
+    if (g_stepped || !pad_step::install(gameBase, pass)) return g_stepped;
+    g_asyncKey = reinterpret_cast<AsyncKeyFn>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetAsyncKeyState"));
+    g_front = reinterpret_cast<FrontFn>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetForegroundWindow"));
+    const uintptr_t code = pad_step::giver(gameBase), port = code ? moduleOf(code) : 0;
+    const uintptr_t module = port ? port : reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+    const bool keys = hideAsyncKeys(module), window = hideFront(module);
+    log("input: the controllers are held back where the game reads them%s", keys && window ? ", the keys and the mouse in the port" : keys ? ", with the keys" : "; the keys are not");
+    return g_stepped = true;
+}
+
 int tablesIn(void* module) { return findTablesGuarded(reinterpret_cast<uintptr_t>(module), nullptr, 0); }
 
 int install() {
-    if (g_count || g_giver[0]) return g_count;
+    if (g_count || g_giver[0] || g_stepped) return g_count;
     g_asyncKey = reinterpret_cast<AsyncKeyFn>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetAsyncKeyState"));
     const std::vector<std::wstring> places = placesToLook();
     HMODULE modules[1024];
@@ -266,7 +294,9 @@ int install() {
         log("input: %ls: %s%s", std::filesystem::path(path).filename().c_str(), ok ? "held back while the store is open" : "could not be changed", keys ? ", with its mouse buttons and hotkeys" : "");
     }
     if (g_count && stepIn(game::inputCreate())) log("input: the game is the program itself; its controllers are held back by way of GameInput");
-    if (!g_count) log(follow(game::input()) ? "input: found through the game's own object" : "input: no source of the game's input was found; buttons will reach the game behind the store");
+    if (g_count) return g_count;
+    if (follow(game::input())) log("input: found through the game's own object");
+    else if (!atStep(game::base())) log("input: no source of the game's input was found; buttons will reach the game behind the store");
     return g_count;
 }
 

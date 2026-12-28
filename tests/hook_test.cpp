@@ -103,6 +103,11 @@ TEST("every hook fits the player's game file, and leaves what other mods look at
         for (const uintptr_t changed : places) CHECK(changed < start || changed >= start + 48);
     // A call's distance and the 8 bytes inside the reader are each written in one go, which only works inside a cache line.
     for (const uintptr_t rva : places) CHECK(rva % 64 <= (rva == 0x4062643 ? 56u : 60u));
+    // Where the controllers are read, for ports without GameInput: the call, and the four objects in the order they are read.
+    const auto far32 = [&](uintptr_t rva) { int32_t v; memcpy(&v, reinterpret_cast<const void*>(base + rva), 4); return rva + 4 + v; };
+    CHECK(*reinterpret_cast<const uint8_t*>(base + 0xA1C281) == 0xE8 && far32(0xA1C282) == 0x7A40F0 && 0xA1C282 % 64 <= 60);
+    CHECK(far32(0x7A40FE) == 0x9AB1CE0 && far32(0x7A4111) == 0x9AB2190 && far32(0x7A4124) == 0x9AB2640 && far32(0x7A4137) == 0x9AB2AF0);
+    CHECK(!hook::leadsTo(base + 0x7A4150));   // the game's own; a port that has its own puts a jump here
 }
 
 TEST("the source of the game's input is found in the player's own Vodka and mods") {

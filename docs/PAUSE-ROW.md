@@ -19,6 +19,8 @@ function's start. It changes five places instead (`src/game/hook.h`):
 | `0x22BEDEA`, the only call to the input router | the press on the row |
 | `0xC3F5FB`, `0x375D28C`, the two calls to the text lookup | the row's text |
 
+On a port that has no GameInput there is a sixth, `0xA1C281`, see [Input](INPUT.md).
+
 What follows from that:
 
 - it doesn't matter which mod starts first, and a hook of another mod at the start of these functions always runs;

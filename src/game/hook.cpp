@@ -184,6 +184,11 @@ bool callable(uintptr_t at, const uint8_t* code, size_t size) {
     return size <= sizeof seen && memory::copy(seen, at, sizeof seen) && (memcmp(seen, code, size) == 0 || jumpTarget(at, seen));
 }
 
+uintptr_t leadsTo(uintptr_t at) {
+    uint8_t seen[14];
+    return memory::copy(seen, at, sizeof seen) ? jumpTarget(at, seen) : 0;
+}
+
 bool inPlugin(const void* code) {
     HMODULE m = nullptr;
     wchar_t path[1024];
