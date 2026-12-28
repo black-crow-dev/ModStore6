@@ -5,6 +5,7 @@
 #include "core/log.h"
 #include "game/hook.h"
 #include "game/icon.h"
+#include "game/memory.h"
 #include "game/text.h"
 
 // The method, the addresses and the layouts come from Vice Patch (HexAbyss, MIT); see THIRD-PARTY.md.
@@ -15,30 +16,29 @@ namespace {
 constexpr uintptr_t kAttach = 0x57E5AB0, kAttachCall = 0x57E575D, kRoute = 0x22BEE30, kRouteCall = 0x22BEDEA, kReading = 0x4062643;
 constexpr uint8_t kReadingCode[8] = {0x44, 0x8A, 0x70, 0x1D, 0x41, 0x80, 0xFE, 0x09};
 // Functions that are only called, and their first bytes.
-constexpr uintptr_t kIsPanel = 0x593240, kAttribute = 0x44FDF0, kCopy = 0x40786E0, kInsertAfter = 0x4FB59E0;
+constexpr uintptr_t kIsPanel = 0x593240, kAttribute = 0x44FDF0, kCopy = 0x40786E0, kInsertAfter = 0x4FB59E0,
+                    kIsFocused = 0xC80C60;
 constexpr uint8_t kIsPanelCode[] = {0x56, 0x57, 0x48, 0x83, 0xEC, 0x28, 0x48, 0x8D, 0x7C, 0x24, 0x24};
 constexpr uint8_t kAttributeCode[] = {0x48, 0x83, 0xC1, 0x08, 0xE9};
 constexpr uint8_t kCopyCode[] = {0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x20};
 constexpr uint8_t kInsertCode[] = {0x56, 0x57, 0x48, 0x83, 0xEC, 0x28, 0x48, 0x39, 0xCA};
+constexpr uint8_t kIsFocusedCode[] = {0x56, 0x57, 0x48, 0x83, 0xEC, 0x38, 0x48, 0x89, 0xCE, 0xE8};
 
 // Kinds of widget, told by their method tables.
 constexpr uintptr_t kRowKind = 0x6310470, kTextKind = 0x61A2C90, kTextKind2 = 0x61A38E0, kIconKind = 0x619DBA0,
-                    kHighlightKind = 0x61A0F90, kAcceptEvent = 0x6318160;
+                    kAcceptEvent = 0x6318160;
 // A layout source: a tree of elements read before the widgets are made.
 constexpr size_t kFirstChild = 0x48, kNextSibling = 0x30, kParent = 0x28, kFlags = 0x1A, kBytes = 0x50, kBytesUsed = 0x58, kBytesRoom = 0x5C;
 // A widget.
-constexpr size_t kChildCount = 0x16C, kChildren = 0x170, kLabel = 0x198, kResolved = 0x190, kStyle = 0x148, kStyleKey = 0x12C,
-                 kTextureSet = 0x188, kTexture = 0x190;
+constexpr size_t kChildCount = 0x16C, kChildren = 0x170, kLabel = 0x198, kResolved = 0x190, kStyle = 0x148, kTextureSet = 0x188, kTexture = 0x190;
 constexpr LONG kSelectedLook = 0x2000;
 
 constexpr uint32_t kSettingsLabel = 0x2226FB22;
-// The game's own rows, in their order; the third is Store. The labels are the same in every language.
-constexpr uint32_t kGameLabels[] = {0x8860E613, 0xA08ABCF1, 0x487E79D9, 0x0D50921B, 0x343AA933, kSettingsLabel};
 constexpr uint64_t kIconSet = 0xF12C8D5E71C5119B;
 constexpr uint32_t kSettingsIcon[2] = {0xEEEF2841, 0xB832F9A3}, kStoreIcon[2] = {0xFC40FF6E, 0x803C5B31};   // plain, selected
 constexpr char kMark[] = "~MS";   // the end of our copy's name; tells it from every other row
 constexpr int kGameRows = 6;
-// What the layout calls the game's rows, in the same order.
+// What the layout calls the game's rows, in their order.
 constexpr const char* kGameNames[] = {"PREFAB_List_Item_Map", "PREFAB_List_Item_Game", "PREFAB_List_Item_Offers",
                                       "PREFAB_List_Item_Help", "PREFAB_List_Item_PhotoMode", "PREFAB_List_Item_Settings"};
 
@@ -48,6 +48,7 @@ using PanelFn = void* (*)(void*);
 using AttributeFn = void* (*)(void*, const char*);
 using CopyFn = void* (*)(void*);
 using InsertFn = void (*)(void*, void*);
+using FocusedFn = bool (*)(void*);
 
 uintptr_t g_base;
 AttachFn g_attach;
@@ -56,12 +57,13 @@ PanelFn g_isPanel;
 AttributeFn g_attribute;
 CopyFn g_copy;
 InsertFn g_insertAfter;
+FocusedFn g_isFocused;
 void (*g_pressed)();
 
 std::atomic<bool> g_holdAccept;
 std::atomic<bool> g_on;             // off after a fault: from then on the pause menu is left as the game makes it
 std::atomic<int> g_attachesToLook;  // the widgets follow their source within a few attaches
-std::atomic<void*> g_list;          // the pause list built last
+std::atomic<void*> g_ours;          // our row in the menu built last
 
 template <class T> T& at(void* object, size_t offset) { return *reinterpret_cast<T*>(static_cast<char*>(object) + offset); }
 
@@ -171,19 +173,6 @@ bool shows(void* row, uint32_t label) {
     return each(row, 0, visit);
 }
 
-// Which of the game's own rows this is; -1 for a row of a mod.
-int gameRow(void* row) {
-    int which = -1;
-    auto visit = [&which](void* w) {
-        if (kind(w) != kTextKind && kind(w) != kTextKind2) return false;
-        for (int i = 0; i < kGameRows; i++)
-            if (at<uint32_t>(w, kLabel) == kGameLabels[i]) which = i;
-        return which >= 0;
-    };
-    each(row, 0, visit);
-    return which;
-}
-
 void* findList(void* widget, int depth, int& looked) {
     if (!widget || depth > 32 || ++looked > 4096 || !g_isPanel(widget)) return nullptr;
     const uint32_t n = at<uint32_t>(widget, kChildCount);
@@ -203,7 +192,7 @@ void* findList(void* widget, int depth, int& looked) {
 }
 
 // Our copy is the last row that still says Settings; the game's own comes before it.
-void dress(void* list) {
+void* dress(void* list) {
     const uint32_t n = at<uint32_t>(list, kChildCount);
     void** children = at<void**>(list, kChildren);
     void* ours = nullptr;
@@ -215,7 +204,7 @@ void dress(void* list) {
         }
     if (settings < 2) {
         log("pause row: the row did not reach the menu (%u entries, %d of them Settings)", n, settings);
-        return;
+        return nullptr;
     }
     const bool own = icon::ready();   // else the game's icon for its Store
     auto visit = [own](void* w) {
@@ -236,38 +225,28 @@ void dress(void* list) {
     each(ours, 0, visit);
     InterlockedAnd(&at<LONG>(ours, kStyle), ~kSelectedLook);   // a copy may start with the selected look
     log("pause row: in the menu, %u entries, with %s icon", n, own ? "its own" : "the game's Store");
+    return ours;
 }
 
-// A row's first child is its highlight bar. The bars of rows that aren't selected all have one style; the selected one's
-// differs. Only the game's own rows are compared: a row of another mod may have a look of its own. Not all six have to be
-// there: Remove Store takes one out.
-bool styleOf(void* row, uint32_t& style) {
-    if (!isRow(row) || at<uint32_t>(row, kChildCount) < 1) return false;
-    void** children = at<void**>(row, kChildren);
-    if (!children || !children[0] || kind(children[0]) != kHighlightKind) return false;
-    style = at<uint32_t>(children[0], kStyleKey);
-    return true;
-}
+// The game itself knows which row has the focus, and is asked about ours alone. How rows look says nothing: another mod can
+// leave one of the game's rows lit, and a press that isn't taken here opens Settings, which our row is a copy of.
 bool ourRowIsSelected() {
-    void* list = g_list;
-    if (!list || !g_isPanel(list)) return false;
-    const uint32_t n = at<uint32_t>(list, kChildCount);
-    void** children = at<void**>(list, kChildren);
-    if (!children || n < 3 || n > 64) return false;
-    uint32_t plain = 0, ours = 0, seen = 0;   // seen: one bit for each of the game's rows
-    int rows = 0;
-    bool found = false;
-    for (uint32_t i = 0; i < n; i++) {
-        uint32_t style;
-        if (!styleOf(children[i], style)) continue;
-        if (shows(children[i], text::kRow)) { ours = style; found = true; continue; }
-        const int which = gameRow(children[i]);
-        if (which < 0 || (seen & (1u << which))) continue;   // the second Settings is a copy that a mod made
-        seen |= 1u << which;
-        if (rows++ == 0) plain = style;
-        else if (style != plain) return false;   // one of the game's rows is the selected one
-    }
-    return found && rows >= 2 && ours != plain;   // of one alone, it can't be told which of the two is selected
+    static bool told;
+    void* row = g_ours;
+    if (!row) return false;
+    __try {
+        uintptr_t methods;
+        if (memory::read(reinterpret_cast<uintptr_t>(row), methods) && methods == g_base + kRowKind && shows(row, text::kRow)) {
+            if (g_isFocused(row)) return true;
+            if (!told && (at<uint32_t>(row, kStyle) & kSelectedLook)) {
+                told = true;
+                log("pause row: a press went to the game while our row looked selected");
+            }
+            return false;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    g_ours = nullptr;   // its menu is gone
+    return false;
 }
 
 // ---- the hooks: each step guarded, and the game's own function always called ----
@@ -292,8 +271,7 @@ void* onAttach(void* root) {
 }
 void onAttached(void* list) {
     __try {
-        dress(list);
-        g_list = list;
+        g_ours = dress(list);
     } __except (EXCEPTION_EXECUTE_HANDLER) { turnOff("naming the row"); }
 }
 void attach(void* node, void* root, uint8_t first) {
@@ -302,21 +280,13 @@ void attach(void* node, void* root, uint8_t first) {
     if (list) onAttached(list);   // after the other mods, so what they write on our copy doesn't stay
 }
 
-bool onRoute(void* event) {
-    __try {
-        return at<uintptr_t>(event, 0) == g_base + kAcceptEvent && ourRowIsSelected();
-    } __except (EXCEPTION_EXECUTE_HANDLER) {   // the menu is being taken down
-        g_list = nullptr;
-    }
-    return false;
-}
 bool isAccept(void* event) {
     __try { return event && at<uintptr_t>(event, 0) == g_base + kAcceptEvent; }
     __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 int route(void* router, void* event) {
     if (g_holdAccept && isAccept(event)) return 1;
-    if (g_on && event && g_list && onRoute(event)) {
+    if (g_on && isAccept(event) && ourRowIsSelected()) {
         g_pressed();
         return 1;   // handled: the Settings page that the copy would open stays closed
     }
@@ -332,12 +302,14 @@ State install(uintptr_t gameBase, void (*pressed)()) {
     g_pressed = pressed;
     if (step == 0) {
         const auto there = [gameBase](uintptr_t rva, const auto& code) { return hook::callable(gameBase + rva, code, sizeof code); };
-        if (!there(kIsPanel, kIsPanelCode) || !there(kAttribute, kAttributeCode) || !there(kCopy, kCopyCode) || !there(kInsertAfter, kInsertCode))
+        if (!there(kIsPanel, kIsPanelCode) || !there(kAttribute, kAttributeCode) || !there(kCopy, kCopyCode) || !there(kInsertAfter, kInsertCode) ||
+            !there(kIsFocused, kIsFocusedCode))
             return State::Waiting;
         g_isPanel = reinterpret_cast<PanelFn>(gameBase + kIsPanel);
         g_attribute = reinterpret_cast<AttributeFn>(gameBase + kAttribute);
         g_copy = reinterpret_cast<CopyFn>(gameBase + kCopy);
         g_insertAfter = reinterpret_cast<InsertFn>(gameBase + kInsertAfter);
+        g_isFocused = reinterpret_cast<FocusedFn>(gameBase + kIsFocused);
         step = 1;
     }
     // The reader goes last: once the row can appear, everything that makes it work is in place.

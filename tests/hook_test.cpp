@@ -101,7 +101,7 @@ TEST("every hook fits the player's game file, and leaves what other mods look at
             if (places.empty() || rva > places.back() + 8) places.push_back(rva);
         }
     CHECK(places.size() == 5);
-    for (const uintptr_t start : {0x37580D0, 0x57E5AB0, 0x22BEE30, 0x4062610, 0x40786E0, 0x4FB59E0, 0x593240, 0x44FDF0})
+    for (const uintptr_t start : {0x37580D0, 0x57E5AB0, 0x22BEE30, 0x4062610, 0x40786E0, 0x4FB59E0, 0x593240, 0x44FDF0, 0xC80C60})
         for (const uintptr_t changed : places) CHECK(changed < start || changed >= start + 48);
     // A call's distance and the 8 bytes inside the reader are each written in one go, which only works inside a cache line.
     for (const uintptr_t rva : places) CHECK(rva % 64 <= (rva == 0x4062643 ? 56u : 60u));

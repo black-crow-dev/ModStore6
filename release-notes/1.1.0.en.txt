@@ -1,1 +1,1 @@
-New versions of VISE and ViceHook come straight from their authors, without waiting for the mod list. The store asks before it installs one. Mod Store has an icon of its own in the pause menu.
+Fixed: with some other mods, Mod Store in the pause menu could open the game's settings. New versions of VISE and ViceHook come straight from their authors, without waiting for the mod list. The store asks before it installs one. Mod Store has an icon of its own in the pause menu.

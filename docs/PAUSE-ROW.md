@@ -38,7 +38,8 @@ What follows from that:
   name is known does the list need its usual shape;
 - its name ends in `~MS`, because two rows with one name light up together;
 - our row is found by its label, never by its place;
-- which row is selected is told from the game's rows that are left, known by their labels;
+- whether our row is selected is asked of the game (`0xC80C60`, only called), and about our row alone. Up to 1.0.0 it was told
+  from the look of the game's rows, so one that another mod left lit made our row open Settings;
 - it is given its text after the other mods are done with that step, and the rows of others are never touched.
 
 A test loads the player's own game file and checks that these five places are all that changed, and that the first 48 bytes
