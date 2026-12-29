@@ -56,6 +56,20 @@ TEST("a call is taken over, twice, and the function itself stays as it was") {
     CHECK(!hook::callable(at + kInnerAt, kInner, sizeof kInner));
 }
 
+TEST("the jump that a function ends with is taken over") {
+    uint8_t* code = memory();
+    const uint8_t passes[] = {0x90, 0xE9, 0x1A, 0, 0, 0};   // nop; jmp inner
+    memcpy(code, passes, sizeof passes);
+    memcpy(code + kInnerAt, kInner, sizeof kInner);
+    const uintptr_t at = reinterpret_cast<uintptr_t>(code);
+    const Fn outer = reinterpret_cast<Fn>(code);
+    void* original = nullptr;
+    CHECK(outer(4) == 5);
+    CHECK(hook::call(at + 1, at + kInnerAt, reinterpret_cast<void*>(&first), &original) == hook::Result::Unexpected);   // a jump is no call
+    CHECK(hook::lastJump(at + 1, at + kInnerAt, reinterpret_cast<void*>(&first), reinterpret_cast<void**>(&g_first)) == hook::Result::Installed);
+    CHECK(outer(4) == 50 && code[0] == 0x90 && memcmp(code + kInnerAt, kInner, sizeof kInner) == 0);
+}
+
 TEST("a place inside a function is taken over, twice, and every register is kept") {
     uint8_t* code = memory();
     memcpy(code, kLong, sizeof kLong);
@@ -93,15 +107,15 @@ TEST("every hook fits the player's game file, and leaves what other mods look at
     const std::vector<uint8_t> before(code, code + text.Misc.VirtualSize);
     CHECK(pause_row::install(base, [] {}) == pause_row::State::Ready);
     CHECK(icon::install(base));   // it finds the functions that make our icon, and changes nothing
-    // The five places that changed, and nothing else in the game's code.
+    // The six places that changed, and nothing else in the game's code.
     std::vector<uintptr_t> places;
     for (size_t i = 0; i < before.size(); i++)
         if (code[i] != before[i]) {
             const uintptr_t rva = text.VirtualAddress + i;
             if (places.empty() || rva > places.back() + 8) places.push_back(rva);
         }
-    CHECK(places.size() == 5);
-    for (const uintptr_t start : {0x37580D0, 0x57E5AB0, 0x22BEE30, 0x4062610, 0x40786E0, 0x4FB59E0, 0x593240, 0x44FDF0, 0xC80C60})
+    CHECK(places.size() == 6);
+    for (const uintptr_t start : {0x37580D0, 0x57E5AB0, 0x22BEE30, 0x4062610, 0x40786E0, 0x4FB59E0, 0x593240, 0x44FDF0, 0xC80C60, 0x22BF000})
         for (const uintptr_t changed : places) CHECK(changed < start || changed >= start + 48);
     // A call's distance and the 8 bytes inside the reader are each written in one go, which only works inside a cache line.
     for (const uintptr_t rva : places) CHECK(rva % 64 <= (rva == 0x4062643 ? 56u : 60u));

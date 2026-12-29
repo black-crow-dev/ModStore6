@@ -14,6 +14,10 @@ namespace {
 // The game (Xbox Series 1.0.2.1). Its only calls to the two functions we stand before, and the place inside the reader of
 // layouts (0x4062610) where it is about to look at a list: a mod with a hook at the reader's start has added its rows by then.
 constexpr uintptr_t kAttach = 0x57E5AB0, kAttachCall = 0x57E575D, kRoute = 0x22BEE30, kRouteCall = 0x22BEDEA, kReading = 0x4062643;
+// The router gives an event to its lists of actions with a small function of its own, which ends in a jump to the one that runs
+// them. A mod that holds the menu back while its page is open does so at the router's start, so a press that gets here is the
+// menu's. The router itself can't be changed: VISE compares its first 46 bytes and adds no rows when they differ.
+constexpr uintptr_t kActions = 0x22BF000, kActionsJump = 0x22BF15E;
 constexpr uint8_t kReadingCode[8] = {0x44, 0x8A, 0x70, 0x1D, 0x41, 0x80, 0xFE, 0x09};
 // Functions that are only called, and their first bytes.
 constexpr uintptr_t kIsPanel = 0x593240, kAttribute = 0x44FDF0, kCopy = 0x40786E0, kInsertAfter = 0x4FB59E0,
@@ -44,6 +48,7 @@ constexpr const char* kGameNames[] = {"PREFAB_List_Item_Map", "PREFAB_List_Item_
 
 using AttachFn = void (*)(void*, void*, uint8_t);
 using RouteFn = int (*)(void*, void*);
+using ActionsFn = int (*)(void*, uint32_t, void*, uint8_t);
 using PanelFn = void* (*)(void*);
 using AttributeFn = void* (*)(void*, const char*);
 using CopyFn = void* (*)(void*);
@@ -53,6 +58,7 @@ using FocusedFn = bool (*)(void*);
 uintptr_t g_base;
 AttachFn g_attach;
 RouteFn g_route;
+ActionsFn g_actions;
 PanelFn g_isPanel;
 AttributeFn g_attribute;
 CopyFn g_copy;
@@ -285,12 +291,15 @@ bool isAccept(void* event) {
     __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 int route(void* router, void* event) {
-    if (g_holdAccept && isAccept(event)) return 1;
+    if (g_holdAccept && isAccept(event)) return 1;   // before any mod, so none of them takes the press that closed the store
+    return g_route(router, event);
+}
+int actions(void* event, uint32_t count, void* list, uint8_t all) {
     if (g_on && isAccept(event) && ourRowIsSelected()) {
         g_pressed();
         return 1;   // handled: the Settings page that the copy would open stays closed
     }
-    return g_route(router, event);
+    return g_actions(event, count, list, all);
 }
 }  // namespace
 
@@ -313,11 +322,12 @@ State install(uintptr_t gameBase, void (*pressed)()) {
         step = 1;
     }
     // The reader goes last: once the row can appear, everything that makes it work is in place.
-    for (; step <= 4; step++) {
+    for (; step <= 5; step++) {
         hook::Result result;
         if (step == 1) result = text::install(gameBase);
         else if (step == 2) result = hook::call(gameBase + kAttachCall, gameBase + kAttach, reinterpret_cast<void*>(&attach), reinterpret_cast<void**>(&g_attach));
         else if (step == 3) result = hook::call(gameBase + kRouteCall, gameBase + kRoute, reinterpret_cast<void*>(&route), reinterpret_cast<void**>(&g_route));
+        else if (step == 4) result = hook::lastJump(gameBase + kActionsJump, gameBase + kActions, reinterpret_cast<void*>(&actions), reinterpret_cast<void**>(&g_actions));
         else result = hook::inside(gameBase + kReading, kReadingCode, &reading);
         if (result == hook::Result::Unexpected) return State::Waiting;
         if (result == hook::Result::Failed) return State::Off;

@@ -189,6 +189,7 @@ void frame() { reinterpret_cast<void (*)()>(g_game + kCall - 4)(); }
 }  // namespace
 
 TEST("a port without GameInput: the controllers are held back where the game reads them") {
+    input_block::install();   // as above
     g_game = static_cast<uint8_t*>(VirtualAlloc(nullptr, 0x9AC0000, MEM_RESERVE, PAGE_EXECUTE_READWRITE));
     for (const uintptr_t page : {0x7A4000, 0xA1C000, 0x9AB1000, 0x9AB2000}) CHECK(VirtualAlloc(g_game + page, 0x1000, MEM_COMMIT, PAGE_EXECUTE_READWRITE));
     const uint8_t around[13] = {0x48, 0x83, 0xEC, 0x28, 0xE8, 0x6A, 0x7E, 0xD8, 0xFF, 0x48, 0x83, 0xC4, 0x28};   // the game's own bytes

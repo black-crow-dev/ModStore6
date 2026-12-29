@@ -1,0 +1,1 @@
+Corrigido: um clique por trás da página de outro mod no menu de pausa podia abrir a loja.

@@ -1,0 +1,1 @@
+Fixed: a click behind another mod's page in the pause menu could open the store.
