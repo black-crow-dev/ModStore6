@@ -1,1 +1,1 @@
-Fixed: a click behind another mod's page in the pause menu could open the store. Ctrl+A selects the text in the search box.
+Fixed: with a resolution that doesn't fill the screen, the picture stayed black after closing the store. A click behind another mod's page in the pause menu no longer opens the store. Ctrl+A selects the text in the search box.

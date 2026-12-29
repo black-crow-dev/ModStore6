@@ -244,8 +244,10 @@ int bothWays(const std::filesystem::path& root, int part, int parts, uint64_t un
     return bad != 0;
 }
 // The window's life as in the game: opened over another window of this process, closed with Esc.
-int over(int w, int h) {
-    static HWND game;
+int over(int w, int h, bool bars) {
+    static HWND game, black;   // the black one is as the ports have it when the picture has another shape than the screen
+    static bool wantsBlack;
+    wantsBlack = bars;
     static HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     static SIZE size;
     size = {w, h};
@@ -255,6 +257,13 @@ int over(int w, int h) {
         c.lpszClassName = L"StandIn";
         RegisterClassW(&c);
         game = CreateWindowW(L"StandIn", L"Stand-in", WS_POPUP | WS_VISIBLE, 100, 100, size.cx, size.cy, nullptr, nullptr, nullptr, nullptr);
+        if (wantsBlack) {
+            c.lpszClassName = L"StandInBars";
+            c.hbrBackground = static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
+            RegisterClassW(&c);
+            black = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"StandInBars", L"", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, nullptr, nullptr);
+            SetWindowPos(black, game, 40, 100, size.cx + 120, size.cy, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        }
         SetForegroundWindow(game);
         SetEvent(ready);
         MSG m;
@@ -269,23 +278,27 @@ int over(int w, int h) {
     static bool covered, focused;
     static ULONGLONG began;
     began = GetTickCount64();
-    store::run(game, [] {
+    store::run(ui::gameWindow(), [] {
         ticks++;
         const HWND store = FindWindowW(L"ModStoreWindow", nullptr);
         if (GetTickCount64() - began < 700 || !store) return;
         RECT a, b;
         GetWindowRect(store, &a);
-        GetWindowRect(game, &b);
+        GetWindowRect(black ? black : game, &b);
         covered = EqualRect(&a, &b) && IsWindowVisible(store);
         focused = GetForegroundWindow() == store;
+        SetForegroundWindow(store);   // as a click in it does
         PostMessageW(store, WM_KEYDOWN, VK_ESCAPE, 0);
     });
     Sleep(200);
     const bool back = GetForegroundWindow() == game, gone = !FindWindowW(L"ModStoreWindow", nullptr);
+    const POINT middle{100 + size.cx / 2, 100 + size.cy / 2};
+    const bool seen = WindowFromPoint(middle) == game;
+    printf("the game is seen %d, ", seen);
     printf("found the window %d, had focus %d, covered it %d, took focus %d, closed %d, gave focus back %d, %d ticks\n", found, hadFocus, covered, focused, gone, back, ticks);
     PostThreadMessageW(GetThreadId(thread), WM_QUIT, 0, 0);
     WaitForSingleObject(thread, 2000);
-    return found && covered && gone ? 0 : 1;
+    return found && covered && gone && seen ? 0 : 1;
 }
 }  // namespace
 
@@ -297,7 +310,7 @@ int wmain(int count, wchar_t** args) {
     int w = 1920, h = 1080, waitMs = 0, part = 0, parts = 0;
     bool ways = false;
     uint64_t under = 3000000;
-    bool stand = false;
+    bool stand = false, bars = false;
     std::string only;   // of the mods to install: those made for VISE, or those with scripts for it
     Lang language = systemLang();
     port::pretend("vodka.exe");
@@ -307,6 +320,7 @@ int wmain(int count, wchar_t** args) {
         if (name == L"--beside") beside = value;   // the folder of the port's program, when mods isn't in it
         if (name == L"--size") swscanf(value.c_str(), L"%dx%d", &w, &h);
         if (name == L"--over") stand = swscanf(value.c_str(), L"%dx%d", &w, &h) == 2;
+        if (name == L"--bars") bars = value == L"1";
         if (name == L"--lang") language = value == L"pt" ? Lang::Portuguese : Lang::English;
         if (name == L"--shot") picture = value;
         if (name == L"--keys") keys = narrow(value);
@@ -345,7 +359,7 @@ int wmain(int count, wchar_t** args) {
         while (!jobs::idle()) Sleep(10);   // what is still being fetched uses things that go away with the program
         return result;
     }
-    if (stand) return over(w, h);
+    if (stand) return over(w, h, bars);
     store::run(nullptr, nullptr, w, h);
     return 0;
 }
