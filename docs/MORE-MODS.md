@@ -29,3 +29,6 @@ An author who wants their mod off the list, or in it, can open an issue.
    whoever has this one can change the list, but can't send an update of the store.
 2. On GitHub, under Settings, Environments, make one named `list`. Allow only the branch `master` to use it, and add what is in
    the key file as its secret `MODSTORE_LIST_KEY`. Until then the job runs and publishes nothing.
+
+GitHub turns scheduled jobs off when a repository has had no activity for 60 days. The store then keeps the last list; turn the
+job on again on the Actions page.
