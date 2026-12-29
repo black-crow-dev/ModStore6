@@ -207,6 +207,17 @@ TEST("plugins made for VISE 0.9 to 1.1 run on ViceHook 0.36, and only from there
     CHECK(after && say(*after) == "fine 1.1 0.13.0, fine 1.1 0.36.0, fine 1.1 0.36.0, newer 1.1 0.36.0, newer 0.8 0.13.0, ");
 }
 
+TEST("a mod for VISE may have a folder of its own beside the game") {
+    const auto asks = [](const char* id, const char* to) { return mod(id, version("1", "2026-12-02", "", to), R"(,"requires":[{"id":"vise"}])"); };
+    const auto l = list({mod("vicehook", version("0.36.0", "2026-12-20")), mod("vise", version("1.1.0", "2026-12-27", "", "{exe}/scripts/lib/")),
+                         asks("emotes", "{exe}/vi_emotes/"), asks("models", "{exe}/mods/x/"), asks("file", "{exe}/x.ini"), asks("port", "{exe}/DLSS/"), asks("up", "{exe}/a/../../")});
+    CHECK(l);
+    const auto on = side(*l, true);
+    const Mod* m = on->find("emotes");
+    CHECK(m && m->newest().rules[0].to == "@vise/vi_emotes/");
+    CHECK(on->find("models") && !on->find("file") && !on->find("port") && !on->find("up"));
+}
+
 TEST("a broken or newer list is refused") {
     std::string error;
     CHECK(!parse("", error) && !parse("[]", error) && !parse("{\"mods\":1}", error) && !parse("{\"schema\":2,\"mods\":[]}", error));
