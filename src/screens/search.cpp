@@ -230,7 +230,10 @@ void search(Screens& s, Ui& ui, const Area& a) {
     float y = view.y + 10 + ui.scroll(id("found"), view, above + std::max<float>(1, static_cast<float>(rows)) * (kCardHeight + kGap) + 24);
     if (q.keys) y += keyboard(ui, q, a.x, y);
     y += picks(s, ui, a.x, y, a.w);
-    if (found.empty()) c.text({a.x, y + 90, a.w, 40}, tr(S::NothingFound), {.size = 24, .color = kSoft, .align = Align::Center});
+    if (found.empty()) {
+        c.text({a.x, y + 90, a.w, 40}, tr(S::NothingFound), {.size = 24, .color = kSoft, .align = Align::Center});
+        if (!q.text.empty()) c.text({a.x, y + 134, a.w, 34}, tr(S::NothingFoundWhy), {.size = 20, .color = kFaint, .align = Align::Center});
+    }
     cards(s, ui, found, a.x, y, a.w, found.size(), 11);
     ui.endScroll();
 }

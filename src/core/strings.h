@@ -56,6 +56,7 @@ Lang systemLang();
     T(SearchHint, "Type a name, an author or what it does", "Digite um nome, um autor ou o que o mod faz") \
     T(SearchPad, "Press A to type", "Aperte A para digitar") \
     T(NothingFound, "No mods found. Try another word or fewer filters.", "Nenhum mod encontrado. Tente outra palavra ou menos filtros.") \
+    T(NothingFoundWhy, "Some mods aren't here: the store only has those from aVIary's list that it can install.", "Alguns mods não estão aqui: a loja só tem os da lista do aVIary que ela consegue instalar.") \
     T(All, "All", "Todos") \
     T(AllMods, "All mods", "Todos os mods") \
     T(UpdatedShort, "Updated", "Atualizados") \

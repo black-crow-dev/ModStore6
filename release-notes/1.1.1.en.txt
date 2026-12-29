@@ -1,1 +1,1 @@
-Fixed: with a resolution that doesn't fill the screen, the picture stayed black after closing the store. A click behind another mod's page in the pause menu no longer opens the store. Ctrl+A selects the text in the search box.
+Fixed: with a resolution that doesn't fill the screen, the picture stayed black after closing the store. A click behind another mod's page in the pause menu no longer opens the store. Ctrl+A selects the text in the search box, and a search that finds nothing says why a mod may be missing.
