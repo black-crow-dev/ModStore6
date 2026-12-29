@@ -104,10 +104,12 @@ void details(Screens& s, Ui& ui, const Area& a) {
     const auto names = [&](const std::string& other) { const Mod* o = s.mods->find(other); return o ? o->name : other; };
     std::vector<std::string> needs, against;
     if (m.leans() && (m.elsewhere || base() == Base::None)) needs.push_back(m.elsewhere ? nameOf(s.mods->vise ? Base::ViceHook : Base::Vise) : tr(S::Either));
-    const bool stands = m.leans() && !m.elsewhere && base() != Base::None && m.vise != s.mods->vise;   // the other one does the work here
+    const bool runs = !m.elsewhere && base() == (s.mods->vise ? Base::Vise : Base::ViceHook);
+    if (m.leans() && !m.elsewhere && base() != Base::None && !runs) needs.push_back(nameOf(m.vise ? Base::Vise : Base::ViceHook));   // VISE is there, but out of reach
+    const bool stands = m.leans() && runs && m.vise != s.mods->vise;   // the other one does the work here
     for (const Need& n : m.needs)
         if (stands && n.id == (s.mods->vise ? "vise" : "vicehook")) needs.push_back(tr(S::InPlaceOf, {nameOf(m.vise ? Base::Vise : Base::ViceHook), names(n.id)}));
-        else if (!isPart(n.id) || (!m.elsewhere && base() != Base::None)) needs.push_back(names(n.id));
+        else if (!isPart(n.id) || runs) needs.push_back(names(n.id));
     for (const std::string& n : m.conflicts) against.push_back(names(n));
     fact(ui, rx, ry, side, tr(S::Needs), join(needs));
     fact(ui, rx, ry, side, tr(S::Conflicts), join(against), kWarn);
