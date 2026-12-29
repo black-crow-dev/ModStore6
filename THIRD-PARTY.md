@@ -44,3 +44,8 @@ their pictures belong to their authors, under their own licences; they are alway
 - [Monocypher](https://monocypher.org) 4.0.2 by Loup Vaillant, used under CC-0 (public domain).
 - [miniz](https://github.com/richgel999/miniz) 3.0.2. MIT License, Copyright 2013-2014 RAD Game Tools and Valve Software,
   Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC (the terms are those printed above).
+
+## awesome-gta6-mods
+
+The second list of mods is made from the catalogue of [awesome-gta6-mods](https://github.com/Zcc09/awesome-gta6-mods) (MIT), which
+keeps track of mods on GitHub. Mod Store doesn't include it.

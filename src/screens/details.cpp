@@ -86,7 +86,8 @@ void details(Screens& s, Ui& ui, const Area& a) {
         if (cx > rx && cx + c.measure(words, {.size = 16, .weight = 600}).w + 52 > rx + side) { cx = rx; ry += 42; }
         cx += chip(ui, cx, ry, words, ink, icon) + 10;
     };
-    for (const std::string& k : m.categories) put(categoryName(k), kSoft, lookOf(k).icon);
+    for (const std::string& k : m.categories) if (k != kUnreviewed) put(categoryName(k), kSoft, lookOf(k).icon);
+    if (m.unreviewed) put(tr(S::UnreviewedOne), kWarn, "\uE7BA");
     const bool across = base() != Base::None && (m.elsewhere || (m.leans() && m.vise != s.mods->vise));
     if (m.leans()) put(tr(m.vise ? S::MadeForVise : S::MadeForHook), across ? kWarn : kSoft, nullptr);
     else if (v.works) put(tr(S::Works, {port::now().name}), kGood, "\uE73E");

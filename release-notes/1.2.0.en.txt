@@ -1,0 +1,1 @@
+New: more mods. Besides aVIary's list, the store now shows mods it finds on GitHub by itself. Nobody has reviewed those: they are marked Not reviewed, have a place of their own in Discover, and the store asks before it installs one. A filter in Search hides them.

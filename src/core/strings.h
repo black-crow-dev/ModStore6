@@ -19,7 +19,7 @@ Lang systemLang();
     T(TryAgain, "Try again", "Tentar de novo") \
     T(Offline, "Offline: this is the last list that was saved", "Sem conexão: esta é a última lista salva") \
     T(ModCount, "{0} mods", "{0} mods") \
-    T(Source, "Mod list by aVIary. Descriptions are written by its team and the authors.", "Lista de mods do aVIary. As descrições são da equipe dele e dos autores.") \
+    T(Source, "Mod list by aVIary, and some more from GitHub. Descriptions are by its team and the authors.", "Lista de mods do aVIary, e mais alguns do GitHub. As descrições são da equipe dele e dos autores.") \
     T(SwitchTab, "Switch tab", "Mudar de aba") \
     T(Discover, "Discover", "Descobrir") \
     T(Categories, "Categories", "Categorias") \
@@ -56,7 +56,7 @@ Lang systemLang();
     T(SearchHint, "Type a name, an author or what it does", "Digite um nome, um autor ou o que o mod faz") \
     T(SearchPad, "Press A to type", "Aperte A para digitar") \
     T(NothingFound, "No mods found. Try another word or fewer filters.", "Nenhum mod encontrado. Tente outra palavra ou menos filtros.") \
-    T(NothingFoundWhy, "Some mods aren't here: the store only has those from aVIary's list that it can install.", "Alguns mods não estão aqui: a loja só tem os da lista do aVIary que ela consegue instalar.") \
+    T(NothingFoundWhy, "Some mods aren't here: the store only has those it can install by itself.", "Alguns mods não estão aqui: a loja só tem os que ela consegue instalar sozinha.") \
     T(All, "All", "Todos") \
     T(AllMods, "All mods", "Todos os mods") \
     T(UpdatedShort, "Updated", "Atualizados") \
@@ -145,6 +145,13 @@ Lang systemLang();
     T(Weapons, "Weapons", "Armas") \
     T(Alone, "Needs no other mod", "Não precisa de outro mod") \
     T(NoAdult, "Hide 18+", "Ocultar 18+") \
+    T(Unreviewed, "Not reviewed", "Não revisados") \
+    T(UnreviewedOne, "Not reviewed", "Não revisado") \
+    T(HideUnreviewed, "Hide not reviewed", "Ocultar não revisados") \
+    T(FromGitHub, "More from GitHub", "Mais do GitHub") \
+    T(FromGitHubBody, "Found automatically. Nobody has reviewed these.", "Encontrados automaticamente. Ninguém revisou estes.") \
+    T(UnreviewedNote, "Nobody has reviewed this mod. It isn't in aVIary's list.", "Ninguém revisou este mod. Ele não está na lista do aVIary.") \
+    T(UnreviewedAsk, "Nobody has reviewed this mod. The store found it on GitHub and worked out by itself where its files go. Install it only if you trust its author, {0}.", "Ninguém revisou este mod. A loja o encontrou no GitHub e descobriu sozinha onde ficam os arquivos. Instale só se você confia no autor, {0}.") \
     T(Space, "Space", "Espaço") \
     T(Clear, "Clear", "Limpar") \
     T(Done, "Done", "Pronto") \

@@ -26,14 +26,14 @@ struct Page {
 struct SearchState {
     std::string text, category;      // category "": all
     Order order = Order::Popular;
-    bool alone = false, noAdult = false, mine = false;   // only mods that need no other; none marked 18+; none made for the one the player doesn't use
+    bool alone = false, noAdult = false, mine = false, reviewed = false;   // only mods that need no other; none marked 18+; none made for the one the player doesn't use; only aVIary's
     bool keys = false;               // the on-screen keyboard is up
     bool selected = false;           // the whole text is, after Ctrl+A
     enum Panel { None, Category, Sort, Filters } panel = None;   // the choices that are open under the field
 };
 
 struct Shelves {                     // what is worked out once from a list
-    std::vector<const Mod*> featured, popular, fresh, updated;
+    std::vector<const Mod*> featured, popular, fresh, updated, github;
     std::vector<std::pair<std::string, int>> categories;
     std::unordered_map<std::string, const Mod*> files;   // main files -> the mod they belong to, to recognise those put in by hand
 };

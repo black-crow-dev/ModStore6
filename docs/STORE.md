@@ -12,6 +12,10 @@
 
 Mods marked 18+ are left off Discover. They are still in their category.
 
+Mods from [the second list](MORE-MODS.md), which nobody has reviewed, are
+marked **Not reviewed**. In Discover they are only on the last shelf, the store asks before it installs one, and a filter in
+Search hides them.
+
 ## Pictures
 
 Pictures are fetched from the mod's own project, only when they come on screen. They are cut to size in the background and

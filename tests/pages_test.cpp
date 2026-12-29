@@ -113,6 +113,27 @@ TEST("search finds all the words anywhere, names first, within the filters") {
     CHECK(find(l, q).empty());
 }
 
+TEST("mods that nobody reviewed have a shelf of their own, and a filter") {
+    Catalogue l;
+    for (int i = 0; i < 4; i++) {
+        Mod m;
+        m.id = m.name = m.sortName = m.search = "m" + std::to_string(i);
+        m.unreviewed = i % 2;
+        m.downloads = 100 * i;
+        m.images = {"https://raw.githubusercontent.com/a/b/HEAD/x.png"};
+        if (m.unreviewed) m.categories = {kUnreviewed};
+        m.versions.push_back({"1", "2026-12-01"});
+        l.mods.push_back(m);
+    }
+    const Shelves s = arrange(l, 0);
+    CHECK(s.popular.size() == 2 && s.fresh.size() == 2 && s.github.size() == 2 && s.github[0]->id == "m3");
+    for (const Mod* m : s.featured) CHECK(!m->unreviewed);
+    SearchState q;
+    CHECK(find(l, q).size() == 4);
+    q.reviewed = true;
+    CHECK(find(l, q).size() == 2);
+}
+
 TEST("typing in Search, and over a selected text") {
     SearchState q;
     std::string& text = q.text;

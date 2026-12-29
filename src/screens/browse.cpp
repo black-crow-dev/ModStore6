@@ -73,9 +73,11 @@ Shelves arrange(const Catalogue& mods, int day) {
     Shelves s;
     const auto front = [&](Order order) {
         auto all = choose(mods, "", order);
-        std::erase_if(all, [](const Mod* m) { return m->adult; });
+        std::erase_if(all, [](const Mod* m) { return m->adult || m->unreviewed; });
         return all;
     };
+    s.github = choose(mods, kUnreviewed, Order::Popular);   // on a shelf of their own, below what was reviewed
+    std::erase_if(s.github, [](const Mod* m) { return m->adult; });
     s.popular = front(Order::Popular);
     // Featured: three of the fifteen most downloaded that have a picture, others each day.
     std::vector<const Mod*> good;
@@ -106,7 +108,7 @@ void discover(Screens& s, Ui& ui, const Area& a) {
     Canvas& c = ui.c;
     const Rect view{a.x - 12, a.top, a.w + 24, a.bottom - a.top};
     const float heroes = s.shelves.featured.size() == 3 ? 436.f : 0.f, shelf = 56 + kCardHeight + 34;
-    float y = view.y + 12 + ui.scroll(id("discover"), view, 12 + (heroes ? heroes + 40 : 0) + 3 * shelf);
+    float y = view.y + 12 + ui.scroll(id("discover"), view, 12 + (heroes ? heroes + 40 : 0) + 3 * shelf + (s.shelves.github.empty() ? 0 : shelf + 26));
     if (heroes) {
         const float side = (a.w - kGap) * 0.34f, big = a.w - kGap - side, half = (heroes - kGap) / 2;
         const auto& f = s.shelves.featured;
@@ -124,6 +126,12 @@ void discover(Screens& s, Ui& ui, const Area& a) {
         if (link(ui, id("all", n), a.x + a.w, y + 2, tr(S::SeeAll))) s.go(ui, {PageKind::Grid, "", one.order});
         cards(s, ui, one.mods, a.x, y + 56, a.w, kColumns, n++);
         y += shelf;
+    }
+    if (!s.shelves.github.empty()) {
+        c.text({a.x, y, 700, 40}, tr(S::FromGitHub), {.size = 27, .color = kText, .weight = 700});
+        if (link(ui, id("all", n), a.x + a.w, y + 2, tr(S::SeeAll))) s.go(ui, {PageKind::Grid, kUnreviewed});
+        c.text({a.x, y + 40, a.w * 0.7f, 28}, tr(S::FromGitHubBody), {.size = 18, .color = kFaint});
+        cards(s, ui, s.shelves.github, a.x, y + 82, a.w, kColumns, n);
     }
     ui.endScroll();
 }

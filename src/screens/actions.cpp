@@ -57,7 +57,7 @@ void begin(Screens& s, Ui& ui, const Mod& m) {
         return changeTo(s, ui, otherThan(now), m.id);
     }
     const installer::Outline o = installer::outline(*s.mods, m);
-    if ((m.leans() && m.vise != s.mods->vise) || !about(*s.mods, m).text.empty() || installer::isByHand(m) || o.mods.size() > 1 || m.newest().direct || !o.byHand.empty() || !o.conflicts.empty() || !o.asleep.empty() || !o.hookNew.empty()) ask(s, ui, Dialog::Install, m.id);
+    if (m.unreviewed || (m.leans() && m.vise != s.mods->vise) || !about(*s.mods, m).text.empty() || installer::isByHand(m) || o.mods.size() > 1 || m.newest().direct || !o.byHand.empty() || !o.conflicts.empty() || !o.asleep.empty() || !o.hookNew.empty()) ask(s, ui, Dialog::Install, m.id);
     else installer::install(*s.mods, m);
 }
 }  // namespace
@@ -218,6 +218,7 @@ float actions(Screens& s, Ui& ui, const Mod& m, float x, float y, float w) {
         const About it = now == Base::None ? About{tr(S::ChooseLater), kSoft} : about(*s.mods, m);
         if (!it.text.empty()) at += 12 + ui.c.text({x, at + 12, w, 0}, it.text, {.size = 17, .color = it.ink, .lines = 8}).h;
     }
+    if (m.unreviewed) at += 12 + note(ui, x, at + 12, w, tr(S::UnreviewedNote), kWarn);
     if (hand) at += 10 + note(ui, x, at + 10, w, tr(S::IsByHand), kWarn);
     return at - y;
 }
@@ -243,6 +244,7 @@ void answer(Screens& s, Ui& ui) {
         const uint64_t size = o.size + (d.hook ? o.hookSize : 0);
         title = tr(adopts ? S::AskAdopt : is ? S::AskUpdate : S::AskInstall, {name});
         yes = adopts ? tr(S::ReplaceWith, {m->newest().name, sizeText(size)}) : is ? tr(S::UpdateTo, {m->newest().name, sizeText(size)}) : tr(S::InstallSize, {sizeText(size)});
+        if (m->unreviewed && !is) lines.push_back({tr(S::UnreviewedAsk, {m->author}), kWarn});
         if (adopts) {
             const std::string has = installer::handVersion(*m);
             const bool newer = !has.empty() && compareVersions(has, m->newest().name) > 0;
@@ -287,6 +289,7 @@ void answer(Screens& s, Ui& ui) {
         for (const Mod* one : to.parts) also.push_back(one->name + " " + one->newest().name);
         for (const Mod* one : o.mods)
             if (std::find(to.parts.begin(), to.parts.end(), one) == to.parts.end() && !(one == then && is)) also.push_back(one->name + " " + one->newest().name);
+        if (then && then->unreviewed && !is) lines.push_back({tr(S::UnreviewedAsk, {then->author}), kWarn});
         if (now == from) lines.push_back({tr(S::ChangeOff, {nameOf(from)}), kSoft});
         if (!also.empty()) lines.push_back({tr(S::ChangeGets, {listed(also)}), kSoft});
         std::vector<const Mod*> come = to.parts;

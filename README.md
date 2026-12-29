@@ -9,7 +9,8 @@ Tested in the game on **Vodka** and **TEQUILA** (classic and native). Vodka Cont
 Suspect and [others](docs/PORTS.md) are supported, but need more tests: tell us how it goes on yours. As with any mod, make a
 copy of your `mods` folder and your saves first.
 
-- **Discover, Categories, Search**: more than 450 mods from [aVIary](https://github.com/CrumbleCode/aVIary)'s list, with pictures
+- **Discover, Categories, Search**: more than 450 mods from [aVIary](https://github.com/CrumbleCode/aVIary)'s list, with pictures,
+  and some more [from GitHub](docs/MORE-MODS.md) that nobody has reviewed, marked as such
 - **VISE and ViceHook stay current**: a new version straight from its author, also while the list doesn't have it yet
 - **Install** with one button; the mods it needs come along
 - **Installed**: update, disable, remove, or go back a version. Mods you put in by hand are
