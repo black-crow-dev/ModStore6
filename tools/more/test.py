@@ -6,6 +6,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
+import hub
 import make
 import remote
 from places import Unclear, places
@@ -34,7 +35,8 @@ class Places(unittest.TestCase):
         self.refused(['a.asi', 'b.asi'], HOOK, 'several programs')
         self.refused(['vise/plugins/a.asi', 'hook/mods/a.asi'], HOOK, 'several sets')
         self.refused(['mods/a.asi', 'data/a.bin'], HOOK, 'beside the folders')
-        self.refused(['a.asi', 'optional/a.ini'], HOOK, 'a choice')
+        self.refused(['a.asi', 'variant/a.ini'], HOOK, 'a choice')
+        self.assertEqual(places(['a.asi', 'optional/a.ini'], HOOK), [('a.asi', '{mods}/')])
         self.refused(['plugins/a.asi'], HOOK, 'not for VISE')
         self.refused(['a.dll'], VISE, 'a .dll for VISE')
         self.refused(['readme.txt'], HOOK, 'nothing')
@@ -42,10 +44,16 @@ class Places(unittest.TestCase):
     def test_danger(self):
         self.refused(['mods/../../a.asi'], HOOK, 'strange name')
         self.refused(['C:/a.asi'], HOOK, 'strange name')
-        self.refused(['a.asi', 'player.exe'], HOOK, 'comes with a program')
-        for name in ('xinput1_4.dll', 'mods/ViceHook.dll', 'VISE_core.dll', 'mods/ModStore.dll', 'dxgi.dll', 'x.rpf'):
+        self.refused(['a.asi', 'player.exe'], HOOK, 'works with a program')
+        for name in ('mods/ModStore.dll', 'dxgi.dll', 'x.rpf'):
             self.refused(['a.asi', name], HOOK, 'brings')
         self.assertEqual(places(['a.asi', 'install.bat', 'Setup.exe'], HOOK), [('a.asi', '{mods}/')])
+
+    def test_brings_the_loader(self):   # the store has its own, so only the mod is taken
+        for name in ('xinput1_4.dll', 'ViceHook.dll', 'VISE_core.dll'):
+            self.assertEqual(places(['a.asi', name], HOOK), [('a.asi', '{mods}/')])
+            self.refused(['a.dll', name], set(), 'brings')
+        self.assertEqual(places(['mods/a.asi', 'mods/a/x.png', 'mods/ViceHook.dll'], HOOK), [('mods/a/**', '{mods}/a/'), ('mods/a.asi', '{mods}/')])
 
 
 def zipped(files):
@@ -64,10 +72,21 @@ def entry(name, data, **more):
             'versions': [v], 'sha256': v['sha256'], 'requires': []} | more
 
 
+def project(m, **more):   # what GitHub says about it
+    files = [{'name': v['file_name'], 'size': v['size'], 'downloadCount': m['downloads'], 'digest': 'sha256:' + v['sha256'], 'downloadUrl': v['download_url']} for v in m['versions']]
+    return {'nameWithOwner': m['homepage'][19:], 'description': m['summary'], 'createdAt': '2026-12-01T00:00:00Z', 'licenseInfo': None, 'parent': None,
+            'languages': {'nodes': [{'name': 'C++'}]}, 'repositoryTopics': {'nodes': []},
+            'releases': {'nodes': [{'tagName': 'v1.0', 'isDraft': False, 'isPrerelease': False, 'publishedAt': '2026-12-20T00:00:00Z', 'description': '',
+                                    'releaseAssets': {'nodes': files}}]}} | more
+
+
 class Whole(unittest.TestCase):
     def setUp(self):
         self.pages, self.asked = {}, []
-        self.real = remote.get, make.get
+        self.real = remote.get, make.get, hub.search, hub.facts
+        self.said = {}
+        hub.search = lambda everything: set(self.said)
+        hub.facts = lambda names: {n: self.said[n] for n in names if n in self.said}
 
         def get(url, first=None, last=None, **_):
             self.asked.append(url)
@@ -76,13 +95,15 @@ class Whole(unittest.TestCase):
         remote.get = make.get = get
 
     def tearDown(self):
-        remote.get, make.get = self.real
+        remote.get, make.get, hub.search, hub.facts = self.real
 
-    def run_with(self, mods, folder, theirs=(), denied=()):
-        filler = [{'homepage': f'https://github.com/a/{i}', 'versions': []} for i in range(300)]
+    def run_with(self, mods, folder, theirs=(), denied=(), names=()):
+        filler = [{'homepage': f'https://github.com/a/{i}', 'name': f'filler {i}', 'versions': []} for i in range(300)]
         many = [entry(f'co{i}', b'x', categories=['Co-op and multiplayer']) for i in range(200)]
         self.pages[make.SOURCE] = json.dumps({'mods': mods + many}).encode()
-        self.pages[make.AVIARY] = json.dumps({'mods': filler + [{'homepage': u, 'versions': []} for u in theirs]}).encode()
+        for m in mods + many:
+            self.said.setdefault(m['homepage'][19:].lower(), project(m))
+        self.pages[make.AVIARY] = json.dumps({'mods': filler + [{'homepage': u, 'name': n, 'versions': []} for u, n in zip(theirs, names or theirs)]}).encode()
         self.pages[make.REFUSED] = json.dumps([{'repo': f'b/{i}'} for i in range(5)] + [{'repo': r} for r in denied]).encode()
         make.main(folder)
         return {m['name']: m for m in json.loads((folder / 'list.json').read_text('utf-8'))['mods']}, json.loads((folder / 'left-out.json').read_text('utf-8'))
@@ -110,6 +131,29 @@ class Whole(unittest.TestCase):
             self.assertEqual(len(self.asked), 3)
             got, _ = self.run_with(mods, Path(t), denied=['someone/good', 'someone/bad'])   # refused later: it goes
             self.assertEqual(list(got), ['theirs'])
+
+    def test_found_by_search(self):
+        def found(name, title='A mod for GTA VI', downloads=900, **more):
+            m = self.mod(name, {name + '.asi': b'uses ViceHook.dll ' + name.encode()}, summary=title, downloads=downloads)
+            self.said['someone/' + name] = project(m, **more)
+        found('plain')
+        found('fresh', createdAt='2999-01-01T00:00:00Z')
+        found('closed', languages={'nodes': []}, downloads=99)
+        found('closed-liked', languages={'nodes': []})
+        found('copied', parent={'nameWithOwner': 'Someone/Theirs'})
+        found('some-launcher')
+        found('older', 'Things of the new one, for GTA V (SHVDN3)')
+        found('gta6-mod-theirs')
+        with tempfile.TemporaryDirectory() as t:
+            got, left = self.run_with([], Path(t), ['https://github.com/someone/theirs'], names=['Theirs'])
+            self.assertEqual(sorted(got), ['closed liked', 'plain'])
+            why = {k.rsplit('/', 1)[-1]: v for k, v in left['why'].items()}
+            self.assertEqual([why[n] for n in ('fresh', 'closed', 'copied', 'some-launcher', 'older', 'gta6-mod-theirs')],
+                             ['few have tried it yet', 'no source code in the project, and few have tried it', 'a copy of a mod in aVIary', 'not a mod', 'for another game', 'a copy of a mod in aVIary'])
+            self.said['someone/plain'] = None   # GitHub does not answer: it stays
+            got, _ = self.run_with([], Path(t), ['https://github.com/someone/theirs'], names=['Theirs'])
+            self.assertEqual(sorted(got), ['closed liked', 'plain'])
+            self.assertIn('someone/plain', json.loads((Path(t) / 'found.json').read_text('utf-8')))
 
     def test_download_from_elsewhere(self):
         m = self.mod('far', {'a.asi': b'1'})

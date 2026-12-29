@@ -17,8 +17,9 @@ SOURCE = 'https://raw.githubusercontent.com/Zcc09/awesome-gta6-mods/main/catalog
 AVIARY = 'https://raw.githubusercontent.com/CrumbleCode/aVIary-registry/published/index.json'
 REFUSED = 'https://raw.githubusercontent.com/CrumbleCode/aVIary-registry/main/denylist.json'
 RULES = 2             # one more when the rules change: everything is looked at again
-FEWEST = 10           # downloads, and days since the project was made: what nobody has tried yet can wait
+FEWEST = 25           # downloads, and days since the project was made: what nobody has tried yet can wait
 DAYS = 3
+CLOSED = 100          # downloads, when its project has no source code to look at
 KEPT = 5              # versions
 CATEGORIES = {'Mod menus and trainers': 'menus', 'Gameplay and scripts': 'gameplay', 'Quality of life': 'gameplay', 'Interface and HUD': 'gameplay',
               'Appearance and characters': 'characters', 'Vehicles and driving': 'vehicles', 'Audio and radio': 'music',
@@ -26,6 +27,11 @@ CATEGORIES = {'Mod menus and trainers': 'menus', 'Gameplay and scripts': 'gamepl
 OTHER_FILES = re.compile(r'install|setup|source|linux|ps5|macos|debug|symbols|sdk', re.I)
 GAME = re.compile(r'gta.?(6|vi\b)|grand theft auto.?(6|vi\b)|leonida|vicehook|\bvise\b', re.I)
 ONLINE = re.compile(r'multi.?player|co-?op\b|\bonline\b|\bserver\b', re.I)
+NOT_HERE = (('for another game', re.compile(r'shvdn|classic gta|san andreas|vice city stories|fivem|redm|\bgta ?(v|5)\b(?!.*\bgta ?(vi|6)\b)', re.I)),
+            ('for another system', re.compile(r'apple silicon|\bps5\b(?!.*\b(pc|windows)\b)|recity', re.I)),
+            ('for adults only', re.compile(r'\bnud(e|es|ity)\b|naked|nsfw|porn|\bsex(y|ual)?\b|topless|stripper', re.I)))
+NOT_A_MOD = re.compile(r'launcher|loader|manager|template|\bsdk\b', re.I)   # in its name
+OURS = 'black-crow-dev/modstore6'
 NOISE = re.compile(r'\s*[-·|(]*\s*portwatch-verify[-\w]*\)?', re.I)
 OTHER_LOADERS = {'ScriptHookVI', 'Veyra', 'OpenSix'}
 
@@ -56,6 +62,8 @@ def made_for(package, names, said):
         scripts = sorted((n for n in names if n.lower().endswith('.luau')), key=lambda n: (n.count('/'), n))[:4]
         if not any(re.search(rb'\bvise\s*\.|@?vise/|VISE::', package.read(n)) for n in scripts):
             raise Unclear('scripts, but not for VISE')
+        if any(n.rsplit('/', 1)[-1].lower() == 'example.luau' for n in names):
+            raise Unclear('an example for authors')
         needs.add('vise')
     elif not asi and said & (OTHER_LOADERS | {'VISE', 'ViceHook'}):
         raise Unclear('needs ' + ' or '.join(sorted(said)) + ', and its file does not say how')
@@ -110,6 +118,17 @@ def look(mod):
         'downloads': mod['downloads'], 'repo_created': mod['created']}
 
 
+def unfit(mod):
+    """Why it has no place here, from what its author wrote about it."""
+    if mod['online']:
+        return 'online co-op'
+    if NOT_A_MOD.search(mod['title']) or re.match(r'\W*(a |an |the )?(\w+ )?launcher\b', mod['summary'], re.I):
+        return 'not a mod'
+    if not mod['source'] and mod['downloads'] < CLOSED:
+        return 'no source code in the project, and few have tried it'
+    return next((why for why, words in NOT_HERE if words.search(mod['title'] + ' ' + mod['summary'])), None)
+
+
 def slug(home):
     return re.sub('[^a-z0-9]+', '-', home.lower()).strip('-')[:90]
 
@@ -142,13 +161,13 @@ def gather(folder):
     if len(awesome) < 200:
         raise SystemExit('One of the lists is much shorter than it was. Nothing is changed.')
     known |= {n.lower() for n in hub.search(everything=not known)} | set(awesome) - {''}
+    (folder / 'found.json').write_text(json.dumps(sorted(known), indent=0) + '\n', 'utf-8', newline='\n')
     said = hub.facts(known)
     if len(said) * 2 < len(known):
         raise SystemExit('GitHub said little about the projects. Nothing is changed.')
-    (folder / 'found.json').write_text(json.dumps(sorted(known), indent=0) + '\n', 'utf-8', newline='\n')
-    out = {}
+    out, unread = {}, {n for n, facts in said.items() if not facts}
     for name, facts in said.items():
-        mod = hub.entry(facts)
+        mod = facts and hub.entry(facts)
         if not mod:
             continue
         mod['downloads'] = sum(a['downloadCount'] for r in facts['releases']['nodes'] for a in r['releaseAssets']['nodes'])
@@ -158,7 +177,7 @@ def gather(folder):
                     'online': theirs['categories'][0] not in CATEGORIES, 'text': mod['text'] + ' GTA VI'}
             mod['kind'] = CATEGORIES.get(theirs['categories'][0], mod['kind'])
         out[facts['nameWithOwner'].lower()] = mod
-    return out
+    return out, unread
 
 
 def main(folder):
@@ -170,7 +189,7 @@ def main(folder):
     aviary, refused = (json.loads(get(u)) for u in (AVIARY, REFUSED))
     if len(aviary['mods']) < 300 or len(refused) < 5:
         raise SystemExit('One of the lists is much shorter than it was. Nothing is changed.')
-    source = gather(folder)
+    source, unread = gather(folder)
     theirs = {repo(u).lower() for m in aviary['mods'] for u in [m.get('homepage')] + [(v.get('asset') or {}).get('url') for v in m['versions']]} | {''}
     denied = {r['repo'].lower() for r in refused if r.get('repo')}
     files = {(v.get('asset') or {}).get('sha256') for m in aviary['mods'] for v in m['versions']}
@@ -178,15 +197,15 @@ def main(folder):
     parts = set().union(*map(programs, aviary['mods']))
     young = (datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=DAYS)).strftime('%Y-%m-%dT%H:%M:%SZ')
 
-    out, why, ask = [], {}, []
+    out, why, ask = [m for m in old.values() if repo(m['homepage']).lower() in unread], {}, []
     for home, mod in source.items():
         shas = {v['sha256'] for v in mod['versions']}
         mod['key'] = min(shas)
-        if home in theirs or shas & files:
+        if home in theirs or home == OURS or shas & files:
             continue
-        reason = ('refused by aVIary' if home in denied or mod['parent'] in denied else 'online co-op' if mod['online'] else
+        reason = ('refused by aVIary' if home in denied or mod['parent'] in denied else
                   'a copy of a mod in aVIary' if mod['parent'] in theirs - {''} or plain_name(mod['title']) in titles else
-                  'few have tried it yet' if mod['downloads'] < FEWEST or mod['created'] > young else left.get(mod['key']))
+                  unfit(mod) or ('few have tried it yet' if mod['downloads'] < FEWEST or mod['created'] > young else left.get(mod['key'])))
         if reason:
             why[mod['homepage']] = reason
             continue

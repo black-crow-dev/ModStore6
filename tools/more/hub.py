@@ -14,7 +14,7 @@ QUERIES = ('topic:gta6-mod', 'topic:gta6-mods', 'topic:gtavi-mods', 'topic:gta-v
            f'topic:gta-vi created:>{BEGAN}', f'topic:gta6 created:>{BEGAN}', f'vicehook in:name,description,readme created:>{BEGAN}',
            f'vise gta in:name,description,readme created:>{BEGAN}', f'gta6 mod in:name,description,readme created:>{BEGAN}',
            f'"gta vi" mod in:name,description,readme created:>{BEGAN}', f'"gta 6" mod in:name,description,readme created:>{BEGAN}')
-FACTS = '''nameWithOwner isFork isArchived description createdAt licenseInfo { spdxId } parent { nameWithOwner } repositoryTopics(first: 15) { nodes { topic { name } } }
+FACTS = '''nameWithOwner isFork isArchived description createdAt licenseInfo { spdxId } languages(first: 8) { nodes { name } } parent { nameWithOwner } repositoryTopics(first: 15) { nodes { topic { name } } }
   releases(first: 5, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { tagName isDraft isPrerelease publishedAt description
     releaseAssets(first: 20) { nodes { name size downloadCount digest downloadUrl } } } }'''
 
@@ -54,19 +54,25 @@ def search(everything, seconds=420):
 
 
 def facts(names):
-    """What GitHub says about each project, by the name asked for, in lowercase."""
+    """What GitHub says about each project, by the name asked for, in lowercase. None: could not be read now."""
     def some(part):
         ask = ' '.join('r%d: repository(owner: %s, name: %s) { %s }' % (i, *map(json.dumps, n.split('/')), FACTS) for i, n in enumerate(part))
-        for attempt in range(3):
+        for attempt in range(4):
             try:
                 got = call('graphql', {'query': '{ ' + ask + ' }'}).get('data')
                 if got:
                     return {n.lower(): got[f'r{i}'] for i, n in enumerate(part) if got.get(f'r{i}')}
+            except urllib.error.HTTPError as e:
+                if e.code in (403, 429):   # too fast: the same again, later
+                    time.sleep(min(60, int(e.headers.get('Retry-After') or 20)))
+                    continue
             except (OSError, ValueError):
                 pass
+            if len(part) > 1:   # too much to ask for at once
+                return some(part[:len(part) // 2]) | some(part[len(part) // 2:])
             time.sleep(2 + 8 * attempt)
-        print('projects: a part could not be read')
-        return {}
+        print('project: could not be read:', part[0])
+        return {part[0].lower(): None}
     names, out = sorted(names), {}
     with jobs.ThreadPoolExecutor(4) as pool:
         for got in pool.map(some, [names[i:i + 25] for i in range(0, len(names), 25)]):
@@ -97,4 +103,5 @@ def entry(repo):
     said = [n for n, w in (('VISE', r'\bvise\b'), ('ViceHook', 'vicehook'), ('Kerosene', 'kerosene'), ('ScriptHookVI', 'scripthookvi'), ('OpenSix', 'opensix')) if re.search(w, text, re.I)]
     return {'homepage': 'https://github.com/' + repo['nameWithOwner'], 'title': re.sub(r'(?<=[a-z\d])[-_]+(?=\w)', ' ', name), 'author': owner, 'version': files[0]['version'],
             'summary': repo['description'] or '', 'kind': next((k for k, w in KINDS if re.search(w, text, re.I)), 'gameplay'), 'requires': said,
-            'license': (repo['licenseInfo'] or {}).get('spdxId', '').replace('NOASSERTION', ''), 'versions': files, 'text': text}
+            'license': (repo['licenseInfo'] or {}).get('spdxId', '').replace('NOASSERTION', ''), 'versions': files, 'text': text,
+            'source': any(n['name'] not in ('HTML', 'CSS', 'Batchfile', 'PowerShell', 'Shell', 'Dockerfile') for n in repo['languages']['nodes'])}

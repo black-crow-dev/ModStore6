@@ -14,7 +14,7 @@ concurrency: more-mods
 jobs:
   make:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     outputs:
       new: ${{ steps.make.outputs.new }}
     steps:
@@ -22,10 +22,12 @@ jobs:
         with:
           persist-credentials: false
       - id: make
+        env:
+          GH_TOKEN: ${{ github.token }}   # may only read; GitHub answers more searches with it
         run: |
           mkdir out
           if git fetch -q --depth 1 origin list; then
-            for f in list.json left-out.json; do git show "FETCH_HEAD:$f" > "out/$f"; done
+            for f in list.json left-out.json found.json; do git show "FETCH_HEAD:$f" > "out/$f"; done
           fi
           before=$(cat out/* 2>/dev/null | sha256sum)
           python3 tools/more/make.py out
@@ -63,7 +65,7 @@ jobs:
           bash tools/more/sign.sh out/list.json
           cd out
           git init -q -b list
-          git add list.json list.json.sig left-out.json
+          git add list.json list.json.sig left-out.json found.json
           git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -q -m 'List of mods'
           gh auth setup-git
           git push -q --force "https://github.com/$GITHUB_REPOSITORY" list
