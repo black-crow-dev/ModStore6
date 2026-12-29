@@ -9,19 +9,24 @@ import re
 import sys
 from pathlib import Path
 
-from places import CODE, Unclear, places
+import hub
+from places import Unclear, places
 from remote import Zip, get, pictures, program
 
 SOURCE = 'https://raw.githubusercontent.com/Zcc09/awesome-gta6-mods/main/catalog.json'
 AVIARY = 'https://raw.githubusercontent.com/CrumbleCode/aVIary-registry/published/index.json'
 REFUSED = 'https://raw.githubusercontent.com/CrumbleCode/aVIary-registry/main/denylist.json'
-RULES = 1             # one more when the rules change: everything is looked at again
-FEWEST = 50           # downloads: a file nobody has tried yet can wait
+RULES = 2             # one more when the rules change: everything is looked at again
+FEWEST = 10           # downloads, and days since the project was made: what nobody has tried yet can wait
+DAYS = 3
 KEPT = 5              # versions
 CATEGORIES = {'Mod menus and trainers': 'menus', 'Gameplay and scripts': 'gameplay', 'Quality of life': 'gameplay', 'Interface and HUD': 'gameplay',
               'Appearance and characters': 'characters', 'Vehicles and driving': 'vehicles', 'Audio and radio': 'music',
               'Graphics and weather': 'tools', 'Localization and subtitles': 'tools', 'Utilities and fixes': 'tools'}
 OTHER_FILES = re.compile(r'install|setup|source|linux|ps5|macos|debug|symbols|sdk', re.I)
+GAME = re.compile(r'gta.?(6|vi\b)|grand theft auto.?(6|vi\b)|leonida|vicehook|\bvise\b', re.I)
+ONLINE = re.compile(r'multi.?player|co-?op\b|\bonline\b|\bserver\b', re.I)
+NOISE = re.compile(r'\s*[-·|(]*\s*portwatch-verify[-\w]*\)?', re.I)
 OTHER_LOADERS = {'ScriptHookVI', 'Veyra', 'OpenSix'}
 
 
@@ -48,7 +53,8 @@ def made_for(package, names, said):
     if len(needs) > 1:
         raise Unclear('parts for VISE and for ViceHook')
     if not asi and any(n.lower().endswith('.luau') for n in names):
-        if 'VISE' not in said:
+        scripts = sorted((n for n in names if n.lower().endswith('.luau')), key=lambda n: (n.count('/'), n))[:4]
+        if not any(re.search(rb'\bvise\s*\.|@?vise/|VISE::', package.read(n)) for n in scripts):
             raise Unclear('scripts, but not for VISE')
         needs.add('vise')
     elif not asi and said & (OTHER_LOADERS | {'VISE', 'ViceHook'}):
@@ -62,10 +68,10 @@ def look(mod):
     start = f'https://github.com/{home}/releases/download/'.lower()
     said = set(mod.get('requires') or [])
     newest = [v for v in mod['versions'] if v['version'] == mod['version']]
-    plain = [v for v in newest if v['file_name'].lower().endswith(('.zip', '.asi', '.dll')) and not OTHER_FILES.search(v['file_name'])]
+    plain = [v for v in newest if v['file_name'].lower().endswith(('.zip', '.asi', '.dll', '.luau')) and not OTHER_FILES.search(v['file_name'])]
     if not plain:
         raise Unclear('only an installer, or another kind of file')
-    if len(plain) > 2:
+    if len(plain) > 4:
         raise Unclear('several downloads to choose from')
     found, why, packed = [], None, set()
     for v in sorted(plain, key=lambda v: not v['file_name'].lower().endswith('.zip')):
@@ -82,19 +88,42 @@ def look(mod):
             why = e
     if not found:
         raise why
+    if len(found) == 2 and {tuple(f[1]) for f in found} == {('vise',), ('vicehook',)}:   # one for each: VISE runs more of the other's
+        found = [f for f in found if 'vicehook' in f[1]]
     if len(found) > 1:
         raise Unclear('several downloads to choose from')
     v, needs, rules = found[0]
-    how = 'Its author mentions Kerosene, another mod. If it does nothing by itself, install that too.' if 'Kerosene' in said else ''
+    if not needs and not GAME.search(mod['text']):
+        raise Unclear('nothing says that it is for this game')
+    how = ['Its author mentions Kerosene, another mod. If it does nothing by itself, install that too.'] if 'Kerosene' in said else []
+    if re.search(r'\badd-?on (do|for|to|pour|para)\b|\baddon\b', mod['summary'], re.I):
+        how.append('This is an add-on for another mod, which it needs. Its page says which one.')
+    how = ' '.join(how)
     return {
-        'schema': 1, 'id': 'gh-' + re.sub('[^a-z0-9]+', '-', home.lower()).strip('-')[:90], 'name': clean(mod['title'], 80), 'author': clean(mod['author'], 60),
-        'homepage': 'https://github.com/' + home, 'license': clean(mod.get('license') or '', 40), 'kind': 'mod', 'category': [CATEGORIES[mod['categories'][0]]],
-        'summary': {'en': clean(mod['summary'], 300)}, 'description': {}, 'how_to_use': {'en': how} if how else {}, 'images': pictures(home),
+        'schema': 1, 'id': 'gh-' + slug(home), 'name': clean(mod['title'], 80), 'author': clean(mod['author'], 60),
+        'homepage': 'https://github.com/' + home, 'license': clean(mod.get('license') or '', 40), 'kind': 'mod', 'category': [mod['kind']],
+        'summary': {'en': clean(NOISE.sub('', mod['summary']), 300)}, 'description': {}, 'how_to_use': {'en': how} if how else {}, 'images': pictures(home),
         'claims': {'files': [], 'hotkeys': []}, 'requires': [{'id': n} for n in sorted(needs)], 'conflicts': [],
         'versions': [{'version': clean(v['version'], 40), 'released': v['updated_at'][:10],
                       'asset': {'url': v['download_url'], 'sha256': v['sha256'], 'size': v['size']}, 'builds': {},
                       'install': [{'from': a, 'to': b} for a, b in rules], 'changelog': {'en': clean(v.get('changelog') or '', 2000)}}],
-        'downloads': mod.get('downloads', 0)}
+        'downloads': mod['downloads'], 'repo_created': mod['created']}
+
+
+def slug(home):
+    return re.sub('[^a-z0-9]+', '-', home.lower()).strip('-')[:90]
+
+
+def plain_name(text):   # 'GTA6 Mod Worldsmith' and 'WorldSmith' are one
+    return re.sub(r'[^a-z0-9]', '', re.sub(r'\b(gta|grand theft auto)[ _-]*(6|vi|v1)\b|gta(6|vi)|\b(mod|for|the|vise|vicehook|vodka|port)\b', ' ', text.lower().replace('_', ' ').replace('-', ' ')))
+
+
+def programs(mod):   # the names of its .asi, .dll and .luau, as far as the list says them
+    out = set()
+    for v in mod['versions'][:3] if 'schema' in mod else mod['versions']:
+        out |= {(rule.get('from') or '').rsplit('/', 1)[-1].lower() for rule in v.get('install') or []}
+    out |= {f.rsplit('/', 1)[-1].lower() for f in (mod.get('claims') or {}).get('files') or []}
+    return {n for n in out if n.endswith(('.asi', '.dll', '.luau')) and '*' not in n and n not in ('init.luau', 'main.luau', 'vi_radio.asi')}
 
 
 def clean(text, most):
@@ -106,42 +135,72 @@ def read(path, empty):
     return json.loads(path.read_text('utf-8')) if path.exists() else empty
 
 
+def gather(folder):
+    """Every project known so far, with what GitHub says about it now, as entries like those of awesome-gta6-mods."""
+    known = set(read(folder / 'found.json', []))
+    awesome = {repo(m['homepage']).lower(): m for m in json.loads(get(SOURCE))['mods']}
+    if len(awesome) < 200:
+        raise SystemExit('One of the lists is much shorter than it was. Nothing is changed.')
+    known |= {n.lower() for n in hub.search(everything=not known)} | set(awesome) - {''}
+    said = hub.facts(known)
+    if len(said) * 2 < len(known):
+        raise SystemExit('GitHub said little about the projects. Nothing is changed.')
+    (folder / 'found.json').write_text(json.dumps(sorted(known), indent=0) + '\n', 'utf-8', newline='\n')
+    out = {}
+    for name, facts in said.items():
+        mod = hub.entry(facts)
+        if not mod:
+            continue
+        mod['downloads'] = sum(a['downloadCount'] for r in facts['releases']['nodes'] for a in r['releaseAssets']['nodes'])
+        mod |= {'created': facts['createdAt'], 'parent': ((facts['parent'] or {}).get('nameWithOwner') or '').lower(), 'online': bool(ONLINE.search(mod['text']))}
+        if theirs := awesome.get(name):   # people wrote these
+            mod |= {'title': theirs['title'], 'requires': sorted(set(mod['requires']) | set(theirs.get('requires') or [])), 'downloads': max(mod['downloads'], theirs.get('downloads') or 0),
+                    'online': theirs['categories'][0] not in CATEGORIES, 'text': mod['text'] + ' GTA VI'}
+            mod['kind'] = CATEGORIES.get(theirs['categories'][0], mod['kind'])
+        out[facts['nameWithOwner'].lower()] = mod
+    return out
+
+
 def main(folder):
     old = {m['id']: m for m in read(folder / 'list.json', {'mods': []})['mods']}
     before = read(folder / 'left-out.json', {})
     left = before.get('files', {}) if before.get('rules') == RULES else {}
     if before.get('rules') != RULES:
         old = {}
-    source, aviary, refused = (json.loads(get(u)) for u in (SOURCE, AVIARY, REFUSED))
-    if len(aviary['mods']) < 300 or len(source['mods']) < 200 or len(refused) < 5:
+    aviary, refused = (json.loads(get(u)) for u in (AVIARY, REFUSED))
+    if len(aviary['mods']) < 300 or len(refused) < 5:
         raise SystemExit('One of the lists is much shorter than it was. Nothing is changed.')
+    source = gather(folder)
     theirs = {repo(u).lower() for m in aviary['mods'] for u in [m.get('homepage')] + [(v.get('asset') or {}).get('url') for v in m['versions']]} | {''}
     denied = {r['repo'].lower() for r in refused if r.get('repo')}
     files = {(v.get('asset') or {}).get('sha256') for m in aviary['mods'] for v in m['versions']}
+    titles = {plain_name(m['name']) for m in aviary['mods']} - {''}
+    parts = set().union(*map(programs, aviary['mods']))
+    young = (datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=DAYS)).strftime('%Y-%m-%dT%H:%M:%SZ')
 
     out, why, ask = [], {}, []
-    for mod in source['mods']:
-        home, sha = repo(mod['homepage']).lower(), mod['sha256']
-        if home in theirs or sha in files:
+    for home, mod in source.items():
+        shas = {v['sha256'] for v in mod['versions']}
+        mod['key'] = min(shas)
+        if home in theirs or shas & files:
             continue
-        reason = ('refused by aVIary' if home in denied else 'online co-op' if mod['categories'][0] not in CATEGORIES else
-                  'few have tried it yet' if mod.get('downloads', 0) < FEWEST else left.get(sha))
+        reason = ('refused by aVIary' if home in denied or mod['parent'] in denied else 'online co-op' if mod['online'] else
+                  'a copy of a mod in aVIary' if mod['parent'] in theirs - {''} or plain_name(mod['title']) in titles else
+                  'few have tried it yet' if mod['downloads'] < FEWEST or mod['created'] > young else left.get(mod['key']))
         if reason:
             why[mod['homepage']] = reason
-            if sha in left:
-                left[sha] = reason if left[sha] == reason else left[sha]
             continue
-        have = old.get('gh-' + re.sub('[^a-z0-9]+', '-', home).strip('-')[:90])
-        if have and have['versions'][0]['asset']['sha256'] in {v['sha256'] for v in mod['versions'] if v['version'] == mod['version']}:
-            out.append(have | {'downloads': mod.get('downloads', 0)})
+        have = old.get('gh-' + slug(home))
+        if have and have['versions'][0]['asset']['sha256'] in shas:
+            out.append(have | {'downloads': mod['downloads']})
         else:
             ask.append((mod, have))
 
     fresh, late = {}, []
-    pool = jobs.ThreadPoolExecutor(12)
+    pool = jobs.ThreadPoolExecutor(16)
     asked = {pool.submit(look, mod): (mod, have) for mod, have in ask}
     try:
-        for done in jobs.as_completed(asked, timeout=240):
+        for done in jobs.as_completed(asked, timeout=420):
             mod, have = asked.pop(done)
             try:
                 entry = done.result()
@@ -149,7 +208,7 @@ def main(folder):
                     entry['versions'] = (entry['versions'] + [v for v in have['versions'] if v['version'] != entry['versions'][0]['version']])[:KEPT]
                 out.append(entry)
             except Unclear as e:
-                why[mod['homepage']] = fresh[mod['sha256']] = str(e)
+                why[mod['homepage']] = fresh[mod['key']] = str(e)
             except Exception as e:   # the internet: next time
                 late.append((mod, have, repr(e)))
     except jobs.TimeoutError:
@@ -160,12 +219,17 @@ def main(folder):
         if have:
             out.append(have)
 
-    now = {m['sha256'] for m in source['mods']}
+    now = {m['key'] for m in source.values()}
     seen, single = set(), []
-    for m in sorted(out, key=lambda m: -m['downloads']):   # one file under two names is one mod
+    for m in sorted(out, key=lambda m: -m['downloads']):   # one mod under two names: the one more people have
         sha = m['versions'][0]['asset']['sha256']
-        if sha not in seen and m['id'] not in seen:
-            seen |= {sha, m['id']}
+        name = plain_name(m['name']) or m['id']
+        if programs(m) & parts:
+            why[m['homepage']] = 'a copy of a mod in aVIary'
+        elif sha in seen or name in seen:
+            why[m['homepage']] = 'a copy of another one here'
+        else:
+            seen |= {sha, name}
             single.append(m)
     single.sort(key=lambda m: m['id'])
     if len(single) * 2 < len(old):
