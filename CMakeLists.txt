@@ -9,7 +9,7 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 add_compile_definitions(UNICODE _UNICODE NOMINMAX _CRT_SECURE_NO_WARNINGS "$<$<COMPILE_LANGUAGE:CXX>:WIN32_LEAN_AND_MEAN>")
 # /Brepro: the same source gives the same file. /EHsc with __try blocks kept in functions without C++ objects.
-add_compile_options(/utf-8 /Brepro "$<$<COMPILE_LANGUAGE:CXX>:/W4;/EHsc;/permissive->")
+add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:/utf-8;/Brepro>" "$<$<COMPILE_LANGUAGE:CXX>:/W4;/EHsc;/permissive->")
 add_link_options(/Brepro)
 
 # Everything except DllMain, so the tests can use it without the game.
@@ -20,7 +20,19 @@ target_include_directories(modstore_core PUBLIC src)
 target_include_directories(modstore_core SYSTEM PUBLIC third_party third_party/monocypher)
 target_link_libraries(modstore_core PUBLIC user32 gdi32 d2d1 dwrite winhttp bcrypt ole32 windowscodecs)
 
-add_library(ModStore SHARED src/main.cpp)
+# The name, version and address that Windows shows for the DLL.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS src/core/version.h)
+file(READ src/core/version.h VERSION_FILE)
+if(NOT VERSION_FILE MATCHES "MODSTORE_VERSION \"(([0-9]+)\\.([0-9]+)\\.([0-9]+))\"")
+    message(FATAL_ERROR "No version like 1.2.3 in src/core/version.h")
+endif()
+set(VERSION ${CMAKE_MATCH_1})
+set(VERSION_MAJOR ${CMAKE_MATCH_2})
+set(VERSION_MINOR ${CMAKE_MATCH_3})
+set(VERSION_LAST ${CMAKE_MATCH_4})
+configure_file(src/version.rc.in version.rc @ONLY)
+
+add_library(ModStore SHARED src/main.cpp ${CMAKE_CURRENT_BINARY_DIR}/version.rc)
 target_link_libraries(ModStore PRIVATE modstore_core)
 
 file(GLOB TEST_SOURCES CONFIGURE_DEPENDS tests/*.cpp)
