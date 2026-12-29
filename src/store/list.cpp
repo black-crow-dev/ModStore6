@@ -6,6 +6,7 @@
 #include "core/log.h"
 #include "core/paths.h"
 #include "net/http.h"
+#include "store/official.h"
 #include "store/vise_home.h"
 
 namespace ms::store::list {
@@ -22,6 +23,7 @@ State g_state;
 void (*g_changed)();
 ULONGLONG g_checkedAt;   // when the newest was last fetched, in this run of the game
 bool g_open;
+std::string g_newer;     // the versions straight from their authors that the list was read with
 
 std::filesystem::path file(const wchar_t* name) { return paths::data() / L"cache" / name; }
 
@@ -36,9 +38,22 @@ template <class Change> void change(Change with) {
     if (tell) tell();
 }
 
+std::string nameOf(const std::vector<official::Release>& all) {
+    std::string out;
+    for (const official::Release& r : all) out += r.sha256 + " ";
+    return out;
+}
 std::shared_ptr<const Catalogue> check(const std::string& json, const std::string& signature, std::string& problem) {
     if (!signedByAviary(json, signature)) { problem = "the signature doesn't fit"; return nullptr; }
-    return parse(json, problem);
+    const auto newer = official::known();
+    auto mods = parse(json, problem, newer);
+    if (mods) g_newer = nameOf(newer);
+    return mods;
+}
+std::shared_ptr<const Catalogue> copy(std::string& problem) {
+    const auto json = files::read(file(L"index.json"), kMost), signature = files::read(file(L"index.json.sig"), 4096);
+    problem = "there is no copy yet";
+    return json && signature ? check(*json, *signature, problem) : nullptr;
 }
 
 struct Fetched { std::string json, signature, etag, problem; bool same = false; };
@@ -70,10 +85,8 @@ Fetched fetch(const char* url, const char* signatureUrl, const std::string& etag
 }
 
 void load() {
-    const auto json = files::read(file(L"index.json"), kMost), signature = files::read(file(L"index.json.sig"), 4096);
-    std::string problem = "there is no copy yet";
-    std::shared_ptr<const Catalogue> mods;
-    if (json && signature) mods = check(*json, *signature, problem);
+    std::string problem;
+    const auto mods = copy(problem);
     if (mods) log("list: the copy of %s, %zu of %d mods can be installed", mods->generated.c_str(), mods->mods.size(), mods->listed);
     else log("list: %s", problem.c_str());
     if (mods) change([&](State& s) { if (g_open && !s.mods) s.mods = mods; });
@@ -101,10 +114,17 @@ void update() {
     const bool failed = !mods && !f.same;
     if (!failed) g_checkedAt = GetTickCount64();
     change([&](State& s) {
-        s.loading = false;
         s.offline = failed;
         s.problem = f.problem;
         if (mods && g_open) s.mods = mods;
+    });
+    // VISE and ViceHook may be further than the list. It is read again only when that changed something.
+    if (!failed) official::look();
+    std::shared_ptr<const Catalogue> again;
+    if (nameOf(official::known()) != g_newer) again = copy(f.problem);
+    change([&](State& s) {
+        s.loading = false;
+        if (again && g_open && s.mods && again->generated >= s.mods->generated) s.mods = again;
     });
 }
 

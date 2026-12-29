@@ -1,5 +1,6 @@
 // The row's code against stand-ins for the game's layout and widgets, alone and beside rows of other mods.
-#include "../src/game/pause_row.cpp"   // for the names inside it
+#include "../src/game/icon.cpp"        // for the names inside them
+#include "../src/game/pause_row.cpp"
 #include <cstdlib>
 #include <string>
 #include <vector>
@@ -11,8 +12,10 @@ using namespace ms;
 using namespace ms::pause_row;
 
 namespace {
-constexpr uintptr_t kFakeBase = 0x140000000;
-constexpr size_t kPanelMark = 0xF0, kSourceText = 0x100;   // free places in the stand-ins
+constexpr uintptr_t kFakeBase = 0x140000000, kHighlightKind = 0x61A0F90;
+constexpr size_t kStyleKey = 0x12C;
+constexpr uint32_t kGameLabels[] = {0x8860E613, 0xA08ABCF1, 0x487E79D9, 0x0D50921B, 0x343AA933, kSettingsLabel};
+constexpr size_t kPanelMark = 0xF0, kSourceText = 0x100, kHasFocus = 0xF8;   // free places in the stand-ins
 void* make() { return calloc(1, 0x400); }
 
 // ---- layout ----
@@ -94,25 +97,31 @@ void* widgetRow(uint32_t label) {
     return row;
 }
 std::vector<void*> g_rows;
+void* g_shown;   // the list on the screen
 void* widgets(void* list) {
     g_rows.clear();
     for (int i = 0; i < count(list) - 1; i++) g_rows.push_back(widgetRow(at<uint32_t>(child(list, i), kSourceText)));
     std::vector<void*> all = g_rows;
     all.push_back(panel(0x631AD00, {}));
-    return panel(0x631AD00, all);
+    return g_shown = panel(0x631AD00, all);
 }
 void takeOut(size_t i) {   // as Remove Store does: the widget leaves the list that is on the screen
-    void* list = g_list;
+    void* list = g_shown;
     void** children = at<void**>(list, kChildren);
     for (size_t k = i; k + 1 < at<uint32_t>(list, kChildCount); k++) children[k] = children[k + 1];
     at<uint32_t>(list, kChildCount)--;
     g_rows.erase(g_rows.begin() + i);
 }
 uint32_t labelOf(size_t i) { return at<uint32_t>(at<void**>(g_rows[i], kChildren)[2], kLabel); }
+uint64_t iconSetOf(size_t i) { return at<uint64_t>(at<void**>(g_rows[i], kChildren)[1], kTextureSet); }
 uint32_t iconOf(size_t i) { return at<uint32_t>(at<void**>(g_rows[i], kChildren)[1], kTexture); }
 void select(size_t row) {
-    for (size_t i = 0; i < g_rows.size(); i++) at<uint32_t>(at<void**>(g_rows[i], kChildren)[0], kStyleKey) = i == row ? 0x22 : 0x11;
+    for (size_t i = 0; i < g_rows.size(); i++) {
+        at<uint32_t>(at<void**>(g_rows[i], kChildren)[0], kStyleKey) = i == row ? 0x22 : 0x11;
+        at<bool>(g_rows[i], kHasFocus) = i == row;
+    }
 }
+void look(size_t row, uint32_t style) { at<uint32_t>(at<void**>(g_rows[row], kChildren)[0], kStyleKey) = style; }
 
 int g_reachedGame, g_presses;
 void (*g_during)();
@@ -136,9 +145,11 @@ void reset() {
     g_pressed = [] { g_presses++; };
     g_on = true;
     g_attachesToLook = 0;
-    g_list = nullptr;
+    g_ours = nullptr;
+    g_isFocused = [](void* w) { return at<bool>(w, kHasFocus); };
     g_during = nullptr;
     g_reachedGame = g_presses = 0;
+    icon::g_on = false;
 }
 void* accept() { return leaf(kAcceptEvent); }
 }  // namespace
@@ -150,11 +161,103 @@ TEST("the row is added once, last, with its own name, text and icon") {
     CHECK(count(list) == 8);
     CHECK(nameAt(list, 5) == "PREFAB_List_Item_Settings" && nameAt(list, 6) == "PREFAB_List_Item_Setti~MS");
     CHECK(labelOf(5) == kSettingsLabel && labelOf(6) == text::kRow);
-    CHECK(iconOf(5) == kSettingsIcon[0] && iconOf(6) == kOurIcon[0]);
+    CHECK(iconOf(5) == kSettingsIcon[0] && iconOf(6) == kStoreIcon[0] && iconSetOf(6) == kIconSet);   // without an icon of our own
     CHECK(at<uint32_t>(g_rows[6], kStyle) == 1 && at<uint32_t>(g_rows[5], kStyle) == (kSelectedLook | 1));
     void* again = layout();   // the menu is opened a second time
     open(again);
     CHECK(count(again) == 8 && labelOf(6) == text::kRow);
+}
+
+namespace {
+// The game's textures: what our icon asks for, in order.
+uint64_t g_storeObject;
+bool g_inStore;
+int g_textures, g_registered, g_refuse;   // g_refuse: 1 the texture, 2 adding it, 3 its place, 4 a fault
+float g_gameIcon;
+void gameTextures(float size) {
+    g_storeObject = 0x1234;
+    g_inStore = false;
+    g_textures = g_registered = g_refuse = 0;
+    g_gameIcon = size;
+    icon::g_made = 0;
+    icon::g_on = true;
+    icon::g_game = {&g_storeObject, 0x1234,
+        [](uint64_t, const icon::About* about, uint32_t, uint32_t, const icon::Pixels* from, uint32_t, uint8_t, void*, uint64_t, void*) -> void* {
+            if (g_refuse == 4) return *reinterpret_cast<void* volatile*>(8);
+            const int size = g_gameIcon ? static_cast<int>(g_gameIcon) : 64;
+            if (g_refuse == 1 || about->width != size || about->height != size || about->levels != 1 || from->bytes != uint64_t(size) * size * 4) return nullptr;
+            g_textures++;
+            return make();
+        },
+        [](void* set) { return set; },
+        [](void*, uint32_t name, void*) { return g_refuse != 2 && name == icon::kTextures[(g_textures - 1) % 2]; },
+        [](void** store, uint32_t* place, uint64_t name, void*) {
+            if (g_refuse == 3 || *store != &g_storeObject || name != icon::kSet) return;
+            *place = 7;
+            g_inStore = true;
+            g_registered++;
+        },
+        [](void*, uint64_t name) { return g_inStore && name == icon::kSet; },
+        [](uint64_t) { return make(); },
+        [](float* size, uint64_t, uint32_t, uint8_t*, uint8_t*) -> void* { size[0] = size[1] = g_gameIcon; return size; }};
+}
+}  // namespace
+
+TEST("our row has our icon, made once, and no other row does") {
+    for (const float size : {0.0f, 128.0f}) {   // the game's own isn't loaded yet, or is
+        reset();
+        gameTextures(size);
+        for (int i = 0; i < 3; i++) {
+            open(layout());
+            CHECK(iconSetOf(6) == icon::kSet && iconOf(6) == icon::kTextures[0]);
+            CHECK(iconSetOf(5) == kIconSet && iconOf(5) == kSettingsIcon[0]);
+        }
+        CHECK(g_textures == 2 && g_registered == 1);
+    }
+    void* row = widgetRow(kSettingsLabel);   // the look of a selected row
+    at<uint32_t>(at<void**>(row, kChildren)[1], kTexture) = kSettingsIcon[1];
+    dress(panel(0x631AD00, {widgetRow(kSettingsLabel), row}));
+    CHECK(at<uint32_t>(at<void**>(row, kChildren)[1], kTexture) == icon::kTextures[1]);
+}
+
+TEST("the row keeps the game's Store icon when ours can't be made") {
+    for (int refuse = 1; refuse <= 4; refuse++) {
+        reset();
+        gameTextures(64);
+        g_refuse = refuse;
+        open(layout());
+        CHECK(iconSetOf(6) == kIconSet && iconOf(6) == kStoreIcon[0] && labelOf(6) == text::kRow && g_on);
+        g_refuse = 0;
+        CHECK(!icon::ready() && !g_registered);   // it isn't tried again
+    }
+    reset();
+    gameTextures(64);
+    g_storeObject = 0;                            // the game hasn't made its store of textures
+    CHECK(!icon::ready() && !g_textures);
+    g_storeObject = 0x1234;
+    CHECK(icon::ready() && icon::ready() && g_registered == 1);
+    for (int i = 0; i < 5; i++) { g_inStore = false; icon::ready(); }   // thrown out each time
+    CHECK(g_registered == 3 && !icon::ready());
+}
+
+TEST("the icon is drawn whole, for each size") {
+    for (const int n : {16, 32, 64, 100, 256}) {
+        std::vector<uint8_t> look[2] = {std::vector<uint8_t>(n * n * 4), std::vector<uint8_t>(n * n * 4)};
+        long long ink[2] = {};
+        bool edge = false, even = true;
+        for (int k = 0; k < 2; k++) {
+            icon::draw(look[k].data(), n, k == 1);
+            const auto shown = [&](int x, int y) { return look[k][(y * n + x) * 4 + 3]; };
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++) {
+                    ink[k] += shown(x, y);
+                    edge = edge || (shown(x, y) && (x == 0 || y == 0 || x == n - 1 || y == n - 1));
+                    even = even && abs(shown(x, y) - shown(n - 1 - x, y)) <= 1;
+                }
+        }
+        CHECK(!edge && even);
+        CHECK(ink[0] > 255LL * n * n / 10 && ink[1] > ink[0] * 3 / 2);   // an outline, and a filled one
+    }
 }
 
 TEST("only a press on our own row is taken") {
@@ -192,6 +295,20 @@ TEST("our row works when another mod takes rows of the game out") {
     CHECK(route(nullptr, accept()) == 1 && g_presses == 1);
 }
 
+TEST("our row opens the store whatever the other rows look like") {
+    for (size_t other = 0; other < 6; other++)
+        for (const uint32_t style : {0x22u, 0x33u}) {   // still lit, or another look: under the mouse, not to be used now
+            reset();
+            open(layout());
+            select(6);
+            look(other, style);
+            CHECK(route(nullptr, accept()) == 1 && g_presses == 1 && g_reachedGame == 0);
+            select(other);                              // and the other way round: ours is the one still lit
+            look(6, 0x22);
+            CHECK(route(nullptr, accept()) == 0 && g_presses == 1 && g_reachedGame == 1);
+        }
+}
+
 TEST("rows of other mods stay theirs") {
     reset();
     void* list = layout();
@@ -205,6 +322,19 @@ TEST("rows of other mods stay theirs") {
     CHECK(route(nullptr, accept()) == 0 && g_presses == 0);
     select(8);
     CHECK(route(nullptr, accept()) == 1 && g_presses == 1);
+}
+
+TEST("a copy that still says Settings and stays lit doesn't take our row's press") {
+    reset();
+    void* list = layout();
+    otherModAddsRow(list);
+    open(list);
+    CHECK(labelOf(5) == kSettingsLabel && labelOf(6) == kSettingsLabel && labelOf(7) == text::kRow);
+    select(7);
+    look(5, 0x22);
+    look(6, 0x22);
+    CHECK(route(nullptr, accept()) == 1 && g_presses == 1);
+    for (const size_t i : {5, 6}) { select(i); CHECK(route(nullptr, accept()) == 0 && g_presses == 1); }
 }
 
 TEST("the row that Larp adds for its own settings stays, and ours comes after it") {
@@ -268,8 +398,16 @@ TEST("a fault turns the row off, and the game goes on") {
     CHECK(route(nullptr, accept()) == 0 && g_reachedGame == 1);
     reset();
     open(layout());
-    g_list = reinterpret_cast<void*>(0x10);   // the menu was freed
-    CHECK(route(nullptr, accept()) == 0 && g_presses == 0 && g_on);
+    select(6);
+    void* row = g_rows[6];
+    g_ours = reinterpret_cast<void*>(0x10);      // the menu was freed
+    CHECK(route(nullptr, accept()) == 0 && g_presses == 0 && g_on && !g_ours);
+    g_ours = row;
+    at<uint32_t>(at<void**>(row, kChildren)[2], kLabel) = 0x7777;   // another row is in its place now
+    CHECK(route(nullptr, accept()) == 0 && g_presses == 0 && !g_ours);
+    open(layout());                              // the next menu works again
+    select(6);
+    CHECK(route(nullptr, accept()) == 1 && g_presses == 1);
 }
 
 TEST("the hotkey's name is understood") {

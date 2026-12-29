@@ -1,3 +1,5 @@
+#include "net/http.h"
+#include "core/jobs.h"
 #include <windows.h>
 #include <filesystem>
 #include "core/files.h"
@@ -431,4 +433,33 @@ TEST("next to VISE the store never adds, updates or enables ViceHook") {
     CHECK(!installer::clashes(l, *l.find("vicehook")));
     installer::enable(&l, "ViceHook.dll", true);
     CHECK(installer::finish(5000) && m.get("ViceHook.dll") == "by hand");
+}
+
+TEST("a version straight from its author that is packed otherwise changes nothing") {
+    struct Offline { Offline() { net::pretendOffline(true); } ~Offline() { net::pretendOffline(false); } } offline;
+    Mods m;
+    CHECK(put(m, "vicehook", "0.35.0", {{"ViceHook.dll", "old hook"}, {"ViceLua.asi", "old lua"}}).ok);
+    const std::string package = zipOf({{"bin/ViceHook.dll", "new hook"}, {"plugins/ViceLua.asi", "new lua"}});
+    Catalogue l;
+    Mod mod;
+    mod.id = mod.name = "vicehook";
+    Version v;
+    v.name = "0.36.0";
+    v.released = "2026-12-27";
+    v.rules = {{"bin/ViceHook.dll", ""}, {"bin/ViceLua.asi", ""}};
+    v.sha256 = hash::sha256(std::string_view(package));
+    v.size = package.size();
+    v.direct = true;
+    mod.versions = {v};
+    l.index.emplace("vicehook", 0);
+    l.mods.push_back(mod);
+    files::write(m.root / "ModStore" / "downloads" / v.sha256, package);
+    CHECK(installer::updates(l).size() == 1);
+    installer::install(l, *l.find("vicehook"));
+    CHECK(installer::finish(5000) && installer::of("vicehook").phase == installer::Phase::Failed && installer::of("vicehook").error == tr(S::ErrorDirect));
+    installer::cancel("vicehook");
+    CHECK(m.get("ViceHook.dll") == "old hook" && m.get("ViceLua.asi") == "old lua" && library::now()->find("vicehook")->version == "0.35.0");
+    CHECK(files::read(paths::data() / "cache" / "official.json", 1000).value_or("").find(v.sha256) != std::string::npos);
+    for (int i = 0; i < 500 && !jobs::idle(); i++) Sleep(10);   // the list is read again
+    CHECK(jobs::idle());
 }

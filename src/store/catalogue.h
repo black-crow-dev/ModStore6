@@ -1,12 +1,14 @@
 // The list of mods. It is aVIary's (https://github.com/CrumbleCode/aVIary-registry, MIT), signed by its makers; a list whose
-// signature doesn't fit is not used.
+// signature doesn't fit is not used. VISE and ViceHook can be newer than in the list (official.h).
 #pragma once
 #include <cstdint>
 #include <memory>
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
+#include "store/official.h"
 
 namespace ms::store {
 struct Rule {
@@ -22,6 +24,7 @@ struct Version {
     std::vector<Rule> rules;
     std::vector<std::string> keep;               // files in mods that an update leaves alone: the player's settings
     std::string changes;
+    bool direct = false;                         // straight from its author: not in the list yet
 };
 struct Need { std::string id, least; };
 struct Mod {
@@ -55,11 +58,12 @@ struct Catalogue {
     std::vector<Mod> mods;                       // only those the store can install
     std::unordered_map<std::string, size_t> index;
     int listed = 0;                              // how many the list has in all
+    std::unordered_set<std::string> others;      // ids of those it has and the store can't install
     const Mod* find(std::string_view id) const;
 };
 
 bool signedByAviary(std::string_view json, std::string_view signature);
-std::shared_ptr<const Catalogue> parse(std::string_view json, std::string& error);   // the side of what the player uses
+std::shared_ptr<const Catalogue> parse(std::string_view json, std::string& error, const std::vector<official::Release>& newer = {});   // the side of what the player uses
 std::shared_ptr<const Catalogue> side(const Catalogue& list, bool vise);
 bool wantsNewer(const Catalogue& list, const Mod& mod);   // VISE or ViceHook than there is on this side
 const char* viseOn(const Catalogue& hook, const Mod& mod);   // the VISE that ViceHook does the work of, for this mod

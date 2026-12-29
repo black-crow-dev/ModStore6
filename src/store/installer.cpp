@@ -21,6 +21,7 @@
 #include "net/http.h"
 #include "store/library.h"
 #include "store/list.h"
+#include "store/official.h"
 #include "store/plan.h"
 #include "store/vise_check.h"
 #include "store/vise_home.h"
@@ -150,7 +151,13 @@ struct Package {
 void read(Package& p, const Mod& m, const fs::path& file) {
     const Version& v = m.newest();
     std::string error;
-    const auto bad = [&] { log("install: %s: %s", m.id.c_str(), error.c_str()); throw Problem{tr(S::ErrorPackage), {}}; };
+    const auto bad = [&] {
+        log("install: %s: %s", m.id.c_str(), error.c_str());
+        if (!v.direct) throw Problem{tr(S::ErrorPackage), {}};
+        official::refuse(v.sha256);   // the rules were those of the version before
+        list::refresh();
+        throw Problem{tr(S::ErrorDirect), {}};
+    };
     p.packed = Zip::looksLikeOne(file);
     if (p.packed) {
         if (!p.zip.open(file, error)) bad();

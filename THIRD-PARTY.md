@@ -25,6 +25,11 @@ its addresses to the Vodka project, and the method for the row to VISE.
 > COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
 > ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+## VISE
+
+The way a texture of our own is given to the game, for the icon in the pause menu, is adapted from
+[VISE](https://github.com/letilav0/VISE). MIT License, Copyright (c) 2026 letilav0 (the terms are those printed above).
+
 ## aVIary
 
 The list of mods is the one of [aVIary](https://github.com/CrumbleCode/aVIary), downloaded from

@@ -10,6 +10,7 @@ Suspect and [others](docs/PORTS.md) are supported, but need more tests: tell us 
 copy of your `mods` folder and your saves first.
 
 - **Discover, Categories, Search**: more than 450 mods from [aVIary](https://github.com/CrumbleCode/aVIary)'s list, with pictures
+- **VISE and ViceHook stay current**: a new version straight from its author, also while the list doesn't have it yet
 - **Install** with one button; the mods it needs come along
 - **Installed**: update, disable, remove, or go back a version. Mods you put in by hand are
   listed too; the store only touches them if you ask it to

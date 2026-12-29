@@ -57,11 +57,21 @@ void begin(Screens& s, Ui& ui, const Mod& m) {
         return changeTo(s, ui, otherThan(now), m.id);
     }
     const installer::Outline o = installer::outline(*s.mods, m);
-    if ((m.leans() && m.vise != s.mods->vise) || !about(*s.mods, m).text.empty() || installer::isByHand(m) || o.mods.size() > 1 || !o.byHand.empty() || !o.conflicts.empty() || !o.asleep.empty() || !o.hookNew.empty()) ask(s, ui, Dialog::Install, m.id);
+    if ((m.leans() && m.vise != s.mods->vise) || !about(*s.mods, m).text.empty() || installer::isByHand(m) || o.mods.size() > 1 || m.newest().direct || !o.byHand.empty() || !o.conflicts.empty() || !o.asleep.empty() || !o.hookNew.empty()) ask(s, ui, Dialog::Install, m.id);
     else installer::install(*s.mods, m);
 }
 }  // namespace
 
+std::string direct(const std::vector<const Mod*>& mods) {
+    std::vector<std::string> names, seen;   // two can come from one download
+    for (const Mod* m : mods) {
+        const Version& v = m->newest();
+        if (!v.direct || std::find(seen.begin(), seen.end(), v.sha256) != seen.end()) continue;
+        seen.push_back(v.sha256);
+        names.push_back(m->name + " " + v.name);
+    }
+    return names.empty() ? "" : tr(S::Direct, {listed(names)});
+}
 const char* nameOf(Base base) { return base == Base::Vise ? "VISE" : "ViceHook"; }
 Base otherThan(Base base) { return base == Base::Vise ? Base::ViceHook : Base::Vise; }
 bool canUse(const Screens& s, Base to) {
@@ -157,7 +167,7 @@ float actions(Screens& s, Ui& ui, const Mod& m, float x, float y, float w) {
         const bool newer = !m.elsewhere && installer::hasUpdate(m, *is), clash = newer && installer::clashes(*s.mods, m), fresh = newer && !clash;
         if (fresh) {
             if (ui.button(main, {x, at, w, tall}, tr(S::UpdateTo, {m.newest().name, sizeText(m.newest().size)}), true, "\uE896")) {
-                if (installer::outline(*s.mods, m).mods.size() > 1 || wantsNewer(*s.mods, m)) ask(s, ui, Dialog::Install, m.id);
+                if (m.newest().direct || installer::outline(*s.mods, m).mods.size() > 1 || wantsNewer(*s.mods, m)) ask(s, ui, Dialog::Install, m.id);
                 else installer::install(*s.mods, m);
             }
             at += tall + 8;
@@ -231,8 +241,8 @@ void answer(Screens& s, Ui& ui) {
         const installer::Outline o = installer::outline(*s.mods, *m);
         adopts = installer::isByHand(*m);
         const uint64_t size = o.size + (d.hook ? o.hookSize : 0);
-        title = tr(adopts ? S::AskAdopt : S::AskInstall, {name});
-        yes = adopts ? tr(S::ReplaceWith, {m->newest().name, sizeText(size)}) : tr(S::InstallSize, {sizeText(size)});
+        title = tr(adopts ? S::AskAdopt : is ? S::AskUpdate : S::AskInstall, {name});
+        yes = adopts ? tr(S::ReplaceWith, {m->newest().name, sizeText(size)}) : is ? tr(S::UpdateTo, {m->newest().name, sizeText(size)}) : tr(S::InstallSize, {sizeText(size)});
         if (adopts) {
             const std::string has = installer::handVersion(*m);
             const bool newer = !has.empty() && compareVersions(has, m->newest().name) > 0;
@@ -244,6 +254,9 @@ void answer(Screens& s, Ui& ui) {
         for (const Mod* one : o.mods)
             if (one != m) also.push_back(one->name + " " + one->newest().name);
         if (!also.empty()) lines.push_back({tr(S::AlsoInstalls, {listed(also)}), kSoft});
+        std::vector<const Mod*> come = o.mods;
+        if (d.hook && !o.hookNew.empty()) come.push_back(s.find("vicehook"));
+        if (const std::string straight = direct(come); !straight.empty()) lines.push_back({straight, kSoft});
         std::vector<std::string> wakes;
         for (const std::string& one : o.asleep) wakes.push_back(have->find(one)->name);
         if (!wakes.empty()) lines.push_back({tr(S::AlsoEnables, {listed(wakes)}), kSoft});
@@ -276,6 +289,9 @@ void answer(Screens& s, Ui& ui) {
             if (std::find(to.parts.begin(), to.parts.end(), one) == to.parts.end() && !(one == then && is)) also.push_back(one->name + " " + one->newest().name);
         if (now == from) lines.push_back({tr(S::ChangeOff, {nameOf(from)}), kSoft});
         if (!also.empty()) lines.push_back({tr(S::ChangeGets, {listed(also)}), kSoft});
+        std::vector<const Mod*> come = to.parts;
+        come.insert(come.end(), o.mods.begin(), o.mods.end());
+        if (const std::string straight = direct(come); !straight.empty()) lines.push_back({straight, kSoft});
         if (to.carried) lines.push_back({to.carried == 1 ? tr(S::ChangeMovesOne) : tr(S::ChangeMoves, {std::to_string(to.carried)}), kSoft});
         if (!to.woken.empty()) lines.push_back({tr(S::ChangeWoken, {listed(to.woken)}), kSoft});
         if (then && !is) if (const About it = about(*list, *then); !it.text.empty()) lines.push_back({it.text, it.ink});
@@ -365,7 +381,12 @@ void answer(Screens& s, Ui& ui) {
         const auto lacks = vise::known(m->newest().sha256, s.mods->vise);   // then the question has just said it
         const bool older = d.kind == Dialog::Install && !installer::outline(*s.mods, *m).older.empty();
         const bool hook = d.kind == Dialog::Replace ? before.agreed.newHook : older || (d.hook && !choice.empty());
+        std::vector<const Mod*> same;   // ViceLuau is a part of ViceHook's download: one answer does for both
+        if (d.kind == Dialog::Install && m->newest().direct)
+            for (const Mod* u : installer::updates(*s.mods))
+                if (u != m && u->newest().sha256 == m->newest().sha256) same.push_back(u);
         installer::install(*s.mods, *m, {d.kind == Dialog::Replace ? installer::Replace::All : adopts ? installer::Replace::Own : installer::Replace::Ask, lacks.has_value(), hook});
+        for (const Mod* u : same) if (installer::of(u->id).phase == installer::Phase::None) installer::install(*s.mods, *u);
     }
     s.dialog = {};
     ui.focus(d.focus);

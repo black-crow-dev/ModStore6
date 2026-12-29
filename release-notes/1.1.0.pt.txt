@@ -1,0 +1,1 @@
+Corrigido: com alguns outros mods, a Mod Store no menu de pausa podia abrir as configurações do jogo. Versões novas do VISE e do ViceHook vêm direto dos autores, sem esperar a lista de mods. A loja pergunta antes de instalar. A Mod Store agora tem um ícone próprio no menu de pausa.

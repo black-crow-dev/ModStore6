@@ -3,8 +3,17 @@
 Each time the pause menu opens, the game reads a layout (six rows and a hidden panel) and builds its widgets from it. Mod
 Store copies the Settings row in that layout before it is read. The game then builds, places and animates the copy itself.
 
-Once the widgets exist, the copy gets a text of its own (label `0x4D535452`), the icon the game has for its Store row, and none of the
-"selected" look a copy may carry. Choosing the row opens the store, and the game never sees that press.
+Once the widgets exist, the copy gets a text and an icon of its own (label `0x4D535452`), and none of the "selected" look a
+copy may carry. Choosing the row opens the store, and the game never sees that press.
+
+## The icon
+
+`src/game/icon.cpp` draws it, as an outline for the plain row and filled for the selected one, in the size and the colours of
+the game's icons. The first time the menu opens, the game is asked to make a set of two textures from it, named `ModStore`,
+and the row's icon then names that set in place of the menu's own. The set stays until the game closes; at 64 x 64 it takes about 32 KB.
+Nothing in the game's code is changed for it, and the icons of other rows stay as they are.
+
+If the functions it needs aren't there, or the game refuses, the row shows the icon that the game has for its Store.
 
 ## Sharing the menu with other mods
 
@@ -29,7 +38,8 @@ What follows from that:
   name is known does the list need its usual shape;
 - its name ends in `~MS`, because two rows with one name light up together;
 - our row is found by its label, never by its place;
-- which row is selected is told from the game's rows that are left, known by their labels;
+- whether our row is selected is asked of the game (`0xC80C60`, only called), and about our row alone. Up to 1.0.0 it was told
+  from the look of the game's rows, so one that another mod left lit made our row open Settings;
 - it is given its text after the other mods are done with that step, and the rows of others are never touched.
 
 A test loads the player's own game file and checks that these five places are all that changed, and that the first 48 bytes
