@@ -59,6 +59,8 @@ ui::Input step(const std::string& key) {
     if (key == "previous") in.previousTab = true;
     if (key == "find") in.extra = true;
     if (key == "erase") { in.erase = true; in.typed = L"\b"; }
+    if (key == "all") in.selectAll = true;
+    if (key == "delete") in.typed = L"\x7F";
     if (key == "eraseheld") in.typed = L"\b";
     if (key.starts_with("type:")) in.typed = wide(key.substr(5));
     return in;

@@ -57,14 +57,20 @@ void orders(Ui& ui, float& x, float y, Order& order) {
         if (toggle(ui, id("order", i), x, y, tr(kOrders[i]), static_cast<int>(order) == i)) { order = static_cast<Order>(i); ui.redraw(); }
 }
 
-void type(std::string& text, const std::wstring& typed) {
-    std::wstring all = wide(text);
+void type(SearchState& q, const std::wstring& typed) {
+    std::wstring all = wide(q.text);
     for (const wchar_t ch : typed) {
+        if (q.selected) {   // whatever comes takes its place
+            q.selected = false;
+            all.clear();
+            if (ch == L'\b') continue;
+        }
+        if (ch == L'\x7F') continue;   // the place to type is always at the end: there is nothing after it
         if (ch != L'\b') { if (all.size() < kLongest) all += ch; continue; }
         if (!all.empty() && all.back() >= 0xDC00 && all.back() < 0xE000) all.pop_back();   // the second half of one sign
         if (!all.empty()) all.pop_back();
     }
-    text = narrow(all);
+    q.text = narrow(all);
 }
 
 std::vector<const Mod*> find(const Catalogue& mods, const SearchState& q) {
@@ -192,9 +198,11 @@ float picks(Screens& s, Ui& ui, float x, float y, float w) {
 void search(Screens& s, Ui& ui, const Area& a) {
     Canvas& c = ui.c;
     SearchState& q = s.search;
+    if (ui.in.move != Move::None || ui.in.pressed || ui.in.accept || ui.in.back) q.selected = false;
+    if (ui.in.selectAll && !q.text.empty()) { q.selected = true; ui.focus(id("field")); }
     if (!ui.in.typed.empty()) {
         const std::string before = q.text;
-        type(q.text, ui.in.typed);
+        type(q, ui.in.typed);
         if (q.text != before) { ui.toTop(id("found")); ui.focus(id("field")); }
     }
     const Rect field{a.x, a.top + 12, a.w, 60};
@@ -207,9 +215,11 @@ void search(Screens& s, Ui& ui, const Area& a) {
     c.text({field.x + 22, field.y, 30, field.h}, "\uE721", {.size = 22, .color = kFaint, .middle = true, .icon = true});
     const Style style{.size = 23, .color = kText, .middle = true};
     const float x = field.x + 64;
+    const float written = q.text.empty() ? 0 : c.measure(q.text, style).w;
+    if (q.selected) c.fill({x - 3, field.y + 14, written + 6, 32}, kAccent.with(0.35f), 4);
     if (q.text.empty()) c.text({x + 6, field.y, field.w - 300, field.h}, tr(ui.in.device == Device::Pad ? S::SearchPad : S::SearchHint), {.size = 21, .color = kFaint, .middle = true});
     else c.text({x, field.y, field.w - 300, field.h}, q.text, style);
-    c.fill({x + (q.text.empty() ? 0 : c.measure(q.text, style).w + 2), field.y + 16, 2, 28}, kAccent);
+    if (!q.selected) c.fill({x + (q.text.empty() ? 0 : written + 2), field.y + 16, 2, 28}, kAccent);
 
     const std::vector<const Mod*> found = find(*s.mods, q);
     c.text({field.right() - 224, field.y, 200, field.h}, modCount(found.size()), {.size = 18, .color = kFaint, .align = Align::Right, .middle = true});

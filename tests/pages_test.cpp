@@ -111,16 +111,32 @@ TEST("search finds all the words anywhere, names first, within the filters") {
     CHECK(find(l, q).size() == 2);
     q.category = "vehicles";
     CHECK(find(l, q).empty());
-    std::string text;
-    type(text, L"a\u00e7\u00e3o\b");
+}
+
+TEST("typing in Search, and over a selected text") {
+    SearchState q;
+    std::string& text = q.text;
+    type(q, L"a\u00e7\u00e3o\b");
     CHECK(text == "açã");
-    type(text, L"\xD83C\xDFAE");
-    type(text, L"\b");
+    type(q, L"\xD83C\xDFAE");
+    type(q, L"\b");
     CHECK(text == "açã");
-    type(text, L"\b\b\b\b\b");
+    type(q, L"\b\b\b\b\b");
     CHECK(text.empty());
-    type(text, std::wstring(500, L'x'));
+    type(q, std::wstring(500, L'x'));
     CHECK(text.size() == 60);
+    type(q, L"\x7F");                      // Delete, with nothing selected
+    CHECK(text.size() == 60);
+    for (const wchar_t* key : {L"\b", L"\x7F"}) {
+        text = "camera";
+        q.selected = true;
+        type(q, key);
+        CHECK(text.empty() && !q.selected);
+    }
+    text = "camera";
+    q.selected = true;
+    type(q, L"car\bt");                   // a letter, or what is pasted, takes its place
+    CHECK(text == "cat" && !q.selected);
 }
 
 TEST("a page that names a button it doesn't have comes to rest") {

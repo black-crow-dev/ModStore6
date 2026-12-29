@@ -1,1 +1,1 @@
-Fixed: a click behind another mod's page in the pause menu could open the store.
+Fixed: a click behind another mod's page in the pause menu could open the store. Ctrl+A selects the text in the search box.

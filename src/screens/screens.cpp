@@ -115,10 +115,11 @@ bool draw(Screens& s, Ui& ui) {
         if (!typing) ui.in.back = true;
     }
     if (!s.erasing) std::erase(ui.in.typed, L'\b');
+    if (!searching) s.search.selected = false;
     const bool asking = s.dialog.kind != Dialog::None;
     if (asking) {   // the page stays behind the question, and answers to nothing
         ui.enable(false);
-        ui.in.extra = ui.in.nextTab = ui.in.previousTab = false;
+        ui.in.extra = ui.in.selectAll = ui.in.nextTab = ui.in.previousTab = false;
         ui.in.typed.clear();
         ui.in.wheel = 0;
     } else if (ui.in.back) {

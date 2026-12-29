@@ -191,6 +191,8 @@ LRESULT Window::on(UINT message, WPARAM w, LPARAM l) {
             case VK_PRIOR: in->previousTab = true; in->device = Device::Keyboard; return 0;
             case VK_NEXT: in->nextTab = true; in->device = Device::Keyboard; return 0;
             case VK_TAB: (held(VK_SHIFT) ? in->previousTab : in->nextTab) = true; in->device = Device::Keyboard; return 0;
+            case VK_DELETE: in->typed += L'\x7F'; in->device = Device::Keyboard; return 0;
+            case 'A': if (held(VK_CONTROL)) { in->selectAll = true; in->device = Device::Keyboard; } return 0;
             case 'F': if (held(VK_CONTROL)) { in->extra = true; in->device = Device::Keyboard; } return 0;
             case 'V':
                 if (held(VK_CONTROL) && OpenClipboard(m_window)) {

@@ -28,6 +28,7 @@ struct SearchState {
     Order order = Order::Popular;
     bool alone = false, noAdult = false, mine = false;   // only mods that need no other; none marked 18+; none made for the one the player doesn't use
     bool keys = false;               // the on-screen keyboard is up
+    bool selected = false;           // the whole text is, after Ctrl+A
     enum Panel { None, Category, Sort, Filters } panel = None;   // the choices that are open under the field
 };
 
@@ -74,7 +75,7 @@ void details(Screens& s, ui::Ui& ui, const Area& a);
 Shelves arrange(const Catalogue& mods, int day);
 std::vector<const Mod*> choose(const Catalogue& mods, const std::string& category, Order order);
 std::vector<const Mod*> find(const Catalogue& mods, const SearchState& what);
-void type(std::string& text, const std::wstring& typed);   // \b takes the last letter away
+void type(SearchState& q, const std::wstring& typed);   // \b takes the last letter away, or everything when it is selected
 void cards(Screens& s, ui::Ui& ui, const std::vector<const Mod*>& mods, float x, float y, float width, size_t most, uint64_t shelf);
 
 // search.cpp
