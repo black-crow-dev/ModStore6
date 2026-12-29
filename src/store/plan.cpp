@@ -118,7 +118,12 @@ bool allowed(std::string_view place) {
     if (placeKey(head(place)) != "@vise" || vise::program(place)) return true;
     const std::string_view in = tail(place);
     const std::string folder = placeKey(head(in));
-    return !tail(in).empty() && !ours(tail(in)) && (folder == "plugins" || folder == "scripts" || folder == "packages" || folder == "mods" || folder == "profiles");
+    return !tail(in).empty() && !ours(tail(in)) && (folder == "profiles" || !vise::portFolder(folder));
+}
+
+static bool viseFolder(std::string_view place) {
+    const std::string folder = placeKey(head(tail(place)));
+    return folder == "plugins" || folder == "scripts" || folder == "packages" || folder == "mods" || folder == "profiles";
 }
 
 bool stays(std::vector<Placement>& places) {
@@ -132,9 +137,9 @@ bool stays(std::vector<Placement>& places) {
 bool plan(const std::vector<Rule>& rules, const std::vector<Zip::Entry>& files, std::vector<Placement>& out, std::string& error) {
     out.clear();
     std::unordered_map<std::string, size_t> taken;   // place -> file
-    bool follows = false, home = false;   // only a rule leads to VISE's folders, never a name in the archive
+    bool follows = false, home = false, bare = false;   // only a rule leads to VISE's folders, never a name in the archive
     const auto add = [&](size_t file, const std::string& to) {
-        if (!allowed(to) || vise::isHome(to) != home) { error = "'" + files[file].path + "' would go to a place it may not"; return false; }
+        if (!allowed(to) || vise::isHome(to) != home || (bare && !vise::program(to) && !viseFolder(to))) { error = "'" + files[file].path + "' would go to a place it may not"; return false; }
         const auto [at, fresh] = taken.emplace(placeKey(to), file);
         if (fresh) out.push_back({file, to, follows});
         else if (at->second != file) { error = "two files would go to " + to; return false; }
@@ -144,6 +149,7 @@ bool plan(const std::vector<Rule>& rules, const std::vector<Zip::Entry>& files, 
         const bool folder = rule.to.empty() || rule.to.back() == '/', many = isPattern(rule.from) || rule.from.ends_with('/');
         bool any = false;
         home = vise::isHome(rule.to);
+        bare = placeKey(rule.to) == vise::kHome;   // the archive names the folder, so only one of VISE's
         follows = rule.follows;
         if (many) {
             if (!folder) { error = "'" + rule.from + "' is many files, but goes to one"; return false; }

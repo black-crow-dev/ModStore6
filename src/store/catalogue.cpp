@@ -44,11 +44,6 @@ bool ends(const std::string& s, const char* with) { return s.ends_with(with); }
 
 // "{mods}/x" to "x". Anything else is outside the mods folder, but VISE's own folders have a counterpart there for ViceHook.
 struct Reads { bool onVise = false, vise = false, hook = false, itself = false; };   // the side; made for one of the two; it is VISE
-bool portFolder(const std::string& name) {   // what VISE and the ports keep beside the game
-    static constexpr std::string_view kFolders[] = {"d3d12/", "dlss/", "dlss-int8/", "dlssg-to-xefg/", "fsr/", "licenses/", "linux/", "mfg/", "mfg-unlocker/", "modlibrary/", "native/",
-                                                    "optiscaler-runtime/", "profiles/", "shader-replace/", "streamline/", "ultrawide/", "xess/"};
-    return std::find(std::begin(kFolders), std::end(kFolders), name) != std::end(kFolders);
-}
 bool inMods(const std::string& place, std::string& out, const Reads& how) {
     const bool vise = how.vise;
     if (place.starts_with("{mods}/")) {
@@ -64,7 +59,7 @@ bool inMods(const std::string& place, std::string& out, const Reads& how) {
         if (out == vise::kHome) return true;
     } else if (vise && place.starts_with("{exe}/") && how.onVise) {   // right there
         const std::string in = place.substr(6), folder = in.substr(0, in.find('/') + 1);
-        if (folder.empty() || portFolder(lower(folder))) return false;   // a folder of its own is fine, a file beside the game isn't
+        if (folder.size() < 2 || vise::portFolder(folder.substr(0, folder.size() - 1))) return false;   // a folder of its own is fine, a file beside the game isn't
         out = vise::home(in);
     }
     else if (vise && place.starts_with("{exe}/plugins/")) out = place.substr(14);
