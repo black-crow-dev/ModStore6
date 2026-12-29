@@ -73,6 +73,12 @@ TEST("the list keeps what the store can install, the newest version first") {
     CHECK(gone && gone->mods[0].newest().name == "1");
 }
 
+TEST("a script that is downloaded by itself can be installed") {
+    const auto script = [](const char* url) { return version("1", "2026-12-01", "", "{mods}/scripts/", url); };
+    CHECK(list({mod("script", script("https://github.com/a/b/releases/download/v1/x.luau"))}));
+    CHECK(!list({mod("script", script("https://github.com/a/b/releases/download/v1/x.exe"))}));
+}
+
 TEST("mods from the second list come after aVIary's, and can't take their place") {
     const auto extra = [](const char* id, const char* home, const char* url, const char* sha, const char* more = "", const char* place = "{mods}/") {
         return std::string(R"({"id":")") + id + R"(","name":")" + id + R"(","homepage":")" + home + R"(","kind":"framework","category":["camera"],"versions":[{"version":"1","released":"2026-12-01","direct":true,"asset":{"url":")" + url +

@@ -122,6 +122,7 @@ Lang systemLang();
     T(ChooseLater, "You haven't chosen what runs your mods yet. The store asks when you install this one.", "Você ainda não escolheu o que roda os seus mods. A loja pergunta quando você instalar este.") \
     T(OnlyOn, "This mod runs only on {0}, and you use {1}.", "Este mod só roda no {0}, e você usa o {1}.") \
     T(OnlyOnThis, "This mod runs only on {0}.", "Este mod só roda no {0}.") \
+    T(InPlaceOf, "{0} (here {1} does its work)", "{0} (aqui o {1} faz o papel dele)") \
     T(Either, "VISE or ViceHook", "VISE ou ViceHook") \
     T(Behind, "Mods still set up for {1}: {0}. You use {2}, so they don't run.", "Mods ainda preparados para o {1}: {0}. Você usa o {2}, então eles não rodam.") \
     T(NoneRuns, "VISE and ViceHook are both off. Mods that don't run because of it: {0}. Which one do you want to use?", "O VISE e o ViceHook estão desligados. Mods parados por causa disso: {0}. Qual você quer usar?") \

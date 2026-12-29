@@ -81,7 +81,7 @@ bool readVersion(const json& j, Version& v, const Reads& how) {
     v.sha256 = lower(str(*asset, "sha256"));
     v.size = static_cast<uint64_t>(std::max<int64_t>(0, number(*asset, "size")));
     const std::string host = net::hostOf(v.url), name = lower(v.url);
-    if ((host != "github.com" && host != "git.gtahub.st") || !(ends(name, ".zip") || ends(name, ".dll") || ends(name, ".asi")) || v.size == 0 ||
+    if ((host != "github.com" && host != "git.gtahub.st") || !(ends(name, ".zip") || ends(name, ".dll") || ends(name, ".asi") || ends(name, ".luau")) || v.size == 0 ||
         v.sha256.size() != 64 || v.sha256.find_first_not_of("0123456789abcdef") != std::string::npos)
         return false;
     if (const auto b = j.find("builds"); b != j.end() && b->is_object()) {
