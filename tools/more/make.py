@@ -165,6 +165,9 @@ def gather(folder):
     said = hub.facts(known)
     if len(said) * 2 < len(known):
         raise SystemExit('GitHub said little about the projects. Nothing is changed.')
+    old = (datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=30)).strftime('%Y-%m-%dT%H:%M:%SZ')   # and still no release: the search finds it again if that changes
+    known = {n for n in known if n not in said or not said[n] or said[n]['releases']['nodes'] or said[n]['createdAt'] > old}
+    (folder / 'found.json').write_text(json.dumps(sorted(known), indent=0) + '\n', 'utf-8', newline='\n')
     out, unread = {}, {n for n, facts in said.items() if not facts}
     for name, facts in said.items():
         mod = facts and hub.entry(facts)
