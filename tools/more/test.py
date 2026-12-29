@@ -27,7 +27,7 @@ class Places(unittest.TestCase):
 
     def test_single_files(self):
         self.assertEqual(places(['a.asi'], set()), [('a.asi', '{mods}/')])
-        self.assertEqual(places(['a.asi', 'a.ini', 'a/x.png', 'readme.txt', 'src/a.dll'], HOOK), [('a.asi', '{mods}/'), ('a.ini', '{mods}/'), ('a/**', '{mods}/a/')])
+        self.assertEqual(places(['a.asi', 'a.ini', 'a/x.png', 'readme.txt', 'src/a.dll', 'Linux/a/a.ini'], HOOK), [('a.asi', '{mods}/'), ('a.ini', '{mods}/'), ('a/**', '{mods}/a/')])
         self.assertEqual(places(['x/a.asi'], VISE), [('x/a.asi', '{exe}/plugins/')])
         self.assertEqual(places(['a.luau'], VISE), [('a.luau', '{exe}/scripts/')])
 

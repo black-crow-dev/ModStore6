@@ -10,7 +10,7 @@ LOADERS = re.compile(r'^(vise_core|vicehook|viceluau|xinput1_4)\.(dll|asi)$', re
 NOT_A_MOD = re.compile(r'^(xinput1_3|xinput9_1_0|version|dinput8|dxgi|d3d12|winmm|winhttp|dbghelp|nvngx.*|sl\..*|dstorage|'
                        r'viper_.*|scripthookvi|tequila.*|larp.*|vodka.*|modstore)\.(dll|exe)$|\.(rpf|xex|xvc)$', re.I)
 PAPERS = re.compile(r'^(read.?me|leia.?me|lisez.?moi|liesmich|license|licence|copying|notice|change.?log|credits|install|instructions?|how.?to|third.?party|sha256|checksums?)', re.I)
-PAPER_FOLDERS = re.compile(r'^(docs?|documentation|licen[sc]es?|src|source|sdk|include|screenshots?|previews?|tools?|tests?|verification|setup|installer|optionals?|examples?|sdl3|\.git.*|__macosx)$', re.I)
+PAPER_FOLDERS = re.compile(r'^(docs?|documentation|licen[sc]es?|src|source|sdk|include|screenshots?|previews?|tools?|tests?|verification|setup|installer|optionals?|examples?|linux|macos|sdl3|\.git.*|__macosx)$', re.I)
 SETUP = re.compile(r'install|setup|update|deploy|build|launch', re.I)
 CHOICES = re.compile(r'optional|variants?|alternativ|choose|pick.?one|(^|[^a-z])(vise|vicehook|kerosene|lite|full)([^a-z]|$)', re.I)
 
