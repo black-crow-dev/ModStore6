@@ -153,8 +153,9 @@ float running(Screens& s, Ui& ui, float x, float y, float w) {
         text = tr(S::Behind, {std::to_string(n), nameOf(otherThan(now)), nameOf(now)});
         ways.push_back({tr(S::MoveThem, {nameOf(now)}), now});
     } else if (now != Base::None) {
-        text = sleeps ? tr(S::ViseSleeps) : tr(S::RunsOn, {nameOf(now)});
-        if (!sleeps) { ink = kText; calm = true; }
+        const bool away = now == Base::Vise && !vise::lies().empty();
+        text = sleeps ? tr(S::ViseSleeps) : away ? viseAway(S::ViseAwayAll) : tr(S::RunsOn, {nameOf(now)});
+        if (!sleeps && !away) { ink = kText; calm = true; }
         if (canUse(s, otherThan(now))) ways.push_back({tr(S::ChangeTo, {nameOf(otherThan(now))}), otherThan(now)});
     }
     if (text.empty()) return 0;

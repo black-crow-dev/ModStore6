@@ -88,6 +88,8 @@ Lang systemLang();
     T(PartWeather, "the weather and the light", "o clima e a luz") \
     T(PartCore, "what needs VISE's own program", "o que precisa do programa do VISE") \
     T(PartOther, "other functions of VISE", "outras funções do VISE") \
+    T(ViseAway, "Your VISE is in {0}, but the game runs from {1}. Move VISE there and restart the game, and the store can install this.", "O seu VISE está em {0}, mas o jogo roda em {1}. Mova o VISE para lá e reinicie o jogo, e a loja poderá instalar este mod.") \
+    T(ViseAwayAll, "Your VISE is in {0}, but the game runs from {1}. The store can't install mods for it until you move it there.", "O seu VISE está em {0}, mas o jogo roda em {1}. A loja não consegue instalar mods para ele até você movê-lo para lá.") \
     T(ViseIsThere, "You have VISE, but the store can't put mods into its folders here. This one has to be installed by hand.", "Você tem o VISE, mas aqui a loja não consegue colocar mods nas pastas dele. Este precisa ser instalado à mão.") \
     T(ViseOlder, "It asks for VISE {0}, and you have {1}. Update VISE, or this mod may not work.", "Ele pede o VISE {0}, e você tem o {1}. Atualize o VISE, ou este mod pode não funcionar.") \
     T(ViseNoScripts, "It runs on VISE's plugins\\vise-luau.asi, which is missing or turned off. Without it this mod does nothing.", "Ele roda no plugins\\vise-luau.asi do VISE, que falta ou está desligado. Sem ele, este mod não faz nada.") \

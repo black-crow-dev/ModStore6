@@ -15,13 +15,17 @@ bool isPart(std::string_view id);              // one of the two, or something t
 namespace ms::store::vise {
 // A place that starts with this is in a folder beside the game's program, not in mods: "@vise/plugins/x.asi".
 constexpr char kHome[] = "@vise/";
+constexpr char kWork[] = "@vise/ModStore/";    // the store's own folder there, for when mods is on another drive
 bool isHome(std::string_view place);
 bool portFolder(std::string_view name);        // one that VISE or a port keeps beside the game, where no mod may put anything
 std::string home(std::string_view place);      // "plugins/x.asi" to a place; what goes to a mods folder that is ours is just that
 std::string shown(std::string_view place);     // for the player
 
 bool there();                                  // VISE is installed
-bool reachable();                              // and its folders are where the store can put files
+bool reachable();                              // and it is beside the game's program, where the store can put files
+bool apart();                                  // the game's program and mods are on two drives, where a file can't just change its name
+std::filesystem::path lies();                  // where a VISE is that isn't reachable; empty when that isn't known
+std::string told();                            // all of that for the log, without naming the player's folders
 std::string version();                         // "" when it doesn't say
 bool runsScripts();                            // its part for scripts is there
 bool own(std::string_view place);              // a file that VISE brings, which no mod may replace or take away
@@ -32,4 +36,5 @@ bool sleeps();                                 // it is there and on since befor
 void started();                                // the game starts: what is there now is what it loads
 void look();                                   // something has changed there
 void pretend(bool there);                      // for the tests and the preview
+void pretendApart(bool apart);
 }

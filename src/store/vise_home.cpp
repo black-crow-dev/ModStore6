@@ -14,11 +14,20 @@ namespace ms::store::vise {
 namespace {
 namespace fs = std::filesystem;
 std::atomic<int> g_pretend{-1};
-std::atomic<bool> g_look{true}, g_began{false};
+std::atomic<bool> g_look{true}, g_began{false}, g_apart{false};
 bool present(const fs::path& p) { return GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES; }
 constexpr const char* kProgram[] = {"xinput1_4.dll", "vise_core.dll", "vicehook.dll", "vise.ini", "vise-bundle.json"};
 
-struct Found { fs::path mods; bool there = false, beside = false, sameMods = false, sameDrive = false; std::string version; };
+struct Found { fs::path mods; bool there = false, beside = false, sameMods = false, apart = false; std::string version; };
+// By the drive itself and not by its letter: mods can be a link to a folder on another one.
+DWORD drive(const fs::path& folder) {   // 0: not known
+    BY_HANDLE_FILE_INFORMATION is{};
+    const HANDLE h = CreateFileW(folder.c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    if (!GetFileInformationByHandle(h, &is)) is.dwVolumeSerialNumber = 0;
+    CloseHandle(h);
+    return is.dwVolumeSerialNumber;
+}
 // Looked up again only when the store has changed something. The tests change folders, so it is kept for one.
 Found found() {
     static std::mutex lock;
@@ -32,10 +41,8 @@ Found found() {
     f.sameMods = fs::equivalent(at / L"mods", f.mods, e) && !e;
     f.beside = !at.empty() && present(core);
     f.there = f.beside || present(f.mods.parent_path() / L"vise_core.dll");
-    // Files are moved into place, which works only within one drive.
-    wchar_t a[MAX_PATH], b[MAX_PATH];
-    f.sameDrive = !at.empty() && GetVolumePathNameW(at.c_str(), a, MAX_PATH) && GetVolumePathNameW(f.mods.c_str(), b, MAX_PATH) && _wcsicmp(a, b) == 0;
-    f.beside = f.beside && f.sameDrive;
+    const DWORD a = at.empty() ? 0 : drive(at), b = drive(f.mods);
+    f.apart = g_apart || (a && b && a != b);
     if (!f.beside) return f;
     const auto j = nlohmann::json::parse(files::read(at / L"vise-bundle.json", 1u << 20).value_or(""), nullptr, false);
     if (j.is_object() && j.contains("version") && j["version"].is_string()) f.version = j["version"];
@@ -46,7 +53,7 @@ Found found() {
 
 bool isHome(std::string_view place) { return placeKey(place.substr(0, 6)) == kHome; }
 bool portFolder(std::string_view name) {
-    static constexpr std::string_view kFolders[] = {"d3d12", "dlss", "dlss-int8", "dlssg-to-xefg", "fsr", "licenses", "linux", "mfg", "mfg-unlocker", "modlibrary", "native",
+    static constexpr std::string_view kFolders[] = {"d3d12", "dlss", "dlss-int8", "dlssg-to-xefg", "fsr", "licenses", "linux", "mfg", "mfg-unlocker", "modlibrary", "modstore", "native",
                                                     "optiscaler-runtime", "profiles", "shader-replace", "streamline", "ultrawide", "xess"};
     return std::find(std::begin(kFolders), std::end(kFolders), placeKey(name)) != std::end(kFolders);
 }
@@ -57,20 +64,35 @@ std::string home(std::string_view place) {
 std::string shown(std::string_view place) { return std::string(isHome(place) ? place.substr(6) : place); }
 
 void pretend(bool there) { g_pretend = there; }
+void pretendApart(bool apart) { g_apart = apart; g_look = true; }
 namespace {
 // The game may have loaded one from a folder the store doesn't know. One from beside the game stays loaded after it was turned
 // off; there only the file counts.
-bool elsewhere() {
+fs::path elsewhere() {
     const HMODULE m = GetModuleHandleW(L"vise_core.dll");
     wchar_t name[MAX_PATH * 2];
-    if (!m || !GetModuleFileNameW(m, name, static_cast<DWORD>(std::size(name)))) return false;
+    if (!m || !GetModuleFileNameW(m, name, static_cast<DWORD>(std::size(name)))) return {};
     std::error_code e;
     const fs::path in = fs::path(name).parent_path();
-    return !fs::equivalent(in, paths::port(), e) && !fs::equivalent(in, paths::mods().parent_path(), e);
+    return fs::equivalent(in, paths::port(), e) || fs::equivalent(in, paths::mods().parent_path(), e) ? fs::path() : in;
 }
 }  // namespace
-bool there() { return g_pretend >= 0 ? g_pretend == 1 : found().there || elsewhere(); }
-bool canBe() { return found().sameDrive && (!there() || reachable()); }
+bool there() { return g_pretend >= 0 ? g_pretend == 1 : found().there || !elsewhere().empty(); }
+bool canBe() { return !paths::port().empty() && (!there() || reachable()); }
+bool apart() { return found().apart; }
+fs::path lies() {
+    if (!there() || reachable()) return {};
+    if (const fs::path in = elsewhere(); !in.empty()) return in;
+    return found().there ? paths::mods().parent_path() : fs::path();
+}
+std::string told() {
+    std::string s = !there() ? "not there" : reachable() ? version() + " beside the game's program" : "not beside the game's program";
+    if (const fs::path in = lies(); !in.empty()) {
+        const std::string way = narrow(in.lexically_relative(paths::port()).generic_wstring());
+        s += way == ".." || (!way.empty() && way.find("..") == std::string::npos && way.find(':') == std::string::npos) ? " but in " + way : " but in another folder";
+    }
+    return s + (apart() ? "; mods is on another drive" : "");
+}
 void look() { g_look = true; }
 void started() { g_began = reachable(); }
 bool sleeps() { return g_began && reachable() && GetModuleHandleW(L"xinput1_4.dll") && !GetModuleHandleW(L"vise_core.dll") && !library::waits("vise"); }
