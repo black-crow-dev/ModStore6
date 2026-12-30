@@ -1,0 +1,2 @@
+# Never in the second list, whatever the rules say. One in each line: a project (owner/name), or an owner for all of theirs.
+# After a change here, start the workflow "more-mods" by hand to have it in the list right away.

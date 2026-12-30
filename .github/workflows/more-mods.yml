@@ -1,0 +1,71 @@
+# The second list of mods, made anew every hour. See docs/MORE-MODS.md.
+name: More mods
+
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: more-mods
+
+jobs:
+  make:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    outputs:
+      new: ${{ steps.make.outputs.new }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - id: make
+        env:
+          GH_TOKEN: ${{ github.token }}   # may only read; GitHub answers more searches with it
+        run: |
+          mkdir out
+          if git fetch -q --depth 1 origin list; then
+            for f in list.json left-out.json found.json; do git show "FETCH_HEAD:$f" > "out/$f"; done
+          fi
+          before=$(cat out/* 2>/dev/null | sha256sum)
+          python3 tools/more/make.py out
+          [ "$before" = "$(cat out/* | sha256sum)" ] || echo new=true >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        if: steps.make.outputs.new
+        with:
+          name: list
+          path: out/
+          if-no-files-found: error
+          retention-days: 3
+
+  # The only job that sees the key. It reads nothing from the mods or their pages.
+  publish:
+    needs: make
+    if: needs.make.outputs.new
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: list
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333   # v8.0.2
+        with:
+          name: list
+          path: out
+      - env:
+          LIST_KEY: ${{ secrets.MODSTORE_LIST_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$LIST_KEY" ]; then echo '::notice::The secret MODSTORE_LIST_KEY is missing in the environment "list", so nothing was published.'; exit; fi
+          bash tools/more/sign.sh out/list.json
+          cd out
+          git init -q -b list
+          git add list.json list.json.sig left-out.json found.json
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -q -m 'List of mods'
+          gh auth setup-git
+          git push -q --force "https://github.com/$GITHUB_REPOSITORY" list
