@@ -56,7 +56,7 @@ TEST("the signs of the categories can be drawn, and each category has one") {
     ui::Canvas c;
     CHECK(c.start() && c.resize(200, 200));
     std::vector<const char*> seen;
-    for (const char* name : {"gameplay", "vehicles", "menus", "tools", "camera", "music", "characters", "multiplayer", "trainers", "weapons", "new"}) {
+    for (const char* name : {"gameplay", "vehicles", "menus", "tools", "camera", "music", "characters", "multiplayer", "trainers", "weapons", kClothes, kCars, "new"}) {
         const char* icon = lookOf(name).icon;
         CHECK(std::find(seen.begin(), seen.end(), icon) == seen.end());
         seen.push_back(icon);

@@ -169,6 +169,34 @@ json part(const json& whole, const char* id, const char* name, const char* summa
     return out;
 }
 
+// Clothes, hair and what else a character wears. The list has no kind for that, so the words say it: one in the name, one about
+// a mod for characters, or two about one for the game itself.
+bool aboutLooks(const Mod& m) {
+    static const std::unordered_set<std::string_view> kWords = {
+        "clothes", "clothing", "outfit", "outfits", "wardrobe", "wardrobes", "jersey", "jerseys", "shirt", "shirts", "tee", "sneakers", "shoes", "hair", "hairstyle", "hairstyles",
+        "haircut", "tattoo", "tattoos", "glasses", "sunglasses", "helmet", "helmets", "mask", "masks", "jewelry", "gloves", "hat", "hats", "airpods", "makeup", "nails", "piercings",
+        "fashion", "streetwear", "tracksuit", "tracksuits", "dress", "dresses", "jacket", "jackets", "hoodie", "hoodies", "bikini", "bikinis", "costume", "costumes"};
+    const auto count = [](const std::string& text) {
+        std::unordered_set<std::string> found;
+        std::string word;
+        for (const char c : text + ' ') {
+            if (isalpha(static_cast<unsigned char>(c))) { word += c; continue; }
+            if (kWords.contains(word)) found.insert(word);
+            word.clear();
+        }
+        return found.size();
+    };
+    const auto is = [&](const char* kind) { return std::find(m.categories.begin(), m.categories.end(), kind) != m.categories.end(); };
+    const size_t name = count(lower(m.name)), all = count(lower(m.name + " " + m.summary));
+    return name || (all && is("characters")) || (all > 1 && is("gameplay"));
+}
+void shelve(Mod& m) {
+    const auto has = [&](const char* kind) { return std::find(m.categories.begin(), m.categories.end(), kind) != m.categories.end(); };
+    const bool car = m.id == kCarLoader || std::any_of(m.needs.begin(), m.needs.end(), [](const Need& n) { return n.id == kCarLoader; });
+    if (car && !has(kCars)) m.categories.insert(m.categories.begin(), kCars);
+    if (!car && !has(kCars) && !has(kClothes) && aboutLooks(m)) m.categories.insert(m.categories.begin(), kClothes);
+}
+
 bool readMod(const json& j, Mod& m, bool onVise, const std::unordered_set<std::string>& hooked) {
     if (!j.is_object()) return false;
     m.id = str(j, "id");
@@ -231,9 +259,10 @@ bool readMod(const json& j, Mod& m, bool onVise, const std::unordered_set<std::s
     }
     const std::string said = lower(m.name + " " + m.summary + " " + m.description);
     for (const char* word : {"18+", "nude", "nudity", "nsfw", "naked"}) m.adult = m.adult || said.find(word) != std::string::npos;
+    shelve(m);
     m.sortName = lower(m.name);
     m.search = lower(m.name + "\n" + m.author + "\n" + m.summary + "\n" + m.id);
-    for (const std::string& c : m.categories) m.search += "\n" + c;
+    for (const std::string& c : m.categories) m.search += "\n" + c + (c == kClothes ? " roupas" : c == kCars ? " carros" : "");
     return true;
 }
 }  // namespace

@@ -16,6 +16,7 @@ Look lookOf(const std::string& category) {
         {"camera", {icons::kCamera, {0x5C2F45}, {0x331D31}, {0xFFA3CC}, S::Camera}},      {"music", {icons::kNote, {0x5B2C2C}, {0x331A22}, {0xFFA79C}, S::Music}},
         {"characters", {icons::kPeople, {0x2B3B69}, {0x1B2341}, {0xA9BEFF}, S::Characters}}, {"multiplayer", {icons::kGlobe, {0x3B3568}, {0x211F3F}, {0xC1B5FF}, S::Multiplayer}},
         {"coop", {icons::kGlobe, {0x3B3568}, {0x211F3F}, {0xC1B5FF}, S::Coop}},           {"trainers", {icons::kBolt, {0x54452A}, {0x2F2822}, {0xFFDC94}, S::Trainers}},
+        {kClothes, {icons::kShirt, {0x5A2F57}, {0x301C38}, {0xFFA9EC}, S::Clothes}},      {kCars, {icons::kCarFront, {0x1F4F52}, {0x152B36}, {0x8CF0E6}, S::Cars}},
         {"weapons", {icons::kAim, {0x51313A}, {0x2C1E29}, {0xFFABB8}, S::Weapons}},
         {kUnreviewed, {icons::kUnknown, {0x4B4327}, {0x2A2620}, {0xFFE08A}, S::Unreviewed}}};
     for (const auto& one : all)

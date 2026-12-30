@@ -73,6 +73,27 @@ TEST("the list keeps what the store can install, the newest version first") {
     CHECK(gone && gone->mods[0].newest().name == "1");
 }
 
+TEST("clothes are told from the words") {
+    const auto kinds = [](const char* name, const char* kind, const char* summary) {
+        std::string one = mod("x", version("1", "2026-12-01"));
+        const auto put = [&](const std::string& from, const std::string& to) { one.replace(one.find(from), from.size(), to); };
+        put("C\u00e2mera x", name);
+        put("\"camera\"", std::string("\"") + kind + "\"");
+        put("\"en\":\"Text\"", std::string("\"en\":\"") + summary + "\"");
+        const auto l = list({one});
+        return l && !l->mods.empty() ? l->mods[0].categories : std::vector<std::string>{};
+    };
+    using Kinds = std::vector<std::string>;
+    CHECK(kinds("Hair Control", "gameplay", "x") == Kinds({kClothes, "gameplay"}));
+    CHECK(kinds("Glove Box", "characters", "Over 100 pairs of Gloves.") == Kinds({kClothes, "characters"}));
+    CHECK(kinds("Shops", "gameplay", "More hairstyles, tattoos and nails.") == Kinds({kClothes, "gameplay"}));
+    CHECK(kinds("Motels", "gameplay", "Rooms with a bed and a wardrobe.") == Kinds({"gameplay"}));
+    CHECK(kinds("Trainer", "menus", "Clothes, hair and cars.") == Kinds({"menus"}));
+    const auto found = list({mod("haircut", version("1", "2026-12-01")), mod("hat", version("1", "2026-12-01"))});
+    CHECK(found && found->find("hat") && found->find("hat")->search.find("roupas") != std::string::npos);
+    CHECK(kinds("Chairs", "characters", "Sit down on chairs, shatter glass.") == Kinds({"characters"}));   // hair, hat and glass are parts of words
+}
+
 TEST("a script that is downloaded by itself can be installed") {
     const auto script = [](const char* url) { return version("1", "2026-12-01", "", "{mods}/scripts/", url); };
     CHECK(list({mod("script", script("https://github.com/a/b/releases/download/v1/x.luau"))}));
