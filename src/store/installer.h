@@ -78,6 +78,8 @@ bool clashes(const Catalogue& list, const Mod& mod);   // installing this one wo
 bool bothHooks();                       // it is so already
 void install(const Catalogue& list, const Mod& mod, const Agreed& agreed = {});
 void remove(const std::string& id);
+void fixVise();                         // library::copyVise, on the thread of its own; its progress is that of "vise"
+bool fixed();                           // that was done since the game started
 void enable(const Catalogue* list, const std::string& id, bool on);   // with the disabled mods it needs, when on
 std::vector<std::string> asleep(const Catalogue* list, const std::string& id);   // those
 void cancel(std::string_view id);       // also clears a failure or a question

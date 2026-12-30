@@ -66,6 +66,8 @@ struct Turn {
     Base base = Base::None;              // whose places those are
 };
 Result turn(const std::vector<Turn>& turns);
+// A copy of a VISE that lies where the game doesn't load it goes beside the game's program. The old one stays.
+Result copyVise();
 
 // A .dll or .asi in the mods folder that the store didn't put there.
 struct ByHand {

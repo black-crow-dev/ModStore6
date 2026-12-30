@@ -114,7 +114,12 @@ When `vise_core.dll` is beside the program that runs the game, mods made for VIS
 - The page warns when the mod asks for a newer VISE (`vise-bundle.json` says which one is there), or when it has scripts and
   `plugins\vise-luau.asi` is missing.
 - When VISE came or went without the store, **Installed** offers to move the mods over.
-- When `vise_core.dll` is somewhere else, or on another drive than `mods`, these mods have to be installed by hand.
+- `mods` may be on another drive than the game. [Installing](INSTALLING.md) says how files get across.
+- When `vise_core.dll` isn't beside the program, the store can't install these mods. That happens on ports whose native version
+  runs from a folder of its own. The store says where VISE is, and **Fix** puts a copy of it beside the program, with its mods and
+  settings. The old one stays, for the classic version. From then on the store looks after the copy beside the program that runs.
+- **Fix** isn't there when the game has loaded that VISE after all, when `mods` has a ViceHook, or when something of the same name
+  is beside the program already. Then the store says what to move.
 
 VISE brings a ViceHook of its own, and two of them in one game crash it or stop each other's mods. So only a change from one to the
 other turns ViceHook on where VISE is, or VISE where ViceHook is. `guard` in `src/store/installer.cpp` makes sure of it,

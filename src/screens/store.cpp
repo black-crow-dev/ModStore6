@@ -64,7 +64,10 @@ void run(HWND game, void (*tick)(), int width, int height) {
         if (!stay) break;
         window.show(canvas);
         const int took = static_cast<int>(GetTickCount64() - began);
-        if (!drawn) log("store: open after %llu ms, %dx%d", GetTickCount64() - started, window.width(), window.height());
+        if (!drawn) {
+            log("store: open after %llu ms, %dx%d", GetTickCount64() - started, window.width(), window.height());
+            log("vise: %s", vise::told().c_str());
+        }
         else if (took > slowest) slowest = took;
         drawn = true;
     }

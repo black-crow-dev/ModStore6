@@ -1,5 +1,7 @@
 // Installing and removing: the buttons on a mod's page, and the questions they ask first.
 #include <algorithm>
+#include "core/paths.h"
+#include "core/text.h"
 #include "game/reload.h"
 #include "screens/pages.h"
 #include "store/installer.h"
@@ -73,6 +75,10 @@ std::string direct(const std::vector<const Mod*>& mods) {
     return names.empty() ? "" : tr(S::Direct, {listed(names)});
 }
 const char* nameOf(Base base) { return base == Base::Vise ? "VISE" : "ViceHook"; }
+std::string viseAway(S text) {
+    std::filesystem::path is = vise::lies(), should = paths::port();
+    return tr(text, {narrow(is.make_preferred().wstring()), narrow(should.make_preferred().wstring())});
+}
 Base otherThan(Base base) { return base == Base::Vise ? Base::ViceHook : Base::Vise; }
 bool canUse(const Screens& s, Base to) {
     if (!s.mods) return false;
@@ -203,7 +209,17 @@ float actions(Screens& s, Ui& ui, const Mod& m, float x, float y, float w) {
         return at - y;
     }
     const Base now = base();
-    if (m.leans() && vise::there() && !vise::reachable()) return note(ui, x, at, w, tr(m.vise ? S::ViseIsThere : S::HookAndVise), kWarn);
+    if (m.leans() && vise::there() && !vise::reachable()) {
+        if (vise::lies().empty()) return note(ui, x, at, w, tr(m.vise ? S::ViseIsThere : S::HookAndVise), kWarn);
+        const installer::Progress fix = installer::of("vise");
+        const bool failed = fix.phase == installer::Phase::Failed;
+        if (fix.phase != installer::Phase::None && !failed) return note(ui, x, at, w, tr(S::InstallingNow, {"VISE"}), kSoft);
+        const bool can = vise::fixable();
+        at += note(ui, x, at, w, failed ? fix.error : viseAway(can ? S::ViseFix : S::ViseAway), failed ? kBad : kWarn);
+        if (!can) return at - y;
+        if (ui.button(main, {x, at + 14, w, tall}, tr(failed ? S::Retry : S::Fix), true)) { installer::cancel("vise"); installer::fixVise(); }
+        return at + 14 + tall - y;
+    }
     const bool itself = m.id == "vise" || m.id == "vicehook";
     const Base other = m.elsewhere || itself ? (m.id == "vise" || (m.leans() && !s.mods->vise) ? Base::Vise : Base::ViceHook) : Base::None;
     if (other != Base::None && other != now) {   // it takes a change, or a first choice

@@ -34,7 +34,7 @@ struct Task {
     std::string id;
     std::vector<Mod> mods;              // the version to install is the first of each
     std::string held;
-    enum { Install, Remove, Switch } kind = Install;
+    enum { Install, Remove, Switch, Fix } kind = Install;
     std::shared_ptr<const Catalogue> list;   // of Install
     std::vector<std::string> came;      // parts of the new base that this has put in, still asleep
     Agreed agreed;
@@ -53,6 +53,8 @@ struct State {
     void (*changed)() = nullptr;
 };
 State& state() { static State& s = *new State; return s; }   // never freed: the thread may outlive the statics
+
+std::atomic<bool> g_fixed{false};
 
 void tell() {
     void (*changed)();
@@ -333,6 +335,12 @@ void work() {
                 const library::Result r = library::enable(t->wake, t->on);
                 done = r.ok;
                 problem.text = r.error;
+            } else if (t->kind == Task::Fix) {
+                report(*t, Phase::Installing, "VISE", 0);
+                const library::Result r = library::copyVise();
+                done = r.ok;
+                problem.text = r.error;
+                if (done) g_fixed = true;
             } else if (t->kind == Task::Remove) {
                 const library::Result r = library::remove(t->id);
                 done = r.ok;
@@ -414,6 +422,13 @@ Progress of(std::string_view id) {
     const auto i = state().progress.find(id);
     return i == state().progress.end() ? Progress{} : i->second;
 }
+void fixVise() {
+    auto t = std::make_shared<Task>();
+    t->id = "vise";
+    t->kind = Task::Fix;
+    add(std::move(t));
+}
+bool fixed() { return g_fixed; }
 bool busy() {
     std::lock_guard lock(state().lock);
     return state().running;
