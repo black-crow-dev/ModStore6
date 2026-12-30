@@ -1,0 +1,1 @@
+Fixed: with Native Controls installed, the mouse wheel and the right button also reached the pause menu behind the store. Now only the store gets them.
