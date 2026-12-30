@@ -206,6 +206,22 @@ void check(Task& t) {
     if (lacks && !t.agreed.anyway && !library::now()->find(m.id)) throw Problem{{}, {}, false, lacks};
 }
 
+// The loader of cars only finds a game whose folder is called "game" and lies near the port. Otherwise it reads this file.
+void sayWhere(Installed& mod, const fs::path& staging) {
+    const std::string place = std::string(kCarLoader) + "/" + kCarLoader + ".ini";
+    const auto has = [&](const Installed& m) { return std::any_of(m.files.begin(), m.files.end(), [&](const PlacedFile& f) { return placeKey(f.path) == place; }); };
+    const fs::path game = port::game(), to = staging / fs::path(wide(place)).make_preferred();
+    const auto old = files::read(library::where(place), 1u << 16);
+    const auto have = library::now();
+    const Installed* had = have->find(kCarLoader);
+    const bool ours = had && has(*had);
+    if (has(mod) || (old && !ours) || (game.empty() && !old)) return;   // one the player wrote stays
+    const std::string text = game.empty() ? *old : "game=" + narrow(game.wstring()) + "\r\n";
+    std::error_code e;
+    fs::create_directories(to.parent_path(), e);
+    if (files::write(to, text)) mod.files.push_back({place, hash::sha256(std::string_view(text)), text.size()});
+}
+
 void one(Task& t, const Mod& m, bool asleep = false) {   // asleep: a part of the new base, which is turned on together with the change
     const Version& v = m.newest();
     report(t, Phase::Downloading, m.name, t.before);
@@ -242,6 +258,7 @@ void one(Task& t, const Mod& m, bool asleep = false) {   // asleep: a part of th
         if (!ok) { fs::remove_all(staging, e); throw Problem{tr(S::ErrorUnpack), {}}; }
         mod.files.push_back({p.to, packed ? sum.done() : v.sha256, entries[p.file].size});
     }
+    if (m.id == kCarLoader) sayWhere(mod, staging);
     const library::Result r = library::place(std::move(mod), {staging, v.keep, asleep || t.agreed.replace == Replace::All || (t.agreed.replace == Replace::Own && m.id == t.id) || (t.agreed.newHook && m.id == "vicehook")});
     fs::remove_all(staging, e);
     if (!r.byHand.empty()) throw Problem{{}, r.byHand};

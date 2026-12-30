@@ -12,5 +12,6 @@ Port of(std::string_view program);   // by the name of its program: vodka.exe
 const Port& now();
 std::filesystem::path program();     // where that is, also when the port has given itself another name
 std::filesystem::path home(const std::filesystem::path& program);   // the port's own folder, for a program of it
+std::filesystem::path game();        // the folder of the game itself, "" when nothing says where it is
 void pretend(std::string_view program);   // for the tests and the preview
 }

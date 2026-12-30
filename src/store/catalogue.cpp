@@ -43,7 +43,7 @@ bool has(const json& o, const char* key) {
 bool ends(const std::string& s, const char* with) { return s.ends_with(with); }
 
 // "{mods}/x" to "x". Anything else is outside the mods folder, but VISE's own folders have a counterpart there for ViceHook.
-struct Reads { bool onVise = false, vise = false, hook = false, itself = false; };   // the side; made for one of the two; it is VISE
+struct Reads { bool onVise = false, vise = false, hook = false, itself = false, reviewed = false; };   // the side; made for one of the two; it is VISE; from aVIary's list
 bool inMods(const std::string& place, std::string& out, const Reads& how) {
     const bool vise = how.vise;
     if (place.starts_with("{mods}/")) {
@@ -97,8 +97,10 @@ bool readVersion(const json& j, Version& v, const Reads& how) {
     const auto install = j.find("install");
     if (install == j.end() || !install->is_array() || install->empty()) return false;
     for (const json& r : *install) {
-        if (!r.is_object() || has(r, "program") || has(r, "web")) return false;   // programs of their own
+        if (!r.is_object() || has(r, "web")) return false;
         Rule rule{str(r, "from"), {}};
+        rule.program = has(r, "program") && r["program"] != false;
+        if (rule.program && (!how.reviewed || !ends(lower(rule.from), ".exe") || rule.from.find_first_of("*?[{") != std::string::npos)) return false;
         const std::string to = str(r, "to");
         if (rule.from.empty() || !inMods(to, rule.to, how)) return false;
         rule.follows = how.onVise && how.hook && to.starts_with("{mods}/");
@@ -123,6 +125,7 @@ constexpr char kPluginHook[] = "0.36.0";   // the first that runs plugins made f
 bool throughHook(Mod& m, const json& newest) {
     bool any = false, scripts = false;
     for (const json& r : newest["install"]) {
+        if (has(r, "program") && r["program"] != false) return false;   // it looks for that one where VISE is
         any = any || str(r, "to").starts_with("{exe}/");
         scripts = scripts || str(r, "to").starts_with("{exe}/scripts/") || str(r, "to").starts_with("{exe}/packages/");
     }
@@ -226,7 +229,7 @@ bool readMod(const json& j, Mod& m, bool onVise, const std::unordered_set<std::s
     const bool itself = m.id == "vise", hooks = hooked.contains(m.id);
     if ((itself && !onVise) || (m.id == "vicehook" && onVise)) return false;   // each belongs to its own side
     m.hook = hooks && !m.vise;
-    const Reads how{onVise, m.vise, hooks, itself};
+    const Reads how{onVise, m.vise, hooks, itself, !m.unreviewed};
     if (const auto c = j.find("claims"); c != j.end() && c->is_object()) {
         m.hotkeys = strings(*c, "hotkeys");
         for (const std::string& f : strings(*c, "files"))
@@ -478,7 +481,7 @@ void addMore(json& mods, std::string_view text) {
         bool good = !home.empty() && !there.contains(home);
         each(m, [&](const json& asset) { good = good && lower(str(asset, "url")).starts_with(home + "releases/download/") && !there.contains(lower(str(asset, "sha256"))); });
         if (const auto needs = m.find("requires"); needs != m.end() && needs->is_array())
-            for (const json& n : *needs) good = good && n.is_object() && (str(n, "id") == "vise" || str(n, "id") == "vicehook");
+            for (const json& n : *needs) good = good && n.is_object() && (str(n, "id") == "vise" || str(n, "id") == "vicehook" || str(n, "id") == kCarLoader);
         if (!good) continue;
         there.insert(home);
         there.insert(str(m, "id"));

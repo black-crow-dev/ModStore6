@@ -15,6 +15,7 @@ struct Rule {
     std::string from, to;                        // from the archive (a name, a folder or a pattern) to a place in mods, "" or "sub/" or a file
     bool plugins = false;                        // meant for VISE's plugins folder: a .dll there is for a plugin, not for the game
     bool follows = false;                        // meant for mods, and goes to VISE's plugins with a mod made for ViceHook (plan.h)
+    bool program = false;                        // an .exe that the mod runs by itself; aVIary's people looked at it. The store never runs one
 };
 struct Version {
     std::string name, released;                  // released: 2026-12-22

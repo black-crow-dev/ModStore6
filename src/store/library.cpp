@@ -264,13 +264,24 @@ void addFolders(Installed& m, const std::string& place) {   // those that have t
     }
 }
 std::string said(const fs::path& file) { return narrow(file.filename().wstring()); }
+// What loads the mods of one author can be one file that they all bring. With models and pictures each has its own.
+bool share(const Installed& a, const Installed& b, std::string_view place) {
+    if (placeKey(place).ends_with(".disabled")) place.remove_suffix(9);
+    return !a.author.empty() && a.author == b.author && isPlugin(place);
+}
 }  // namespace
 
 fs::path where(std::string_view place) { return at(place); }
 std::string fileNow(const Installed& mod, const PlacedFile& file) { return mod.disabled && (mod.all || isPlugin(file.path)) ? file.path + ".disabled" : file.path; }
 
 bool whole(const Installed& mod) {
-    return std::all_of(mod.files.begin(), mod.files.end(), [&](const PlacedFile& f) { return !isPlugin(f.path) || there(at(fileNow(mod, f))); });
+    const auto l = now();
+    const auto shared = [&](const PlacedFile& f) {   // on for another mod while this one is off, or the other way round
+        return std::any_of(l->mods.begin(), l->mods.end(), [&](const Installed& m) {
+            return m.id != mod.id && m.disabled != mod.disabled && std::any_of(m.files.begin(), m.files.end(), [&](const PlacedFile& x) { return placeKey(x.path) == placeKey(f.path); });
+        });
+    };
+    return std::all_of(mod.files.begin(), mod.files.end(), [&](const PlacedFile& f) { return !isPlugin(f.path) || there(at(fileNow(mod, f))) || shared(f); });
 }
 
 void start() {
@@ -409,7 +420,8 @@ Result place(Installed mod, const Placing& how) {
         return std::any_of(how.keep.begin(), how.keep.end(), [&](const std::string& p) { return matches(p.ends_with('/') ? p + "**" : p, path); });
     };
     std::set<std::string> stays;
-    for (const PlacedFile& f : mod.files) {
+    std::vector<PlacedFile> newer;   // of what this mod shares with others of its author
+    for (PlacedFile& f : mod.files) {
         const std::string key = placeKey(f.path), place = fileNow(mod, f);
         const fs::path target = at(place), fresh = how.from / fs::path(wide(f.path)).make_preferred();
         stays.insert(key);
@@ -419,7 +431,13 @@ Result place(Installed mod, const Placing& how) {
             const std::string is = hash::sha256(target);
             if (is == f.sha256) continue;   // already there
             const auto mine = old.find(key);
-            if (const Installed* other = owners.of(place, mod.id)) { r.error = tr(S::ErrorShared, {other->name, vise::shown(f.path)}); return r; }
+            if (const Installed* other = owners.of(place, mod.id); other && share(*other, mod, place)) {
+                if (mod.released < other->released) { f.sha256 = is; continue; }   // the one from the later release stays
+                newer.push_back(f);
+                change.move(target, at(change.trash(place)));
+                change.move(fresh, target);
+                continue;
+            } else if (other) { r.error = tr(S::ErrorShared, {other->name, vise::shown(f.path)}); return r; }
             if (mine == old.end()) {
                 // What the player set up before the store came stays as it is. Data such as .json has to fit the new version.
                 if (kept(f.path) || isPlayers(f.path)) continue;
@@ -444,6 +462,10 @@ Result place(Installed mod, const Placing& how) {
         }
     auto after = std::make_shared<Library>(*before);
     std::erase_if(after->mods, [&](const Installed& m) { return m.id == mod.id; });
+    for (Installed& m : after->mods)
+        for (PlacedFile& f : m.files)
+            for (const PlacedFile& now : newer)
+                if (placeKey(f.path) == placeKey(now.path)) f = now;
     after->mods.push_back(mod);
     fs::path blocked;
     if (!change.make(*after, blocked)) { r.error = tr(S::ErrorInUse, {said(blocked)}); return r; }
@@ -578,6 +600,7 @@ Result turn(const std::vector<Turn>& turns) {
             spare.insert(placeKey(to));
             return true;
         }
+        if (other && share(*other, *mod, to)) { scene.move(from, change.trash(from)); return true; }
         if (other) { r.error = tr(S::ErrorShared, {other->name, vise::shown(to)}); return false; }
         if (mod && mod->id == "vise" && !to.ends_with(".disabled")) {
             if (isPlayers(to)) { scene.move(from, change.trash(from)); return true; }   // the settings of a VISE they had
@@ -630,7 +653,12 @@ Result turn(const std::vector<Turn>& turns) {
         for (size_t i = 0; i < m->files.size(); i++) {
             const PlacedFile &was = m->files[i], &is = next.files[i];
             if (fileNow(*m, was) == fileNow(next, is)) continue;
-            if (const Installed* other = goes ? owners.of(was.path, t.id) : nullptr; other && !leaves(other->id)) { r.error = tr(S::ErrorSharedOff, {other->name}); return r; }
+            if (const Installed* other = goes ? owners.of(was.path, t.id) : nullptr; other && !leaves(other->id)) {
+                // It stays on for that one, as long as something else of this mod goes off.
+                if (share(*other, *m, was.path) && std::any_of(m->files.begin(), m->files.end(), [&](const PlacedFile& f) { return isPlugin(f.path) && !owners.of(f.path, t.id); })) continue;
+                r.error = tr(S::ErrorSharedOff, {other->name});
+                return r;
+            }
             if (!carry(fileNow(*m, was), fileNow(next, is), &*m, moves, was.sha256)) return r;
         }
         if (moves)
@@ -670,9 +698,17 @@ Result remove(std::string_view id) {
     Change change;
     Scene scene(change);
     const Owners owners(*before);
+    const auto leftTo = [&](const PlacedFile& f) -> std::string {   // where another mod that has the same file, and is off, expects it
+        for (const Installed& x : before->mods)
+            if (x.id != id && x.disabled != m->disabled)
+                for (const PlacedFile& own : x.files)
+                    if (placeKey(own.path) == placeKey(f.path)) return fileNow(x, own);
+        return {};
+    };
     for (const PlacedFile& f : m->files) {
         const std::string place = fileNow(*m, f);
         if (!there(at(place)) || owners.of(place, id)) continue;
+        if (const std::string left = leftTo(f); !left.empty()) { if (!there(at(left))) scene.move(place, left); continue; }
         if (isSettings(f.path) && changed(*m, f)) {   // the player's settings stay
             if (place != f.path && !there(at(f.path))) scene.move(place, f.path);
             continue;

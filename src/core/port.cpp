@@ -1,6 +1,8 @@
 #include "core/port.h"
 #include <windows.h>
+#include "core/files.h"
 #include "core/text.h"
+#include "nlohmann/json.hpp"
 
 namespace ms::port {
 namespace {
@@ -59,6 +61,46 @@ std::filesystem::path home(const std::filesystem::path& program) {
         for (const wchar_t* above : {L"tequila.exe", L"bogdy.exe"})
             if (GetFileAttributesW((in.parent_path() / above).c_str()) != INVALID_FILE_ATTRIBUTES) return in.parent_path();
     return in;
+}
+
+std::filesystem::path game() {
+    namespace fs = std::filesystem;
+    const auto look = [](const fs::path& p) -> fs::path {   // it, the folder of a file, or one inside that is called "game"
+        if (p.is_absolute())
+            for (const fs::path& at : {p, p.parent_path(), p / L"game"})
+                if (GetFileAttributesW((at / L"game_scarlett_master.exe").c_str()) != INVALID_FILE_ATTRIBUTES) return at;
+        return {};
+    };
+    const auto variable = [](const wchar_t* name) {
+        wchar_t value[1024];
+        const DWORD n = GetEnvironmentVariableW(name, value, 1024);
+        return fs::path(std::wstring_view(value, n < 1024 ? n : 0));
+    };
+    for (const wchar_t* name : {L"LARP_GAME_DIR", L"VISE_GAME_DIR", L"VICTORY_GAME_EXE"})
+        if (fs::path at = look(variable(name)); !at.empty()) return at;
+    std::wstring arg;
+    bool quoted = false;
+    for (const wchar_t* c = GetCommandLineW();; c++) {   // what it was started with, such as --game="D:\\GTA VI"
+        if (*c == L'"') { quoted = !quoted; continue; }
+        if (*c && (quoted || (*c != L' ' && *c != L'\t'))) { arg += *c; continue; }
+        if (arg.starts_with(L"-") && arg.find(L'=') != arg.npos) arg.erase(0, arg.find(L'=') + 1);
+        if (fs::path at = look(fs::path(arg)); !at.empty()) return at;
+        arg.clear();
+        if (!*c) break;
+    }
+    const fs::path own = home(program());
+    for (const fs::path& folder : {own, own.parent_path()})
+        if (fs::path at = look(folder); !at.empty()) return at;
+    // The launchers of these two keep it in their settings.
+    const bool tequila = now().name == "TEQUILA";
+    for (const wchar_t* launcher : {tequila ? L"app.tequila.launcher" : L"app.skuza.vodka", tequila ? L"app.skuza.vodka" : L"app.tequila.launcher"}) {
+        const nlohmann::json j = nlohmann::json::parse(files::read(variable(L"APPDATA") / launcher / L"launcher-config.json", 1u << 20).value_or(""), nullptr, false);
+        const auto paths = j.is_object() ? j.find("paths") : j.end();
+        if (!j.is_object() || paths == j.end() || !paths->is_object()) continue;
+        if (const auto dir = paths->find("gameDir"); dir != paths->end() && dir->is_string())
+            if (fs::path at = look(fs::path(wide(dir->get<std::string>()))); !at.empty()) return at;
+    }
+    return {};
 }
 
 Port of(std::string_view program) {
