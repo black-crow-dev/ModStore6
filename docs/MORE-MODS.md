@@ -23,6 +23,9 @@ Tried on 223 mods that aVIary has too, the rules put every program and script wh
 
 An author who wants their mod off the list, or in it, can open an issue.
 
+To take a mod out, add its project or its owner to `tools/more/blocked.txt` and start the workflow by hand on the Actions page.
+The store shows it no longer once it has fetched the new list. Copies that players already installed stay where they are.
+
 ## Checking it
 
 `python tools/more/test.py` needs no internet. `python tools/more/make.py <folder>` makes the list for real, unsigned. It uses

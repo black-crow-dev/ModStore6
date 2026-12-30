@@ -145,6 +145,24 @@ class Whole(unittest.TestCase):
             got, _ = self.run_with(mods, Path(t), denied=['someone/good', 'someone/bad'])   # refused later: it goes
             self.assertEqual(list(got), ['theirs'])
 
+    def test_blocked(self):
+        mods = [self.mod('good', {'a.asi': b'1'}), self.mod('bad', {'b.asi': b'2'})]
+        real = make.BLOCKED
+        with tempfile.TemporaryDirectory() as t:
+            make.BLOCKED = Path(t) / 'blocked.txt'
+            try:
+                make.BLOCKED.write_text('# nobody yet\n', 'utf-8')
+                self.assertEqual(sorted(self.run_with(mods, Path(t))[0]), ['bad', 'good'])
+                make.BLOCKED.write_text('# why\nSomeone/Bad   # does harm\n', 'utf-8')
+                got, left = self.run_with(mods, Path(t))
+                self.assertEqual((list(got), left['why']['https://github.com/someone/bad']), (['good'], 'refused by us'))
+                self.said['someone/bad'] = None   # also when GitHub doesn't answer about it
+                self.assertEqual(list(self.run_with(mods, Path(t))[0]), ['good'])
+                make.BLOCKED.write_text('someone\n', 'utf-8')   # everything of one owner
+                self.assertEqual(self.run_with(mods, Path(t))[0], {})
+            finally:
+                make.BLOCKED = real
+
     def test_found_by_search(self):
         def found(name, title='A mod for GTA VI', downloads=900, **more):
             m = self.mod(name, {name + '.asi': b'uses ViceHook.dll ' + name.encode()}, summary=title, downloads=downloads)

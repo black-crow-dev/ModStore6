@@ -32,6 +32,7 @@ NOT_HERE = (('for another game', re.compile(r'shvdn|viper (framework|loader)|cla
             ('for adults only', re.compile(r'\bnud(e|es|ity)\b|naked|nsfw|porn|\bsex(y|ual)?\b|topless|stripper', re.I)))
 NOT_A_MOD = re.compile(r'launcher|loader|manager|template|\bsdk\b', re.I)   # in its name
 FETCHES = re.compile(rb'Invoke-WebRequest|Start-BitsTransfer|DownloadFile|\bcurl(\.exe)?\s+-', re.I)
+BLOCKED = Path(__file__).with_name('blocked.txt')
 OURS = 'black-crow-dev/modstore6'
 NOISE = re.compile(r'\s*[-·|(]*\s*portwatch-verify[-\w]*\)?', re.I)
 OTHER_LOADERS = {'ScriptHookVI', 'Veyra', 'OpenSix'}
@@ -205,18 +206,20 @@ def main(folder):
     source, unread = gather(folder)
     theirs = {repo(u).lower() for m in aviary['mods'] for u in [m.get('homepage')] + [(v.get('asset') or {}).get('url') for v in m['versions']]} | {''}
     denied = {r['repo'].lower() for r in refused if r.get('repo')}
+    ours = {line.split('#')[0].strip().lower() for line in BLOCKED.read_text('utf-8').splitlines()} - {''}
     files = {(v.get('asset') or {}).get('sha256') for m in aviary['mods'] for v in m['versions']}
     titles = {plain_name(m['name']) for m in aviary['mods']} - {''}
     parts = set().union(*map(programs, aviary['mods']))
     young = (datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=DAYS)).strftime('%Y-%m-%dT%H:%M:%SZ')
 
-    out, why, ask = [m for m in old.values() if repo(m['homepage']).lower() in unread], {}, []
+    had = [m for m in old.values() if not ours & {(h := repo(m['homepage']).lower()), h.split('/')[0]}]
+    out, why, ask = [m for m in had if repo(m['homepage']).lower() in unread], {}, []
     for home, mod in source.items():
         shas = {v['sha256'] for v in mod['versions']}
         mod['key'] = min(shas)
         if home in theirs or home == OURS or shas & files:
             continue
-        reason = ('refused by aVIary' if home in denied or mod['parent'] in denied else
+        reason = ('refused by us' if ours & {home, home.split('/')[0], mod['parent']} else 'refused by aVIary' if home in denied or mod['parent'] in denied else
                   'a copy of a mod in aVIary' if mod['parent'] in theirs - {''} or plain_name(mod['title']) in titles else
                   unfit(mod) or ('few have tried it yet' if mod['downloads'] < FEWEST or mod['created'] > young else left.get(mod['key'])))
         if reason:
@@ -264,8 +267,8 @@ def main(folder):
             seen |= {sha, name}
             single.append(m)
     single.sort(key=lambda m: m['id'])
-    if len(single) * 2 < len(old):
-        raise SystemExit(f'Only {len(single)} mods, and there were {len(old)}. Nothing is changed.')
+    if len(single) * 2 < len(had):
+        raise SystemExit(f'Only {len(single)} mods, and there were {len(had)}. Nothing is changed.')
     stamp = datetime.datetime.now(datetime.UTC).strftime('%Y-%m-%dT%H:%M:%SZ')
     changed = single != sorted(old.values(), key=lambda m: m['id'])
     if changed:
