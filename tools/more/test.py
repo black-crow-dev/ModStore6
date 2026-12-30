@@ -138,7 +138,7 @@ class Whole(unittest.TestCase):
             self.said['someone/' + name] = project(m, **more)
         found('plain')
         found('fresh', createdAt='2999-01-01T00:00:00Z')
-        found('closed', languages={'nodes': []}, downloads=99)
+        found('closed', languages={'nodes': []}, downloads=49)
         found('closed-liked', languages={'nodes': []})
         found('copied', parent={'nameWithOwner': 'Someone/Theirs'})
         found('some-launcher')

@@ -19,7 +19,7 @@ REFUSED = 'https://raw.githubusercontent.com/CrumbleCode/aVIary-registry/main/de
 RULES = 2             # one more when the rules change: everything is looked at again
 FEWEST = 25           # downloads, and days since the project was made: what nobody has tried yet can wait
 DAYS = 3
-CLOSED = 100          # downloads, when its project has no source code to look at
+CLOSED = 50           # downloads, when its project has no source code to look at
 KEPT = 5              # versions
 CATEGORIES = {'Mod menus and trainers': 'menus', 'Gameplay and scripts': 'gameplay', 'Quality of life': 'gameplay', 'Interface and HUD': 'gameplay',
               'Appearance and characters': 'characters', 'Vehicles and driving': 'vehicles', 'Audio and radio': 'music',
