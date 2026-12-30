@@ -1,0 +1,1 @@
+Corrigido: com o Native Controls instalado, a roda e o botão direito do mouse também mexiam no menu de pausa atrás da loja. Agora só a loja responde.

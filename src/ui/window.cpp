@@ -122,7 +122,9 @@ void Window::pump(Input& input) {
     MSG m;
     while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
         TranslateMessage(&m);
-        DispatchMessageW(&m);
+        // Straight to us: a mod may have put itself in front of our window, taking it for the game's, and would act on the mouse too.
+        if (m.hwnd == m_window) on(m.message, m.wParam, m.lParam);
+        else DispatchMessageW(&m);
     }
     if (m_game && !m_closing) follow();
     POINT at = m_pointer;

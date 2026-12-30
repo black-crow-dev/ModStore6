@@ -7,6 +7,10 @@ controllers for the game, though, because the window belongs to the same program
 - the mouse buttons and hotkeys that the same module asks Windows for;
 - the pause menu's own "accept", as a last guard.
 
+A mod can also put itself in front of the window that has the focus, to hear of its mouse and keys (Native Input does, for any
+window of the program). It takes the store's window for the game's then, and the wheel and the right button would work the pause
+menu behind the store. So the store reads its own messages itself, without passing them on to whoever stands in front.
+
 A mod can answer for the game's input in Vodka's place, with a copy of the same code (Native Input does). Every module in
 the game's folder and the mods folders is therefore searched, not only `vodka.exe`. The classic versions of the other ports
 whose source is public answer with the same table.
