@@ -95,6 +95,10 @@ void ask(Screens& s, Ui& ui, Dialog::Kind kind, const std::string& id) {
     ui.redraw();
 }
 
+static bool addsCars(const Installed& m) {
+    return m.id == kCarLoader || std::any_of(m.files.begin(), m.files.end(), [](const PlacedFile& f) { return placeKey(f.path).ends_with(".s21reg") || placeKey(f.path).ends_with(".s21models"); });
+}
+
 void toggle(Screens& s, Ui& ui, const std::string& id, bool on) {
     const auto have = library::now();
     const Installed* is = have->find(id);
@@ -108,7 +112,8 @@ void toggle(Screens& s, Ui& ui, const std::string& id, bool on) {
             if (is->on != now) return changeTo(s, ui, now, id);
         }
     }
-    bool doubt = !is && !on;   // a file put in by hand
+    if (on && is && !installer::sameAs(id).empty()) return ask(s, ui, Dialog::Instead, id);
+    bool doubt = !on && (!is || addsCars(*is));   // a file put in by hand, or cars that a save may have
     if (on) doubt = installer::asleep(s.mods.get(), id).size() > 1;
     else if (s.mods)
         for (const Installed& other : have->mods)
@@ -143,7 +148,7 @@ float actions(Screens& s, Ui& ui, const Mod& m, float x, float y, float w) {
         return at + 48 - y;
     }
     case installer::Phase::Asks:
-        if (s.dialog.kind == Dialog::None) ask(s, ui, p.lacks ? Dialog::Lacks : Dialog::Replace, m.id);
+        if (s.dialog.kind == Dialog::None) ask(s, ui, p.lacks ? Dialog::Lacks : !p.same.empty() ? Dialog::Instead : Dialog::Replace, m.id);
         break;
     case installer::Phase::Failed: {
         at += note(ui, x, at, w, tr(S::ErrorTitle), kBad) + 4;
@@ -316,6 +321,14 @@ void answer(Screens& s, Ui& ui) {
         const Mod* hook = s.find("vicehook");
         if (!onVise && hook && compareVersions(hook->newest().name, std::string(vise::kComparedWith) + ".99") > 0)
             lines.push_back({tr(S::HookUnknown, {vise::kComparedWith, hook->newest().name}), kSoft});
+    } else if (d.kind == Dialog::Instead) {
+        std::vector<std::string> others;
+        for (const std::string& one : is ? installer::sameAs(d.id) : installer::of(d.id).same)
+            if (const Installed* other = have->find(one)) others.push_back(other->name);
+        title = tr(S::AskInstead, {name});
+        yes = tr(S::InsteadYes);
+        lines.push_back({tr(S::InsteadBody, {listed(others)}), kWarn});
+        lines.push_back({tr(S::InsteadOff), kSoft});
     } else if (d.kind == Dialog::Replace) {
         title = tr(S::AskReplace);
         yes = tr(S::Replace);
@@ -332,6 +345,7 @@ void answer(Screens& s, Ui& ui) {
                     if (n.id == what) users.push_back(other.name);
         if (!users.empty()) lines.push_back({tr(S::NeededBy, {listed(users)}), kWarn});
         if (off && !is) lines.push_back({tr(S::DisableByHand, {d.id}), kSoft});
+        if (is && !is->disabled && addsCars(*is)) lines.push_back({tr(S::CarSave), kWarn});
         if (!off) lines.push_back({tr(S::RemoveBody), kSoft});
         if (d.keeps) lines.push_back({tr(S::KeepsSettings), kSoft});
     }
@@ -363,9 +377,13 @@ void answer(Screens& s, Ui& ui) {
     const bool no = ui.button(id("no"), {box.right() - 40 - a - 14 - b, y, b, 54}, tr(S::Cancel)) || ui.in.back;
     if (!agreed && !no) return;
     const installer::Progress before = installer::of(d.id);
-    if (d.kind == Dialog::Replace || d.kind == Dialog::Lacks) installer::cancel(d.id);   // the question is answered
+    if (d.kind == Dialog::Replace || d.kind == Dialog::Lacks || d.kind == Dialog::Instead) installer::cancel(d.id);   // the question is answered
     if (agreed && d.kind == Dialog::Remove) installer::remove(d.id);
     else if (agreed && d.kind == Dialog::Disable) installer::enable(s.mods.get(), d.id, false);
+    else if (agreed && d.kind == Dialog::Instead && is) {
+        for (const std::string& one : installer::sameAs(d.id)) installer::enable(s.mods.get(), one, false);
+        installer::enable(s.mods.get(), d.id, true);
+    }
     else if (agreed && d.kind == Dialog::GoBack && m) installer::goBack(*m);
     else if (agreed && d.kind == Dialog::Change) {
         const auto list = side(*s.mods, d.base == Base::Vise);
@@ -373,10 +391,11 @@ void answer(Screens& s, Ui& ui) {
         if (then) installer::install(*list, *then, {.replace = installer::isByHand(*then) ? installer::Replace::Own : installer::Replace::Ask, .base = d.base});
         else installer::use(*list);
     }
-    else if (agreed && m && (d.kind == Dialog::Lacks || (d.kind == Dialog::Replace && before.agreed.base != Base::None))) {   // as it was agreed before
+    else if (agreed && m && (d.kind == Dialog::Lacks || d.kind == Dialog::Instead || (d.kind == Dialog::Replace && (before.agreed.base != Base::None || before.agreed.instead)))) {   // as it was agreed before
         const auto list = before.agreed.base == Base::None ? s.mods : side(*s.mods, before.agreed.base == Base::Vise);
         installer::Agreed how = before.agreed;
         if (d.kind == Dialog::Lacks) how.anyway = true;
+        else if (d.kind == Dialog::Instead) how.instead = true;
         else how.replace = installer::Replace::All;
         if (const Mod* it = list->find(d.id)) installer::install(*list, *it, how);
     }

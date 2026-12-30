@@ -72,6 +72,11 @@ Lang systemLang();
     T(ViseLacks, "It was made for VISE. ViceHook doesn't have everything it uses. This may not work: {0}.", "Ele foi feito para o VISE. O ViceHook não tem tudo o que ele usa. Isto pode não funcionar: {0}.") \
     T(ViseLooks, "After the download, the store looks at what it uses and tells you before installing if something is missing.", "Depois de baixar, a loja olha o que ele usa e avisa antes de instalar se faltar alguma coisa.") \
     T(AskLacks, "Install {0} anyway?", "Instalar {0} mesmo assim?") \
+    T(AskInstead, "Use {0} instead?", "Usar {0} no lugar?") \
+    T(InsteadBody, "It changes the same thing as {0}, and the game can only show one of them.", "Ele muda a mesma coisa que {0}, e o jogo só consegue mostrar um deles.") \
+    T(InsteadOff, "The other one is turned off, not removed. You can go back to it in Installed.", "O outro é desativado, não removido. Você pode voltar para ele em Instalados.") \
+    T(InsteadYes, "Use this one", "Usar este") \
+    T(CarSave, "Do you have one of its cars in your garage, or are you in one? Sell it or leave it, and save the game first. Otherwise that save may stop on a black screen.", "Você tem um carro dele na garagem ou está dentro de um? Venda ou saia dele e salve o jogo antes. Senão esse save pode travar em uma tela preta.") \
     T(Anyway, "Install anyway", "Instalar mesmo assim") \
     T(PartSpawn, "creating people, vehicles and objects", "criar pessoas, veículos e objetos") \
     T(PartMoney, "money and the bank", "dinheiro e banco") \

@@ -1,3 +1,4 @@
 Novo: uma categoria para roupas e visual, com o que a loja já tinha sobre roupas, cabelos, tatuagens e acessórios, e outra para carros novos.
 Novo: carros add-on. A loja agora instala o s21carloader, diz a ele onde está o seu jogo e tem os carros feitos para ele. O autor fez o carregador para o Vodka e o Larp More Better.
+Novo: quando dois mods mudam a mesma roupa ou modelo, a loja avisa e pode desativar o outro. Ela também avisa antes de você remover um carro que pode estar em um save.
 Novo: mods revisados que trazem um pequeno programa próprio, como o Vice Trainer, o VicePeds e o Deep Pockets.

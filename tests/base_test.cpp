@@ -249,6 +249,7 @@ TEST("base: there and back again, everything goes along") {
         auto left = w.files();
         std::erase_if(left, [](const auto& f) { return f.second == "(folder)"; });
         const std::string at = apart ? "elsewhere/mods/" : "mods/";
+        for (const auto& [place, data] : left) if (place.find("ini") == place.npos && place.find("json") == place.npos && place != "xinput1_4.dll") printf("  still there: %s\n", place.c_str());
         CHECK((left == std::map<std::string, std::string>{{"xinput1_4.dll", "the loader of ViceHook"}, {at + "Hud.ini", "size=9"}, {at + "Cam.ini", "zoom=3"}, {at + "T/saved/outfit.json", "mine"}}));
     }
 }
