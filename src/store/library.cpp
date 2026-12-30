@@ -138,7 +138,8 @@ public:
         SYSTEMTIME t;
         GetSystemTime(&t);
         char name[40];
-        snprintf(name, sizeof name, "%04d%02d%02d-%02d%02d%02d-%d", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, ++g_count);
+        do snprintf(name, sizeof name, "%04d%02d%02d-%02d%02d%02d-%d", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, ++g_count);
+        while (g_last == name);   // the count begins again with every start. A change named as the last one would count as done
         m_name = name;
     }
     const std::string& name() const { return m_name; }

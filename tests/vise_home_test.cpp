@@ -231,6 +231,7 @@ TEST("a VISE in the wrong folder is copied to the right one, with its mods, and 
         if (drive.empty()) vise::pretendApart(true);
         p.put("xinput1_4.dll", "loads vise_core");
         p.put("vise.ini", "[vise] mine");
+        p.put("ViceHook.dll", "VISE's own hook");
         p.put("profiles/1.0.2.1.json", "profile");
         p.put("profiles/shaders/x.bin", "the port's");
         p.put("plugins/hand.asi", "by hand");
@@ -268,6 +269,9 @@ TEST("a VISE in the wrong folder is copied to the right one, with its mods, and 
         CHECK(vise::reachable() && vise::lies().empty() && !vise::fixable() && vise::version() == "0.9.5" && vise::runsScripts());
         CHECK(p.get("native/xinput1_4.dll") == "loads vise_core" && p.get("native/vise.ini") == "[vise] mine" && p.get("native/plugins/hand.asi") == "by hand" && p.get("native/packages/a/b.bin") == "b" && p.get("native/profiles/1.0.2.1.json") == "profile");
         CHECK(p.get("native/plugins/m.asi") == "m1" && p.get("native/own_folder/m.bin") == "m2" && p.get("native/scripts/lib/ui_kit.luau") == "VISE's own" && p.get("native/plugins/vise-menu-settings.json") == "settings that are there");
+        bool named = false;
+        for (const auto& f : fs::directory_iterator(p.root / "native")) named = named || f.path().filename() == "ViceHook.dll";
+        CHECK(named && p.get("native/ViceHook.dll") == "VISE's own hook");
         CHECK(!p.has("native/plugins/hand.log") && !p.has("native/scripts/get.ps1") && !p.has("native/profiles/shaders") && !p.has("native/tequila.exe") && p.get("native/other.dll") == "the port's");
         CHECK(files::read(p.mods.parent_path() / "vise_core.dll") == "core" && files::read(p.mods.parent_path() / "plugins/hand.asi") == "by hand" && !fs::exists(p.mods / "ModStore/journal.json"));
         library::start();

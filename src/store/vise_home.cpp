@@ -119,7 +119,7 @@ bool fixable() {
 std::vector<std::string> parts(const fs::path& folder) {
     std::vector<std::string> out;
     for (const char* f : kProgram)
-        if (present(folder / f)) out.push_back(f);
+        if (present(folder / f)) out.push_back(f == std::string_view("vicehook.dll") ? "ViceHook.dll" : f);
     std::error_code e;
     for (const wchar_t* in : {L"plugins", L"scripts", L"packages"})
         for (fs::recursive_directory_iterator i(folder / in, fs::directory_options::skip_permission_denied, e), end; !e && i != end; i.increment(e)) {
