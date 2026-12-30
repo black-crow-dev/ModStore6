@@ -1,3 +1,3 @@
-New: a category for clothes and looks, with what the store already had about clothes, hair, tattoos and accessories, and one for new cars.
+New: a category for clothes and looks, with what the store already had about clothes, hair, tattoos and accessories, and one for add-on cars.
 New: add-on cars. The store now installs s21carloader, tells it where your game is, and has the cars made for it. Its author made it for Vodka and Larp More Better.
 New: reviewed mods that bring a small program of their own, such as Vice Trainer, VicePeds and Deep Pockets.
