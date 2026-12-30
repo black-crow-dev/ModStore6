@@ -1,0 +1,2 @@
+When an author changes a mod's file after it was checked, the store now offers the version before it.
+If the changed file was larger, the store no longer blames your internet connection.

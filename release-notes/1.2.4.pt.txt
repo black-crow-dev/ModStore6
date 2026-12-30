@@ -1,0 +1,2 @@
+Quando o autor troca o arquivo de um mod depois da verificação, a loja agora oferece a versão anterior.
+Se o arquivo trocado era maior, a loja não culpa mais a sua conexão com a internet.
