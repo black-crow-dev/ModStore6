@@ -179,6 +179,33 @@ TEST("with mods on another drive than the game, mods still go into VISE's folder
     }
 }
 
+TEST("two cars of one author share their loader, also with mods on another drive") {
+    for (const fs::path& drive : drives()) {
+        Port p(true, true, "0.9.5", drive);
+        if (drive.empty()) vise::pretendApart(true);
+        const auto car = [](const char* id, const char* released, const char* loader) {
+            const fs::path from = paths::data() / "staging" / id;
+            Installed mod;
+            mod.id = mod.name = id;
+            mod.version = mod.released = released;
+            mod.author = "z";
+            const std::string own = std::string("@vise/plugins/") + id + ".asi", model = std::string("cars/") + id + ".bin";
+            for (const auto& [path, data] : Content{{"@vise/plugins/loader.asi", loader}, {own, id}, {model, id}}) {
+                files::write(from / wide(path), data);
+                mod.files.push_back({path, hash::sha256(std::string_view(data)), data.size()});
+            }
+            return library::place(mod, {from, {}, false});
+        };
+        const auto whole = [] { for (const Installed& x : library::now()->mods) if (!library::whole(x)) return false; return true; };
+        CHECK(car("a", "2026-12-01", "one").ok && car("b", "2026-12-02", "two").ok && p.get("plugins/loader.asi") == "two" && whole());
+        CHECK(library::enable({"a"}, false).ok && p.get("plugins/loader.asi") == "two" && p.has("plugins/a.asi.disabled") && whole());
+        CHECK(library::remove("b").ok && p.get("plugins/loader.asi.disabled") == "two" && !p.has("plugins/b.asi") && !fs::exists(p.mods / "cars/b.bin") && whole());
+        CHECK(library::enable({"a"}, true).ok && p.get("plugins/loader.asi") == "two" && p.get("plugins/a.asi") == "a" && whole());
+        CHECK(library::remove("a").ok && !p.has("plugins/loader.asi") && !fs::exists(p.mods / "cars"));
+        library::start();
+        CHECK(p.left("trash") == 0 && p.left("staging") == 0);
+    }
+}
 TEST("mods change sides between two drives, there and back, and a change that is cut short is undone") {
     for (const fs::path& drive : drives()) {
         Port p(true, true, "0.9.5", drive);
