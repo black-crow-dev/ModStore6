@@ -25,7 +25,7 @@ KEPT = 5              # versions
 CATEGORIES = {'Mod menus and trainers': 'menus', 'Gameplay and scripts': 'gameplay', 'Quality of life': 'gameplay', 'Interface and HUD': 'gameplay',
               'Appearance and characters': 'characters', 'Vehicles and driving': 'vehicles', 'Audio and radio': 'music',
               'Graphics and weather': 'tools', 'Localization and subtitles': 'tools', 'Utilities and fixes': 'tools'}
-OTHER_FILES = re.compile(r'install|setup|source|linux|ps5|macos|debug|symbols|sdk', re.I)
+OTHER_FILES = re.compile(r'(?<!manual.)install|setup|source|linux|ps5|macos|debug|symbols|sdk', re.I)
 GAME = re.compile(r'gta.?(6|vi\b)|grand theft auto.?(6|vi\b)|leonida|vicehook|\bvise\b', re.I)
 ONLINE = re.compile(r'multi.?player|co-?op\b|\bonline\b|\bserver\b', re.I)
 NOT_HERE = (('for another game', re.compile(r'shvdn|viper (framework|loader)|classic gta|san andreas|vice city stories|fivem|redm|\bgta ?(v|5)\b(?!.*\bgta ?(vi|6)\b)', re.I)),

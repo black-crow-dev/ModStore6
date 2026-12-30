@@ -220,6 +220,10 @@ class Whole(unittest.TestCase):
             self.said['someone/hat-and-more'] = project(mods[2])
             self.assertIn('hat-and-more', self.run_with(mods, Path(t))[0])   # until enough people have tried it
 
+    def test_other_files(self):
+        for name, other in (('a-installer.zip', True), ('install.zip', True), ('A-Setup.exe', True), ('a-1.1-manual-install.zip', False), ('a.zip', False)):
+            self.assertEqual(bool(make.OTHER_FILES.search(name)), other, name)
+
     def test_download_from_elsewhere(self):
         m = self.mod('far', {'a.asi': b'1'})
         m['versions'][0]['download_url'] = 'https://github.com/other/far/releases/download/v1/far.zip'
