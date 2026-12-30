@@ -74,13 +74,15 @@ void run() {
             row = pause_row::install(game::base(), askToOpen);
             if (row == pause_row::State::Waiting && GetTickCount64() - started > kRowPatience) row = pause_row::State::Off;
             if (row == pause_row::State::Ready) log("ready: a row in the pause menu, and %s while it is open", settings::openKeyName().c_str());
-            if (row == pause_row::State::Off) log("ready: %s in the pause menu. Its code is not as expected, so it gets no row", settings::openKeyName().c_str());
+            if (row == pause_row::State::Off) log("ready: %s in the pause menu. Its code is not as expected, so it gets no row", settings::openKey() ? settings::openKeyName().c_str() : "End");
             if (row != pause_row::State::Waiting) store::self::started();
         }
         watchReload();
         input_block::settle();
         if (WaitForSingleObject(g_open, kTick) == WAIT_OBJECT_0) open("pause menu");
-        const bool down = settings::openKey() && (GetAsyncKeyState(settings::openKey()) & 0x8000);
+        // The player may have chosen no key. Without a row that would leave no way in, so then it is End.
+        const int key = settings::openKey() || row != pause_row::State::Off ? settings::openKey() : VK_END;
+        const bool down = key && (GetAsyncKeyState(key) & 0x8000);
         // Only in the pause menu: the game would go on behind the store.
         if (down && !wasDown && gameHasFocus() && game::pauseMenuOpen()) open("hotkey");
         wasDown = down;
