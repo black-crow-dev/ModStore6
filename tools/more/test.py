@@ -41,6 +41,19 @@ class Places(unittest.TestCase):
         self.refused(['a.dll'], VISE, 'a .dll for VISE')
         self.refused(['readme.txt'], HOOK, 'nothing')
 
+    def test_half_a_mod(self):   # what the store would put in place isn't all of it
+        more = 'its installer does more'
+        self.refused(['install.cmd', 'install.ps1', 'mod/a.asi', 'mod/a.ini', 'audio/pack/story000.rpf/1.opus'], {'vicehook'}, more)
+        self.refused(['A/A.asi', 'A/install.bat', 'A/installer/kaw.exe', 'A/installer/packages/a.kawpak'], {'vicehook'}, 'works with a program')
+        self.refused(['A/A.asi', 'A/install.bat', 'A/installer/packages/a.kawpak'], {'vicehook'}, more)
+        self.refused(['Setup.ps1', 'files/plugins/a.asi', 'files/textures/a.dgtex', 'files/vise_core.dll'], {'vise'}, more)
+        self.refused(['Real Badges.exe', 'Data/a.luau', 'Data/a.vcrb'], {'vise'}, 'works with a program')
+        self.refused(['bridge.py', 'a.dll'], set(), 'works with a program')
+        self.refused(['a.phone/mod.json', 'a.phone/scripts/a.luau'], {'vise'}, 'a part of another mod')
+        self.assertEqual(len(places(['plugins/a.asi', 'scripts/a.luau', 'tool/make.py'], {'vise'})), 2)
+        for spare in ('Install.cmd', 'Setup.exe', 'build.py', 'tools/a.py', 'installer/setup.json', 'cover.png', 'src/a.inc', 'compat/other/a.vian', 'payload/ViceHook.dll', '.gitignore'):
+            self.assertEqual(places(['mods/a.asi', spare], {'vicehook'}), [('mods/**', '{mods}/')], spare)
+
     def test_danger(self):
         self.refused(['mods/../../a.asi'], HOOK, 'strange name')
         self.refused(['C:/a.asi'], HOOK, 'strange name')

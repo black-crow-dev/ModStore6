@@ -15,6 +15,11 @@ SETUP = re.compile(r'install|setup|update|deploy|build|launch', re.I)
 CHOICES = re.compile(r'optional|variants?|alternativ|choose|pick.?one|(^|[^a-z])(vise|vicehook|kerosene|lite|full)([^a-z]|$)', re.I)
 
 
+# What may stay behind when a mod is put in place: papers, pictures, and what is for its author or for another case.
+SPARE = re.compile(r'\.(txt|rtf|json|png|jpe?g|webp|gif|svg|ico|patch|zip)$|^\.|example', re.I)
+SPARE_FOLDERS = re.compile(r'^(compat(ibility)?|patches|addons?)$', re.I)
+
+
 class Unclear(Exception):
     pass
 
@@ -30,6 +35,34 @@ def is_paper(name):   # name: without folders
 
 def places(names, needs):
     """names: every file in the ZIP; needs: {'vise', 'vicehook', ...}. Gives the rules, in the words of aVIary's list."""
+    rules = put(names, needs)
+    nothing_missing(names, rules)
+    return rules
+
+
+def nothing_missing(names, rules):
+    left = [n for n in names if not n.endswith('/') and not any(n == a or a.endswith('/**') and n.startswith(a[:-2]) for a, _ in rules)]
+    paths = [n.split('/')[:-1] for n in names if not n.endswith('/')]
+    top = next((i for i, level in enumerate(zip(*paths)) if len(set(level)) > 1), min(map(len, paths), default=0))   # the folders all share
+    by_loader = {n.rpartition('/')[0] + '/' for n in left if LOADERS.match(n.rsplit('/', 1)[-1])}
+    by_loader = {d for d in by_loader if not any(a.startswith(d) for a, _ in rules)} - {'/'}
+    for n in left:
+        *folders, name = n.split('/')
+        inside = [f for f in folders if not re.fullmatch('setup|installer', f, re.I)]   # what is in those does get installed, by its own installer
+        if any(PAPER_FOLDERS.match(f) or SPARE_FOLDERS.match(f) or f.startswith('.') for f in inside):
+            continue
+        if low(name) == 'mod.json':
+            raise Unclear('a part of another mod')
+        if not SETUP.search(name) and (low(name).endswith('.exe') or low(name).endswith('.py') and len(folders) == top):
+            raise Unclear('works with a program')
+        if is_paper(name) or SPARE.search(name) or low(name).endswith(PROGRAMS) or LOADERS.match(name):
+            continue
+        if any(n.startswith(d) for d in by_loader):   # a loader's own files
+            continue
+        raise Unclear('its installer does more than putting files in place')
+
+
+def put(names, needs):
     files = [n for n in names if not n.endswith('/') and not any(PAPER_FOLDERS.match(p) for p in n.split('/')[:-1])]
     if any('..' in n.split('/') or n.startswith('/') or ':' in n for n in files):
         raise Unclear('a file with a strange name')

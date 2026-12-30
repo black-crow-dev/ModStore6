@@ -16,7 +16,7 @@ from remote import Zip, get, pictures, program
 SOURCE = 'https://raw.githubusercontent.com/Zcc09/awesome-gta6-mods/main/catalog.json'
 AVIARY = 'https://raw.githubusercontent.com/CrumbleCode/aVIary-registry/published/index.json'
 REFUSED = 'https://raw.githubusercontent.com/CrumbleCode/aVIary-registry/main/denylist.json'
-RULES = 2             # one more when the rules change: everything is looked at again
+RULES = 3             # one more when the rules change: everything is looked at again
 FEWEST = 25           # downloads, and days since the project was made: what nobody has tried yet can wait
 DAYS = 3
 CLOSED = 50           # downloads, when its project has no source code to look at
@@ -27,10 +27,11 @@ CATEGORIES = {'Mod menus and trainers': 'menus', 'Gameplay and scripts': 'gamepl
 OTHER_FILES = re.compile(r'install|setup|source|linux|ps5|macos|debug|symbols|sdk', re.I)
 GAME = re.compile(r'gta.?(6|vi\b)|grand theft auto.?(6|vi\b)|leonida|vicehook|\bvise\b', re.I)
 ONLINE = re.compile(r'multi.?player|co-?op\b|\bonline\b|\bserver\b', re.I)
-NOT_HERE = (('for another game', re.compile(r'shvdn|classic gta|san andreas|vice city stories|fivem|redm|\bgta ?(v|5)\b(?!.*\bgta ?(vi|6)\b)', re.I)),
+NOT_HERE = (('for another game', re.compile(r'shvdn|viper (framework|loader)|classic gta|san andreas|vice city stories|fivem|redm|\bgta ?(v|5)\b(?!.*\bgta ?(vi|6)\b)', re.I)),
             ('for another system', re.compile(r'apple silicon|\bps5\b(?!.*\b(pc|windows)\b)|recity', re.I)),
             ('for adults only', re.compile(r'\bnud(e|es|ity)\b|naked|nsfw|porn|\bsex(y|ual)?\b|topless|stripper', re.I)))
 NOT_A_MOD = re.compile(r'launcher|loader|manager|template|\bsdk\b', re.I)   # in its name
+FETCHES = re.compile(rb'Invoke-WebRequest|Start-BitsTransfer|DownloadFile|\bcurl(\.exe)?\s+-', re.I)
 OURS = 'black-crow-dev/modstore6'
 NOISE = re.compile(r'\s*[-·|(]*\s*portwatch-verify[-\w]*\)?', re.I)
 OTHER_LOADERS = {'ScriptHookVI', 'Veyra', 'OpenSix'}
@@ -70,6 +71,13 @@ def made_for(package, names, said):
     return needs
 
 
+def whole(package):
+    """Not when its installer gets the rest from somewhere."""
+    for n in package.names():
+        if re.search(r'(install|setup)[^/]*\.(ps1|bat|cmd)$', n, re.I) and not re.search('uninstall', n, re.I) and FETCHES.search(package.read(n)):
+            raise Unclear('its installer downloads more')
+
+
 def look(mod):
     """The entry for the newest version of a mod, in the format of aVIary's list."""
     home = repo(mod['homepage'])
@@ -91,7 +99,9 @@ def look(mod):
             package = Zip(v['download_url'], v['size'])
             packed |= {n.rsplit('/', 1)[-1].lower() for n in package.names()}
             needs = made_for(package, package.names(), said - {'Kerosene'})
-            found.append((v, needs, places(package.names(), needs)))
+            rules = places(package.names(), needs)
+            whole(package)
+            found.append((v, needs, rules))
         except Unclear as e:
             why = e
     if not found:
