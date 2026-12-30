@@ -88,6 +88,10 @@ TEST("a program comes along only when aVIary's list says so") {
     CHECK(list({with(R"({"from":"x/a.png","to":"{mods}/x/","program":false})")}));
     CHECK(!list({with(build, R"(,"requires":[{"id":"vise"}])")}) || !list({with(build, R"(,"requires":[{"id":"vise"}])")})->find(kCarLoader));   // not through ViceHook
 
+    std::string together = with(build);
+    together.replace(together.find("\"camera\""), 8, "\"coop\"");
+    CHECK(!list({together}));
+
     // The second list can ask for the loader, but not bring programs.
     const auto extra = [](const char* name, const char* rules) {
         const std::string home = std::string("https://github.com/new/") + name;

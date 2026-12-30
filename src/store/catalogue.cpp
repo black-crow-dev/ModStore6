@@ -43,7 +43,7 @@ bool has(const json& o, const char* key) {
 bool ends(const std::string& s, const char* with) { return s.ends_with(with); }
 
 // "{mods}/x" to "x". Anything else is outside the mods folder, but VISE's own folders have a counterpart there for ViceHook.
-struct Reads { bool onVise = false, vise = false, hook = false, itself = false, reviewed = false; };   // the side; made for one of the two; it is VISE; from aVIary's list
+struct Reads { bool onVise = false, vise = false, hook = false, itself = false, programs = false; };   // the side; made for one of the two; it is VISE; may bring programs
 bool inMods(const std::string& place, std::string& out, const Reads& how) {
     const bool vise = how.vise;
     if (place.starts_with("{mods}/")) {
@@ -100,7 +100,7 @@ bool readVersion(const json& j, Version& v, const Reads& how) {
         if (!r.is_object() || has(r, "web")) return false;
         Rule rule{str(r, "from"), {}};
         rule.program = has(r, "program") && r["program"] != false;
-        if (rule.program && (!how.reviewed || !ends(lower(rule.from), ".exe") || rule.from.find_first_of("*?[{") != std::string::npos)) return false;
+        if (rule.program && (!how.programs || !ends(lower(rule.from), ".exe") || rule.from.find_first_of("*?[{") != std::string::npos)) return false;
         const std::string to = str(r, "to");
         if (rule.from.empty() || !inMods(to, rule.to, how)) return false;
         rule.follows = how.onVise && how.hook && to.starts_with("{mods}/");
@@ -229,7 +229,9 @@ bool readMod(const json& j, Mod& m, bool onVise, const std::unordered_set<std::s
     const bool itself = m.id == "vise", hooks = hooked.contains(m.id);
     if ((itself && !onVise) || (m.id == "vicehook" && onVise)) return false;   // each belongs to its own side
     m.hook = hooks && !m.vise;
-    const Reads how{onVise, m.vise, hooks, itself, !m.unreviewed};
+    // Those to play together are started from aVIary with their program, and this one by hand.
+    const bool programs = !m.unreviewed && std::find(m.categories.begin(), m.categories.end(), "coop") == m.categories.end() && m.id != "vice-real-phone";
+    const Reads how{onVise, m.vise, hooks, itself, programs};
     if (const auto c = j.find("claims"); c != j.end() && c->is_object()) {
         m.hotkeys = strings(*c, "hotkeys");
         for (const std::string& f : strings(*c, "files"))
