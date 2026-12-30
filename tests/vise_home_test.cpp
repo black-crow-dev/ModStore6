@@ -20,10 +20,10 @@ namespace fs = std::filesystem;
 namespace {
 struct Port {   // a port with VISE beside its program; mods is in there too, as with Vodka, or somewhere else, as with Larp
     fs::path root, mods;
-    explicit Port(bool apart = false, bool vise = true, const char* version = "0.9.5") {
+    explicit Port(bool apart = false, bool vise = true, const char* version = "0.9.5", const fs::path& drive = {}) {
         static int n;
         root = fs::temp_directory_path() / ("modstore-vise-" + std::to_string(GetCurrentProcessId()) + "-" + std::to_string(++n));
-        mods = root / (apart ? "elsewhere/mods" : "mods");
+        mods = drive.empty() ? root / (apart ? "elsewhere/mods" : "mods") : drive / root.filename() / "mods";
         fs::create_directories(mods);
         if (vise) {
             put("vise_core.dll", "core");
@@ -35,7 +35,19 @@ struct Port {   // a port with VISE beside its program; mods is in there too, as
         paths::initTo(mods, root);
         library::start();
     }
-    ~Port() { vise::pretend(false); test::removeAll(root); }
+    ~Port() {
+        vise::pretend(false);
+        vise::pretendApart(false);
+        test::removeAll(root);
+        if (!inside()) test::removeAll(mods.parent_path());
+    }
+    bool inside() const { return mods.root_name() == root.root_name(); }
+    size_t left(const char* folder) const {   // files in one of the store's own folders, on both sides
+        size_t n = 0;
+        for (const fs::path& at : {mods / "ModStore" / folder, root / "ModStore" / folder})
+            if (fs::exists(at)) for (const auto& f : fs::recursive_directory_iterator(at)) n += f.is_regular_file();
+        return n;
+    }
     void put(const char* place, std::string_view data) { files::write(root / place, data); }
     std::string get(const char* place) { return files::read(root / place).value_or("(none)"); }
     bool has(const char* place) { return fs::exists(root / place); }
@@ -132,6 +144,143 @@ TEST("a mod in VISE's folders is installed, updated, turned off and removed as a
         CHECK(p.get("plugins/big.ini") == "x=changed" && !p.has("plugins/big.ini.disabled") && !p.has("scripts/big.luau.disabled") && !fs::exists(p.mods / "stream"));
         CHECK(p.get("scripts/mine.luau") == "the player's" && p.get("plugins/vise-luau.asi") == "luau" && p.get("scripts/lib/ui_kit.luau") == "VISE's own" && p.has("vise_core.dll"));
     }
+}
+
+// Two drives, or two folders that count as such. MODSTORE_OTHER_DRIVE names a folder on another drive to try it for real.
+std::vector<fs::path> drives() {
+    std::vector<fs::path> out{{}};
+    wchar_t other[MAX_PATH];
+    if (GetEnvironmentVariableW(L"MODSTORE_OTHER_DRIVE", other, MAX_PATH) && towlower(other[0]) != towlower(fs::temp_directory_path().c_str()[0])) out.push_back(other);
+    return out;
+}
+
+TEST("with mods on another drive than the game, mods still go into VISE's folders") {
+    for (const fs::path& drive : drives()) {
+        Port p(true, true, "0.9.5", drive);
+        if (drive.empty()) vise::pretendApart(true);
+        CHECK(vise::reachable() && vise::apart() && vise::canBe() && vise::lies().empty() && vise::told() == "0.9.5 beside the game's program; mods is on another drive");
+        p.put("plugins/big.asi", "by hand");
+        const Content first{{"@vise/plugins/big.asi", "a1"}, {"@vise/plugins/big.ini", "x=1"}, {"@vise/scripts/big.luau", "s1"}, {"big/a.bin", "d1"}};
+        const auto refused = put("big", "1", first);
+        CHECK(!refused.ok && refused.byHand.size() == 1 && p.get("plugins/big.asi") == "by hand");
+        CHECK(put("big", "1", first, true).ok && p.get("plugins/big.asi") == "a1" && p.get("scripts/big.luau") == "s1" && fs::exists(p.mods / "big/a.bin"));
+        CHECK(p.left("backup") == 1 && fs::exists(p.root / "ModStore/backup"));
+        CHECK(put("big", "2", {{"@vise/plugins/big.asi", "a2"}, {"@vise/plugins/big.ini", "x=1"}, {"big/a.bin", "d2"}}).ok);
+        CHECK(p.get("plugins/big.asi") == "a2" && !p.has("scripts/big.luau") && files::read(p.mods / "big/a.bin") == "d2");
+        CHECK(library::enable({"big"}, false).ok && p.has("plugins/big.asi.disabled") && library::enable({"big"}, true).ok && p.get("plugins/big.asi") == "a2");
+
+        // One file is held: nothing changes, on either drive.
+        const HANDLE held = CreateFileW((p.root / "plugins/big.asi").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+        CHECK(!put("big", "3", {{"big/a.bin", "d3"}, {"@vise/plugins/big.asi", "a3"}}).ok && p.get("plugins/big.asi") == "a2" && files::read(p.mods / "big/a.bin") == "d2" && !fs::exists(p.mods / "ModStore/journal.json"));
+        CloseHandle(held);
+        CHECK(library::remove("big").ok && !p.has("plugins/big.asi") && !fs::exists(p.mods / "big"));
+        library::start();
+        CHECK(p.left("trash") == 0 && !p.has("ModStore/trash") && !p.has("ModStore/staging") && p.left("backup") == 1);
+    }
+}
+
+TEST("mods change sides between two drives, there and back, and a change that is cut short is undone") {
+    for (const fs::path& drive : drives()) {
+        Port p(true, true, "0.9.5", drive);
+        if (drive.empty()) vise::pretendApart(true);
+        CHECK(put("m", "1", {{"m.asi", "1"}, {"m/data.bin", "d"}, {"m.ini", "x=1"}}).ok);
+        files::write(p.mods / "m/wrote.json", "its own");
+        files::write(p.mods / "m.ini", "x=mine");
+        const auto turn = [&](Base base, std::vector<std::string> places) { return library::turn({{.id = "m", .places = std::move(places), .base = base}}); };
+        const std::vector<std::string> there{"@vise/plugins/m.asi", "@vise/plugins/m/data.bin", "@vise/plugins/m.ini"}, back{"m.asi", "m/data.bin", "m.ini"};
+        CHECK(turn(Base::Vise, there).ok && p.get("plugins/m.asi") == "1" && p.get("plugins/m/data.bin") == "d" && p.get("plugins/m/wrote.json") == "its own" && p.get("plugins/m.ini") == "x=mine");
+        CHECK(!fs::exists(p.mods / "m.asi") && !fs::exists(p.mods / "m") && p.left("staging") == 0);
+
+        // As a program holds the last one: those before it go back over to the first drive.
+        const HANDLE held = CreateFileW((p.root / "plugins/m.ini").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+        CHECK(!turn(Base::ViceHook, back).ok && p.get("plugins/m.asi") == "1" && p.get("plugins/m/data.bin") == "d" && !fs::exists(p.mods / "m.asi") && !fs::exists(p.mods / "m") && p.left("staging") == 0);
+        CloseHandle(held);
+
+        // The power goes after each of the steps in turn. The next start finds what a change to ViceHook had written down.
+        const auto full = [&](const fs::path& f) { return narrow(fs::path(f).make_preferred().wstring()); };
+        const fs::path asi = p.root / "plugins/m.asi", old = p.root / "ModStore/trash/cut/moved/0.old", copy = p.mods / "ModStore/staging/cut/0", to = p.mods / "m.asi";
+        for (int steps = 0; steps <= 2; steps++) {
+            for (const fs::path& f : {old, copy}) fs::create_directories(f.parent_path());
+            files::write(copy, "1");
+            files::write(p.mods / "ModStore/journal.json", nlohmann::json{{"change", "cut"}, {"moves", nlohmann::json::array({nlohmann::json::array({full(asi), full(old)}), nlohmann::json::array({full(copy), full(to)})})}}.dump());
+            if (steps > 0) fs::rename(asi, old);
+            if (steps > 1) fs::rename(copy, to);
+            library::start();
+            CHECK(p.get("plugins/m.asi") == "1" && !fs::exists(to) && !fs::exists(p.mods / "ModStore/journal.json") && p.left("staging") == 0 && p.left("trash") == 0);
+        }
+        CHECK(turn(Base::ViceHook, back).ok && files::read(p.mods / "m.asi") == "1" && files::read(p.mods / "m.ini") == "x=mine" && files::read(p.mods / "m/wrote.json") == "its own" && !p.has("plugins/m.asi") && !p.has("plugins/m"));
+    }
+}
+
+TEST("a VISE that isn't beside the game's program is told apart from one that can be used") {
+    Port p(false, false);
+    p.put("vise_core.dll", "core");
+    vise::pretend(true);
+    paths::initTo(p.mods, p.root / "native");
+    vise::look();
+    CHECK(vise::there() && !vise::reachable() && !vise::canBe() && vise::lies() == p.root && vise::told() == "not beside the game's program but in ..");
+    p.put("native/vise_core.dll", "core");
+    vise::look();
+    CHECK(vise::reachable() && vise::lies().empty());
+}
+
+TEST("a VISE in the wrong folder is copied to the right one, with its mods, and the old one stays") {
+    for (const fs::path& drive : drives()) {
+        Port p(true, true, "0.9.5", drive);
+        const auto away = [&] { paths::initTo(p.mods, p.root / "native"); vise::look(); };   // the classic version was used first, now the native one
+        if (drive.empty()) vise::pretendApart(true);
+        p.put("xinput1_4.dll", "loads vise_core");
+        p.put("vise.ini", "[vise] mine");
+        p.put("ViceHook.dll", "VISE's own hook");
+        p.put("profiles/1.0.2.1.json", "profile");
+        p.put("profiles/shaders/x.bin", "the port's");
+        p.put("plugins/hand.asi", "by hand");
+        p.put("plugins/hand.log", "noise");
+        p.put("scripts/get.ps1", "a program");
+        p.put("packages/a/b.bin", "b");
+        p.put("tequila.exe", "the port's");
+        p.put("native/other.dll", "the port's");
+        CHECK(put("m", "1", {{"@vise/plugins/m.asi", "m1"}, {"@vise/own_folder/m.bin", "m2"}}).ok);
+        away();
+        // Loaded by something the store can't see: VISE lies beside the folder of mods, and only then the store knows where.
+        const bool known = fs::exists(p.mods.parent_path() / "vise_core.dll");
+        CHECK(!known && vise::lies().empty() && !vise::fixable());
+        for (const auto& f : fs::directory_iterator(p.root))
+            if (f.path().filename() != "native" && f.path().filename() != "elsewhere") fs::copy(f.path(), p.mods.parent_path() / f.path().filename(), fs::copy_options::recursive);
+        away();
+        CHECK(vise::lies() == p.mods.parent_path() && vise::fixable() && !vise::reachable());
+
+        files::write(p.mods / "ViceHook.dll", "another hook");
+        CHECK(!vise::fixable() && !library::copyVise().ok);
+        fs::remove(p.mods / "ViceHook.dll");
+        p.put("native/xinput1_4.dll", "something else");
+        CHECK(!vise::fixable());
+        fs::remove(p.root / "native/xinput1_4.dll");
+
+        p.put("native/plugins/hand.asi", "not the same");
+        p.put("native/plugins/vise-menu-settings.json", "settings that are there");
+        files::write(p.mods.parent_path() / "plugins/vise-menu-settings.json", "older settings");
+        const auto refused = library::copyVise();
+        CHECK(!refused.ok && refused.error.find("hand.asi") != std::string::npos && p.get("native/plugins/hand.asi") == "not the same" && !p.has("native/vise_core.dll") && !p.has("native/scripts") && !p.has("native/ModStore/staging/x"));
+        fs::remove(p.root / "native/plugins/hand.asi");
+
+        installer::fixVise();
+        CHECK(installer::finish(10000) && installer::of("vise").phase == installer::Phase::None && installer::fixed());
+        CHECK(vise::reachable() && vise::lies().empty() && !vise::fixable() && vise::version() == "0.9.5" && vise::runsScripts());
+        CHECK(p.get("native/xinput1_4.dll") == "loads vise_core" && p.get("native/vise.ini") == "[vise] mine" && p.get("native/plugins/hand.asi") == "by hand" && p.get("native/packages/a/b.bin") == "b" && p.get("native/profiles/1.0.2.1.json") == "profile");
+        CHECK(p.get("native/plugins/m.asi") == "m1" && p.get("native/own_folder/m.bin") == "m2" && p.get("native/scripts/lib/ui_kit.luau") == "VISE's own" && p.get("native/plugins/vise-menu-settings.json") == "settings that are there");
+        bool named = false;
+        for (const auto& f : fs::directory_iterator(p.root / "native")) named = named || f.path().filename() == "ViceHook.dll";
+        CHECK(named && p.get("native/ViceHook.dll") == "VISE's own hook");
+        CHECK(!p.has("native/plugins/hand.log") && !p.has("native/scripts/get.ps1") && !p.has("native/profiles/shaders") && !p.has("native/tequila.exe") && p.get("native/other.dll") == "the port's");
+        CHECK(files::read(p.mods.parent_path() / "vise_core.dll") == "core" && files::read(p.mods.parent_path() / "plugins/hand.asi") == "by hand" && !fs::exists(p.mods / "ModStore/journal.json"));
+        library::start();
+        CHECK(library::whole(*library::now()->find("m")) && !p.has("native/ModStore") && put("new", "1", {{"@vise/plugins/new.asi", "n"}}).ok && p.get("native/plugins/new.asi") == "n" && library::remove("m").ok && !p.has("native/own_folder"));
+    }
+}
+
+TEST("no mod may put anything into the store's own folder beside the game") {
+    CHECK(!allowed("@vise/ModStore/trash/a.txt") && !allowed("@vise/modstore/a.asi") && allowed("@vise/plugins/a.asi"));
 }
 
 TEST("scripts that ViceHook runs are turned off too, also those from an older store") {
