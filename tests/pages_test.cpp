@@ -1,6 +1,10 @@
 #include <windows.h>
 #include <algorithm>
+#include "core/files.h"
+#include "core/paths.h"
+#include "core/settings.h"
 #include "screens/pages.h"
+#include "screens/store.h"
 #include "store/pictures.h"
 #include "test.h"
 #include "ui/canvas.h"
@@ -111,6 +115,10 @@ TEST("search finds all the words anywhere, names first, within the filters") {
     CHECK(find(l, q).size() == 2);
     q.category = "vehicles";
     CHECK(find(l, q).empty());
+    q = {};
+    settings::hideAdult(true);
+    CHECK(find(l, q).size() == 3 && arrange(l, 0).categories.size() == 1);
+    settings::hideAdult(false);
 }
 
 TEST("mods that nobody reviewed have a shelf of their own, and a filter") {
@@ -125,13 +133,19 @@ TEST("mods that nobody reviewed have a shelf of their own, and a filter") {
         m.versions.push_back({"1", "2026-12-01"});
         l.mods.push_back(m);
     }
+    settings::showUnreviewed(false);
+    SearchState q;
+    const Shelves without = arrange(l, 0);   // until the player asks for them they are only counted
+    CHECK(without.github.empty() && without.others == 2 && without.categories.empty() && find(l, q).size() == 2 && find(l, q, true).size() == 4);
+    settings::showUnreviewed(true);
     const Shelves s = arrange(l, 0);
+    CHECK(s.others == 0 && s.categories.size() == 1);
     CHECK(s.popular.size() == 2 && s.fresh.size() == 2 && s.github.size() == 2 && s.github[0]->id == "m3");
     for (const Mod* m : s.featured) CHECK(!m->unreviewed);
-    SearchState q;
     CHECK(find(l, q).size() == 4);
     q.reviewed = true;
     CHECK(find(l, q).size() == 2);
+    settings::showUnreviewed(false);
 }
 
 TEST("typing in Search, and over a selected text") {
@@ -179,4 +193,55 @@ TEST("a page that names a button it doesn't have comes to rest") {
     CHECK(!u.again() && u.focused() == ui::id("tab"));
     for (int i = 0; i < 3; i++) frame(true);   // it is there now, and gets the focus after all
     CHECK(!u.again() && u.focused() == ui::id("main"));
+}
+
+TEST("what is chosen in Settings is kept, and a file from before still works") {
+    using namespace settings;
+    const auto file = paths::data() / L"settings.ini";
+    files::write(file, "; mine\r\n[Keys]\r\nOpen=F3\r\n[Updates]\r\nLook=On\r\nAlone=On\r\n");
+    load();
+    CHECK(openKey() == VK_F3 && updatesAlone() && !unreviewed() && !hideAdult() && speaks() == Speaks::Auto && language() == systemLang());
+    openWith("PageUp");
+    showUnreviewed(true);
+    hideAdult(true);
+    lookForUpdates(false);
+    speak(Speaks::Portuguese);
+    CHECK(language() == Lang::Portuguese);
+    load();
+    CHECK(openKey() == VK_PRIOR && openKeyName() == "PageUp" && unreviewed() && hideAdult() && !lookForUpdates() && updatesAlone() && speaks() == Speaks::Portuguese);
+    CHECK(files::read(file).value_or("").starts_with("; mine"));
+    openWith("Off");
+    load();
+    CHECK(openKey() == 0 && openKeyName() == "Off");
+    std::filesystem::remove(file);
+    load();
+    CHECK(openKeyName() == "End" && lookForUpdates() && !updatesAlone() && !unreviewed() && files::read(file)->find("Unreviewed=Off") != std::string::npos);
+}
+
+TEST("the saved pictures are measured, and cleared") {
+    const auto folder = paths::data() / L"cache" / L"pictures";
+    CHECK(files::write(folder / L"a.img", std::string(3000, 'x')) && files::write(folder / L"b.img", std::string(500, 'x')) && files::write(folder / L"keep.txt", "1"));
+    const auto wait = [] { for (int i = 0; i < 300 && pictures::kept() < 0; i++) Sleep(10); return pictures::kept(); };
+    pictures::measure();
+    CHECK(wait() == 3500);
+    pictures::forget();
+    CHECK(wait() == 0 && !files::read(folder / L"a.img") && files::read(folder / L"keep.txt"));
+}
+
+TEST("the Settings page is drawn with and without a list, and hides what it turns off") {
+    ui::Canvas c;
+    CHECK(c.start() && c.resize(1440, 1080));
+    ui::Ui ui(c);
+    Screens* s = makeScreens();
+    s->pages = {Page{}, Page{PageKind::Grid, kUnreviewed}, Page{PageKind::Settings}};
+    s->keysOpen = true;
+    s->search.category = kUnreviewed;
+    const auto frame = [&](ui::Input in) { c.begin(); ui.begin(in); const bool stay = draw(*s, ui); ui.end(); c.end(); return stay; };
+    for (int i = 0; i < 3; i++) CHECK(frame({}));
+    showUnreviewed(*s, ui, false);
+    CHECK(s->pages.size() == 2 && s->page().kind == PageKind::Settings && s->search.category.empty());
+    ui::Input back;
+    back.back = true;
+    CHECK(frame(back) && s->page().kind == PageKind::Discover);
+    freeScreens(s);
 }

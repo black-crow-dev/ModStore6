@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <wincodec.h>
 #include <algorithm>
+#include <atomic>
 #include <mutex>
 #include <unordered_map>
 #include <unordered_set>
@@ -26,6 +27,7 @@ std::unordered_set<std::string> g_failed;
 std::unordered_set<std::string> g_fetching;
 size_t g_bytes;
 void (*g_changed)();
+std::atomic<int64_t> g_kept = -1;
 int g_round;                                        // each opening of the store is a round; work of an earlier one is dropped
 
 std::filesystem::path folder() { return paths::data() / L"cache" / L"pictures"; }
@@ -123,7 +125,25 @@ void trim() {
     for (size_t i = 0; i < all.size() && total > kFolder; i++)
         if (std::filesystem::remove(all[i].path, e)) total -= all[i].size;
 }
+// Adds up the folder, or empties it.
+void count(bool empty) {
+    std::error_code e;
+    int64_t total = 0;
+    for (const auto& f : std::filesystem::directory_iterator(folder(), e)) {
+        if (f.path().extension() != L".img") continue;
+        const uint64_t size = f.file_size(e);
+        if (e) continue;
+        if (!empty || !std::filesystem::remove(f.path(), e)) total += static_cast<int64_t>(size);
+    }
+    g_kept = total;
+    std::lock_guard lock(g_lock);
+    if (g_changed) g_changed();
+}
 }  // namespace
+
+int64_t kept() { return g_kept; }
+void measure() { g_kept = -1; jobs::post([] { count(false); }); }
+void forget() { g_kept = -1; jobs::post([] { count(true); }); }
 
 bool allowed(const std::string& url) {
     const std::string host = net::hostOf(url);

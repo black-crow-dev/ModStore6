@@ -61,10 +61,10 @@ void cards(Screens& s, Ui& ui, const std::vector<const Mod*>& mods, float x, flo
     }
 }
 
-std::vector<const Mod*> choose(const Catalogue& mods, const std::string& category, Order order) {
+std::vector<const Mod*> choose(const Catalogue& mods, const std::string& category, Order order, bool unreviewed) {
     std::vector<const Mod*> out;
     for (const Mod& m : mods.mods)
-        if (!m.hidden && (category.empty() || std::find(m.categories.begin(), m.categories.end(), category) != m.categories.end())) out.push_back(&m);
+        if (shown(m, unreviewed) && (category.empty() || std::find(m.categories.begin(), m.categories.end(), category) != m.categories.end())) out.push_back(&m);
     std::sort(out.begin(), out.end(), [order](const Mod* a, const Mod* b) { return before(a, b, order); });
     return out;
 }
@@ -93,12 +93,14 @@ Shelves arrange(const Catalogue& mods, int day) {
         if (std::find(s.fresh.begin(), s.fresh.begin() + std::min<size_t>(kColumns, s.fresh.size()), m) == s.fresh.begin() + std::min<size_t>(kColumns, s.fresh.size()))
             s.updated.push_back(m);
     std::map<std::string, int> counts;
-    for (const Mod& m : mods.mods)
+    for (const Mod& m : mods.mods) {
+        if (!shown(m)) { s.others += m.unreviewed && !m.adult && !showsUnreviewed(); continue; }
         for (const std::string& c : m.categories) counts[c]++;
+    }
     s.categories.assign(counts.begin(), counts.end());
     std::stable_sort(s.categories.begin(), s.categories.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
     for (const Mod& m : mods.mods)
-        for (const Rule& r : m.newest().rules)
+        if (!m.unreviewed || showsUnreviewed()) for (const Rule& r : m.newest().rules)
             if (isPlugin(r.from) && r.from.find_first_of("*?[{") == std::string::npos && (r.to.empty() || !r.to.ends_with('/')))
                 s.files.emplace(placeKey(r.to.empty() ? r.from.substr(r.from.rfind('/') + 1) : r.to), &m);
     return s;
@@ -108,7 +110,7 @@ void discover(Screens& s, Ui& ui, const Area& a) {
     Canvas& c = ui.c;
     const Rect view{a.x - 12, a.top, a.w + 24, a.bottom - a.top};
     const float heroes = s.shelves.featured.size() == 3 ? 436.f : 0.f, shelf = 56 + kCardHeight + 34;
-    float y = view.y + 12 + ui.scroll(id("discover"), view, 12 + (heroes ? heroes + 40 : 0) + 3 * shelf + (s.shelves.github.empty() ? 0 : shelf + 26));
+    float y = view.y + 12 + ui.scroll(id("discover"), view, 12 + (heroes ? heroes + 40 : 0) + 3 * shelf + (!s.shelves.github.empty() ? shelf + 26 : s.shelves.others ? 126 : 0));
     if (heroes) {
         const float side = (a.w - kGap) * 0.34f, big = a.w - kGap - side, half = (heroes - kGap) / 2;
         const auto& f = s.shelves.featured;
@@ -132,6 +134,10 @@ void discover(Screens& s, Ui& ui, const Area& a) {
         if (link(ui, id("all", n), a.x + a.w, y + 2, tr(S::SeeAll))) s.go(ui, {PageKind::Grid, kUnreviewed});
         c.text({a.x, y + 40, a.w * 0.7f, 28}, tr(S::FromGitHubBody), {.size = 18, .color = kFaint});
         cards(s, ui, s.shelves.github, a.x, y + 82, a.w, kColumns, n);
+    } else if (s.shelves.others) {
+        if (offer(s, ui, a.x, y, a.w, tr(S::OfferTitle, {std::to_string(s.shelves.others)})))
+            for (const Mod* m : choose(*s.mods, kUnreviewed, Order::Popular))
+                if (!m->adult) { s.then = id(m->id, n); break; }   // the first on the shelf that takes this place
     }
     ui.endScroll();
 }

@@ -1,5 +1,6 @@
 // Search, with the same filters and orders wherever a list of mods is shown. A controller gets keys on the screen.
 #include <algorithm>
+#include "core/settings.h"
 #include "screens/pages.h"
 
 namespace ms::store {
@@ -73,7 +74,7 @@ void type(SearchState& q, const std::wstring& typed) {
     q.text = narrow(all);
 }
 
-std::vector<const Mod*> find(const Catalogue& mods, const SearchState& q) {
+std::vector<const Mod*> find(const Catalogue& mods, const SearchState& q, bool unreviewed) {
     std::vector<std::string> words;
     const std::string text = lower(q.text);
     for (size_t at = 0; at < text.size();) {
@@ -82,7 +83,7 @@ std::vector<const Mod*> find(const Catalogue& mods, const SearchState& q) {
         at = std::min(text.find(' ', from), text.size());
         words.push_back(text.substr(from, at - from));
     }
-    std::vector<const Mod*> out = choose(mods, q.category, q.order);
+    std::vector<const Mod*> out = choose(mods, q.category, q.order, unreviewed);
     std::erase_if(out, [&](const Mod* m) {
         if ((q.alone && !m->needs.empty()) || (q.noAdult && m->adult) || (q.reviewed && m->unreviewed) || (q.mine && (m->elsewhere || (mods.vise ? m->hook : m->vise)))) return true;
         return std::any_of(words.begin(), words.end(), [&](const std::string& w) { return m->search.find(w) == std::string::npos; });
@@ -186,9 +187,10 @@ float picks(Screens& s, Ui& ui, float x, float y, float w) {
             for (int i = 0; i < 4; i++)
                 if (choice(ui, id("order", i), place(i), tr(kOrders[i]), "", static_cast<int>(q.order) == i ? "\uE73E" : " ", static_cast<int>(q.order) == i)) { q.order = static_cast<Order>(i); done(); }
         } else {
-            const struct { S name; bool& on; } all[] = {{S::Alone, q.alone}, {S::NoAdult, q.noAdult}, {S::HideUnreviewed, q.reviewed}, {S::FitsMine, q.mine}};
-            for (int i = 0; i < (chosen ? 4 : 3); i++)
-                if (choice(ui, id("only", i), place(i), tr(all[i].name), "", nullptr, all[i].on)) { all[i].on = !all[i].on; ui.redraw(); }
+            const struct { S name; bool& on; bool useful; } all[] = {   // not what Settings already hides
+                {S::Alone, q.alone, true}, {S::NoAdult, q.noAdult, !settings::hideAdult()}, {S::HideUnreviewed, q.reviewed, showsUnreviewed()}, {S::FitsMine, q.mine, chosen}};
+            for (int i = 0, nth = 0; i < 4; i++)
+                if (all[i].useful && choice(ui, id("only", i), place(nth++), tr(all[i].name), "", nullptr, all[i].on)) { all[i].on = !all[i].on; ui.redraw(); }
         }
     }
     return kPick + tall + 18;
@@ -226,13 +228,20 @@ void search(Screens& s, Ui& ui, const Area& a) {
 
     const Rect view{a.x - 12, field.bottom() + 10, a.w + 24, a.bottom - field.bottom() - 10};
     const float above = (q.keys ? 298.f : 0.f) + kPick + 18 + panelHeight(s);
+    // How many more there would be with those that nobody has reviewed.
+    const size_t others = q.text.empty() || showsUnreviewed() ? 0 : find(*s.mods, q, true).size() - found.size();
+    const float more = others ? kOffer + 18 : 0;
     const size_t rows = (found.size() + kColumns - 1) / kColumns;
-    float y = view.y + 10 + ui.scroll(id("found"), view, above + std::max<float>(1, static_cast<float>(rows)) * (kCardHeight + kGap) + 24);
+    float y = view.y + 10 + ui.scroll(id("found"), view, above + std::max<float>(1, static_cast<float>(rows)) * (kCardHeight + kGap) + 24 + more);
     if (q.keys) y += keyboard(ui, q, a.x, y);
     y += picks(s, ui, a.x, y, a.w);
+    if (others) {
+        if (offer(s, ui, a.x, y, a.w, tr(S::OfferFound, {std::to_string(others)}))) ui.focus(id("field"));
+        y += more;
+    }
     if (found.empty()) {
-        c.text({a.x, y + 90, a.w, 40}, tr(S::NothingFound), {.size = 24, .color = kSoft, .align = Align::Center});
-        if (!q.text.empty()) c.text({a.x, y + 134, a.w, 34}, tr(S::NothingFoundWhy), {.size = 20, .color = kFaint, .align = Align::Center});
+        c.text({a.x, y + 90, a.w, 40}, tr(others ? S::NothingReviewed : S::NothingFound), {.size = 24, .color = kSoft, .align = Align::Center});
+        if (!q.text.empty() && !others) c.text({a.x, y + 134, a.w, 34}, tr(S::NothingFoundWhy), {.size = 20, .color = kFaint, .align = Align::Center});
     }
     cards(s, ui, found, a.x, y, a.w, found.size(), 11);
     ui.endScroll();

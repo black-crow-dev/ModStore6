@@ -63,7 +63,7 @@ void watchReload() {
 void run() {
     g_open = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     settings::load();
-    setLang(systemLang());
+    setLang(settings::language());
     text::setRow("Mod Store");
 
     pause_row::State row = pause_row::State::Waiting;
@@ -73,8 +73,8 @@ void run() {
         if (row == pause_row::State::Waiting) {
             row = pause_row::install(game::base(), askToOpen);
             if (row == pause_row::State::Waiting && GetTickCount64() - started > kRowPatience) row = pause_row::State::Off;
-            if (row == pause_row::State::Ready) log("ready: a row in the pause menu, and %s while it is open", settings::openKeyName());
-            if (row == pause_row::State::Off) log("ready: %s in the pause menu. Its code is not as expected, so it gets no row", settings::openKeyName());
+            if (row == pause_row::State::Ready) log("ready: a row in the pause menu, and %s while it is open", settings::openKeyName().c_str());
+            if (row == pause_row::State::Off) log("ready: %s in the pause menu. Its code is not as expected, so it gets no row", settings::openKeyName().c_str());
             if (row != pause_row::State::Waiting) store::self::started();
         }
         watchReload();

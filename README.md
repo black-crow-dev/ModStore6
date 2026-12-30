@@ -43,7 +43,7 @@ How it works, and what was checked: [VISE and ViceHook](docs/VISE.md).
 2. Put `ModStore.dll` into the `mods` folder that already has your mods. For Vodka and TEQUILA it is the one
    beside the program; for the others, see [Ports](docs/PORTS.md#the-mods-folder).
 3. Start the game and open the pause menu: "Mod Store" is the last row. While the pause menu is open, the End key opens it
-   too (change it in `mods\ModStore\settings.ini`).
+   too (the gear at the top of the store changes it).
 
 What you install, update, disable or remove takes effect when you restart the game. With ViceHook, its `.asi` mods and scripts
 can also be applied without a restart: the store shows a button for it.

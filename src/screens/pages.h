@@ -13,7 +13,7 @@
 #include "ui/ui.h"
 
 namespace ms::store {
-enum class PageKind { Discover, Categories, Search, Installed, Grid, Details };
+enum class PageKind { Discover, Categories, Search, Installed, Grid, Details, Settings };
 enum class Order { Popular, Newest, Updated, Name };
 struct Page {
     PageKind kind = PageKind::Discover;
@@ -35,6 +35,7 @@ struct SearchState {
 struct Shelves {                     // what is worked out once from a list
     std::vector<const Mod*> featured, popular, fresh, updated, github;
     std::vector<std::pair<std::string, int>> categories;
+    int others = 0;                  // mods nobody has reviewed, that the player hasn't asked to see
     std::unordered_map<std::string, const Mod*> files;   // main files -> the mod they belong to, to recognise those put in by hand
 };
 
@@ -54,6 +55,9 @@ struct Screens {
     Shelves shelves;
     SearchState search;
     Dialog dialog;
+    ui::Id then = 0;                 // gets the focus in the next drawing, when it is there
+    bool stale = false;              // the shelves have to be worked out again
+    bool keysOpen = false;           // Settings: the keys to choose from
     bool erasing = false;            // Backspace went down while typing: only then does holding it take more letters away
     std::vector<Page> pages{Page{}};
     const Mod* find(std::string_view id) const { return mods ? mods->find(id) : nullptr; }
@@ -73,10 +77,18 @@ void grid(Screens& s, ui::Ui& ui, const Area& a);
 void details(Screens& s, ui::Ui& ui, const Area& a);
 
 Shelves arrange(const Catalogue& mods, int day);
-std::vector<const Mod*> choose(const Catalogue& mods, const std::string& category, Order order);
-std::vector<const Mod*> find(const Catalogue& mods, const SearchState& what);
+bool showsUnreviewed();          // the player wants to see those
+bool shown(const Mod& m, bool unreviewed = showsUnreviewed());   // in the lists; what is installed always is, on its own page
+std::vector<const Mod*> choose(const Catalogue& mods, const std::string& category, Order order, bool unreviewed = showsUnreviewed());
+std::vector<const Mod*> find(const Catalogue& mods, const SearchState& what, bool unreviewed = showsUnreviewed());
 void type(SearchState& q, const std::wstring& typed);   // \b takes the last letter away, or everything when it is selected
 void cards(Screens& s, ui::Ui& ui, const std::vector<const Mod*>& mods, float x, float y, float width, size_t most, uint64_t shelf);
+
+// settings.cpp
+void settingsPage(Screens& s, ui::Ui& ui, const Area& a);   // also without a list
+void showUnreviewed(Screens& s, ui::Ui& ui, bool on);
+constexpr float kOffer = 92;     // its height
+bool offer(Screens& s, ui::Ui& ui, float x, float y, float w, const std::string& title);   // to show the mods nobody has reviewed; true: they are from now on
 
 // search.cpp
 bool toggle(ui::Ui& ui, ui::Id id, float& x, float y, const std::string& label, bool on, const char* icon = nullptr);

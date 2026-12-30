@@ -1,12 +1,14 @@
 // The frame around every page: the name, the tabs, the hints, and going from page to page.
 #include <windows.h>
 #include <algorithm>
+#include <utility>
 #include "core/version.h"
 #include "game/reload.h"
 #include "screens/pages.h"
 #include "screens/store.h"
 #include "store/installer.h"
 #include "store/library.h"
+#include "store/pictures.h"
 
 namespace ms::store {
 using namespace ui;
@@ -19,6 +21,7 @@ void Screens::go(Ui& ui, Page to) {
     page().focus = ui.focused();
     if (to.kind == PageKind::Grid) ui.toTop(id("grid" + to.id));
     if (to.kind == PageKind::Details) ui.toTop(id("details" + to.id));
+    if (to.kind == PageKind::Settings) ui.toTop(id("settings"));
     pages.push_back(std::move(to));
     ui.focus(0);
     ui.redraw();
@@ -89,7 +92,19 @@ void header(Screens& s, Ui& ui, float x, float w, bool& stay) {
     const std::string label = tr(deep ? S::Back : S::Close);
     const float button = ui.buttonWidth(label, deep);
     if (ui.button(id("leave"), {x + w - button, 34, button, 48}, label, false, deep ? "\uE72B" : nullptr) && !s.back(ui)) stay = false;
-    selfButton(s, ui, x + w - button - 14, 34);
+    const Rect gear{x + w - button - 14 - 48, 34, 48, 48};
+    const Id me = id("gear");
+    const bool there = s.page().kind == PageKind::Settings;
+    if (ui.item(me, gear) && !there) {
+        pictures::measure();
+        s.keysOpen = false;
+        s.go(ui, {PageKind::Settings});
+    }
+    c.fill(gear, ui.lit(me) ? kCardHover : kCard, 12);
+    c.outline(gear, kLine, 1, 12);
+    ui.ring(me, gear, 12);
+    c.text(gear, "\uE713", {.size = 21, .color = there ? kAccent : kText, .align = Align::Center, .middle = true, .icon = true});
+    selfButton(s, ui, gear.x - 14, 34);
 }
 
 int today() {
@@ -102,10 +117,12 @@ int today() {
 bool draw(Screens& s, Ui& ui) {
     Canvas& c = ui.c;
     s.state = list::now();
-    if (s.state.mods != s.mods) {
+    if (s.state.mods != s.mods || s.stale) {
+        s.stale = false;
         s.mods = s.state.mods;
         s.shelves = s.mods ? arrange(*s.mods, today()) : Shelves{};
     }
+    if (s.then) ui.focus(std::exchange(s.then, 0));
     bool stay = true;
     const bool searching = s.page().kind == PageKind::Search;
     // Backspace takes a letter away while the player types, and goes back everywhere else, as in the game's own menus.
@@ -136,6 +153,8 @@ bool draw(Screens& s, Ui& ui) {
 
     if (s.page().kind == PageKind::Installed) {
         installed(s, ui, area);
+    } else if (s.page().kind == PageKind::Settings) {
+        settingsPage(s, ui, area);
     } else if (!s.mods) {
         if (s.state.loading) {
             c.text({x, c.height() / 2 - 40, w, 60}, tr(S::Loading), {.size = 28, .color = kSoft, .align = Align::Center});
@@ -150,7 +169,7 @@ bool draw(Screens& s, Ui& ui) {
         case PageKind::Discover: discover(s, ui, area); break;
         case PageKind::Categories: categories(s, ui, area); break;
         case PageKind::Search: search(s, ui, area); break;
-        case PageKind::Installed: break;
+        case PageKind::Installed: case PageKind::Settings: break;
         case PageKind::Grid: grid(s, ui, area); break;
         case PageKind::Details: details(s, ui, area); break;
         }
@@ -164,7 +183,7 @@ bool draw(Screens& s, Ui& ui) {
         c.text({x, y + 3, w * 0.6f, 28}, words, {.size = 18, .color = kAccent, .weight = 600});
     }
     else if (s.state.offline && s.mods) c.text({x, y + 3, w * 0.6f, 28}, tr(S::Offline), {.size = 17, .color = kWarn});
-    else if (s.mods) c.text({x, y + 3, w * 0.6f, 28}, tr(S::Source), {.size = 16, .color = kFaint});
+    else if (s.mods) c.text({x, y + 3, w * 0.6f, 28}, tr(showsUnreviewed() ? S::Source : S::SourceOne), {.size = 16, .color = kFaint});
     float right = x + w;
     const bool pad = ui.in.device == Device::Pad;
     hint(ui, right, y, pad ? "B" : "Esc", tr(asking ? S::Cancel : s.pages.size() > 1 ? S::Back : S::Close));
