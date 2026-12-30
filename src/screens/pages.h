@@ -102,6 +102,7 @@ void answer(Screens& s, ui::Ui& ui);            // draws the question that is op
 void changeTo(Screens& s, ui::Ui& ui, Base base, const std::string& then = {});   // asks; then: a mod to install after it
 const char* nameOf(Base base);
 Base otherThan(Base base);
+std::string viseAway(S text);                  // where their VISE is and where it should be
 bool canUse(const Screens& s, Base base);       // the store can put it here, or it is there
 std::string direct(const std::vector<const Mod*>& mods);   // says which of them come straight from their author, "" when none does
 

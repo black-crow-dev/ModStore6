@@ -42,7 +42,7 @@ fs::path at(std::string_view place) {
     const bool home = vise::isHome(place);
     return ((home ? paths::port() : paths::mods()) / wide(home ? place.substr(6) : place)).make_preferred();
 }
-bool inside(const fs::path& file, const fs::path& folder) { return placeKey(narrow(file.wstring())).starts_with(placeKey(narrow(folder.wstring() + L"\\"))); }
+bool inside(fs::path file, fs::path folder) { return placeKey(narrow(file.make_preferred().wstring())).starts_with(placeKey(narrow(folder.make_preferred().wstring() + L"\\"))); }
 std::string placeOf(const fs::path& file) {   // the other way round
     const bool mods = inside(file, paths::mods());
     return (mods ? "" : vise::kHome) + narrow(file.lexically_relative(mods ? paths::mods() : paths::port()).generic_wstring());
@@ -128,6 +128,9 @@ void show(std::shared_ptr<const Library> l) {
 
 bool recover();
 
+bool isWork(std::string_view place) { return placeKey(place).starts_with(placeKey(vise::kWork)); }
+bool inMods(const fs::path& file) { return inside(file, paths::mods()); }
+
 // A group of moves within the mods folder that happens as a whole or not at all.
 class Change {
 public:
@@ -135,15 +138,17 @@ public:
         SYSTEMTIME t;
         GetSystemTime(&t);
         char name[40];
-        snprintf(name, sizeof name, "%04d%02d%02d-%02d%02d%02d-%d", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, ++g_count);
+        do snprintf(name, sizeof name, "%04d%02d%02d-%02d%02d%02d-%d", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, ++g_count);
+        while (g_last == name);   // the count begins again with every start. A change named as the last one would count as done
         m_name = name;
     }
     const std::string& name() const { return m_name; }
     void move(const fs::path& from, const fs::path& to, bool mayFail = false) { m_moves.push_back({from, to, mayFail}); }
     // The ending keeps every mod loader away from them, wherever it looks.
-    std::string trash(std::string_view place) const { return "ModStore/trash/" + m_name + "/" + std::string(place) + ".old"; }
-    std::string backup(std::string_view place) const { return "ModStore/backup/" + m_name + "/" + std::string(place) + ".old"; }
+    std::string trash(std::string_view place) const { return own(!across(place)) + "trash/" + m_name + "/" + std::string(place) + ".old"; }
+    std::string backup(std::string_view place) const { return own(!across(place)) + "backup/" + m_name + "/" + (across(place) ? vise::shown(place) : std::string(place)) + ".old"; }
     std::vector<fs::path> stuck;       // those that could fail, and did
+    std::string why(const fs::path& blocked) const { return m_full ? tr(S::ErrorCopy) : tr(S::ErrorInUse, {narrow(blocked.filename().wstring())}); }
 
     // On failure everything is as before, and `blocked` names the file.
     bool make(const Library& after, fs::path& blocked) {
@@ -151,14 +156,17 @@ public:
         if (g_blind) return false;
         blocked = journal();
         if (!recover()) return false;   // files of an earlier change were only now put back: this one was planned without them
+        if (vise::apart() && !bring(blocked)) { clean(); return false; }
         json moves = json::array();
         for (const Move& m : m_moves) moves.push_back({narrow(m.from.wstring()), narrow(m.to.wstring())});
-        if (!files::write(journal(), json{{"change", m_name}, {"moves", moves}}.dump(1, ' ', false, json::error_handler_t::replace))) return false;
+        if (!files::write(journal(), json{{"change", m_name}, {"moves", moves}}.dump(1, ' ', false, json::error_handler_t::replace))) { clean(); return false; }
         std::vector<fs::path> made;
         const auto back = [&](size_t count) {
             const bool all = undo(m_moves, count);
             for (size_t i = made.size(); i-- > 0;) RemoveDirectoryW(made[i].c_str());
-            if (all) DeleteFileW(journal().c_str());   // or else the rest comes with the next change, or the next start
+            if (!all) return;   // the rest comes with the next change, or the next start
+            DeleteFileW(journal().c_str());
+            clean();
         };
         for (size_t i = 0; i < m_moves.size(); i++) {
             const Move& m = m_moves[i];
@@ -183,12 +191,14 @@ public:
         }
         g_last = m_name;
         DeleteFileW(journal().c_str());
+        clean();
         return true;
     }
     struct Move { fs::path from, to; bool mayFail = false; };
     static bool moved(const fs::path& from, const fs::path& to, int attempts) {
         for (int attempt = 0; attempt < attempts; attempt++) {   // a virus scanner may hold a new file for a moment
             if (attempt) Sleep(100 * attempt);
+            if (vise::apart() && inMods(from) != inMods(to)) { SetLastError(ERROR_NOT_SAME_DEVICE); break; }
             if (MoveFileExW(from.c_str(), to.c_str(), 0)) return true;
             if (GetLastError() != ERROR_SHARING_VIOLATION && GetLastError() != ERROR_ACCESS_DENIED) break;
         }
@@ -211,6 +221,44 @@ public:
 private:
     std::string m_name;
     std::vector<Move> m_moves;
+    bool m_full = false;               // a copy could not be made
+
+    static bool across(std::string_view place) { return vise::isHome(place) && vise::apart(); }
+    static std::string own(bool mods) { return mods ? "ModStore/" : vise::kWork; }
+    // Between two drives nothing can be moved in one go, and a copy that is cut short leaves half a file. So the copies are
+    // made first, out of the way. Then the old file goes and the copy takes its place, each within its own drive.
+    bool bring(fs::path& blocked) {
+        std::vector<Move> moves;
+        std::map<std::string, fs::path> after;   // where the content of a place is now, when a move before this one brings it
+        const auto key = [](const fs::path& p) { return placeKey(narrow(p.wstring())); };
+        for (const Move& m : m_moves) {
+            const auto before = after.find(key(m.from));
+            const fs::path content = before == after.end() ? m.from : before->second;
+            after[key(m.to)] = content;
+            const bool mods = inMods(m.to);
+            if (inMods(m.from) == mods) { moves.push_back(m); continue; }
+            const std::string number = std::to_string(moves.size());
+            const fs::path copy = at(own(mods) + "staging/" + m_name + "/" + number);
+            std::error_code e;
+            fs::create_directories(copy.parent_path(), e);
+            if (!CopyFileW(content.c_str(), copy.c_str(), TRUE)) {
+                log("library: %s can't be copied to the other drive (error %lu)", narrow(m.from.filename().wstring()).c_str(), GetLastError());
+                blocked = m.from;
+                m_full = true;
+                return false;
+            }
+            if (!inside(m.from, paths::data() / L"staging")) moves.push_back({m.from, at(own(!mods) + "trash/" + m_name + "/moved/" + number + ".old")});
+            moves.push_back({copy, m.to});
+        }
+        m_moves = std::move(moves);
+        return true;
+    }
+public:
+    std::string spare(std::string_view place, size_t number) const { return own(!across(place)) + "staging/" + m_name + "/new" + std::to_string(number); }
+    void clean() const {   // what is left of the copies
+        std::error_code e;
+        for (const bool mods : {true, false}) fs::remove_all(at(own(mods) + "staging/" + m_name), e);
+    }
 };
 
 // True when there was nothing to put back. What can't be put back yet stays written down.
@@ -220,7 +268,7 @@ bool recover() {
     bool nothing = true;
     const json j = json::parse(*data, nullptr, false);
     if (j.is_object() && text(j, "change") != g_last && j.contains("moves") && j["moves"].is_array()) {
-        const auto fits = [](const fs::path& p) { return inside(p, paths::mods()) || (inside(p, paths::port()) && allowed(placeOf(p))); };
+        const auto fits = [](const fs::path& p) { return inside(p, paths::mods()) || (inside(p, paths::port()) && (allowed(placeOf(p)) || isWork(placeOf(p)))); };
         std::vector<Change::Move> moves;
         for (const json& m : j["moves"]) {
             if (!m.is_array() || m.size() != 2 || !m[0].is_string() || !m[1].is_string()) continue;
@@ -263,7 +311,6 @@ void addFolders(Installed& m, const std::string& place) {   // those that have t
         if (!there(at(name)) && std::find(m.folders.begin(), m.folders.end(), name) == m.folders.end()) m.folders.push_back(name);
     }
 }
-std::string said(const fs::path& file) { return narrow(file.filename().wstring()); }
 }  // namespace
 
 fs::path where(std::string_view place) { return at(place); }
@@ -280,8 +327,13 @@ void start() {
     auto l = load();
     if (!g_blind) recover();
     std::error_code e;
-    for (const wchar_t* folder : {L"trash", L"staging", L"downloads"})
-        if (!g_blind && !there(journal())) fs::remove_all(paths::data() / folder, e);   // they may hold what has still to be put back
+    if (!g_blind && !there(journal())) {   // they may hold what has still to be put back
+        for (const wchar_t* folder : {L"trash", L"staging", L"downloads"}) fs::remove_all(paths::data() / folder, e);
+        if (const fs::path beside = paths::port() / L"ModStore"; !paths::port().empty() && there(beside)) {
+            for (const wchar_t* folder : {L"trash", L"staging"}) fs::remove_all(beside / folder, e);
+            RemoveDirectoryW(beside.c_str());   // only when it is empty
+        }
+    }
     const Owners owners(*l);
     std::erase_if(g_later, [&](const std::string& f) { return owners.of(f) || !there(at(f)) || DeleteFileW(at(f).c_str()); });
     show(l);
@@ -446,7 +498,7 @@ Result place(Installed mod, const Placing& how) {
     std::erase_if(after->mods, [&](const Installed& m) { return m.id == mod.id; });
     after->mods.push_back(mod);
     fs::path blocked;
-    if (!change.make(*after, blocked)) { r.error = tr(S::ErrorInUse, {said(blocked)}); return r; }
+    if (!change.make(*after, blocked)) { r.error = change.why(blocked); return r; }
     dropFolders(mod.folders);
     log("library: %s %s is in place (%zu files)", mod.id.c_str(), mod.version.c_str(), mod.files.size());
     show(after);
@@ -645,10 +697,51 @@ Result turn(const std::vector<Turn>& turns) {
         *m = next;
     }
     fs::path blocked;
-    if (!change.make(*after, blocked)) { r.error = tr(S::ErrorInUse, {said(blocked)}); return r; }
+    if (!change.make(*after, blocked)) { r.error = change.why(blocked); return r; }
     dropFolders(old);
     for (const Turn& t : turns) log("library: %s is %s%s", t.id.c_str(), t.on ? "on" : "off", t.places.empty() ? "" : t.base == Base::Vise ? ", for VISE" : ", for ViceHook");
     show(after);
+    r.ok = true;
+    return r;
+}
+Result copyVise() {
+    std::lock_guard one(g_change);
+    Result r;
+    const fs::path from = vise::lies();
+    if (!vise::fixable()) { r.error = tr(S::ErrorWrite); return r; }
+    const auto have = now();
+    std::vector<std::string> parts = vise::parts(from);
+    for (const Installed& m : have->mods)   // some have a folder of their own there
+        for (const PlacedFile& f : m.files)
+            if (vise::isHome(f.path)) parts.push_back(vise::shown(fileNow(m, f)));
+    Change change;
+    std::set<std::string> seen;
+    size_t copied = 0;
+    for (const std::string& part : parts) {
+        const std::string place = vise::kHome + part;
+        const fs::path source = (from / wide(part)).make_preferred(), target = at(place);
+        if (!seen.insert(placeKey(part)).second || !allowed(place) || isProgram(part) || !there(source)) continue;
+        if (there(target)) {
+            if (isSettings(part) || hash::sha256(source) == hash::sha256(target)) continue;   // settings that are there stay
+            change.clean();
+            r.error = tr(S::ViseInWay, {part});
+            return r;
+        }
+        const fs::path copy = at(change.spare(place, copied++));
+        std::error_code e;
+        fs::create_directories(copy.parent_path(), e);
+        if (!CopyFileW(source.c_str(), copy.c_str(), TRUE)) {
+            log("library: %s can't be copied (error %lu)", part.c_str(), GetLastError());
+            change.clean();
+            r.error = tr(S::ErrorCopy);
+            return r;
+        }
+        change.move(copy, target);
+    }
+    fs::path blocked;
+    if (!change.make(*have, blocked)) { r.error = change.why(blocked); return r; }
+    log("library: VISE is copied to beside the game's program (%zu files)", copied);
+    show(have);
     r.ok = true;
     return r;
 }
@@ -687,7 +780,7 @@ Result remove(std::string_view id) {
     const std::string name = m->id;
     std::erase_if(after->mods, [&](const Installed& x) { return x.id == id; });
     fs::path blocked;
-    if (!change.make(*after, blocked)) { r.error = tr(S::ErrorInUse, {said(blocked)}); return r; }
+    if (!change.make(*after, blocked)) { r.error = change.why(blocked); return r; }
     dropFolders(folders);
     log("library: %s removed (%zu files in use go at the next start)", name.c_str(), change.stuck.size());
     show(after);

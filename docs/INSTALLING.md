@@ -9,6 +9,9 @@ isn't installed. (Only VISE and ViceHook can be [newer than the list](VISE.md#ne
 - Every change is written to `ModStore\journal.json` before it is made. If the game or the computer stops halfway, the next
   start puts everything back. While another program holds the store's own list, nothing is changed.
 - Files the player put there are never replaced without asking, and a copy is kept in `ModStore\backup`.
+- When mods is on another drive than the game, a file for VISE's folders can't just be moved there. It is copied to
+  `ModStore\staging` beside the game first and moved from there, so a change is still made as a whole or not at all. The
+  files it replaces go to `trash` and `backup` in that same folder.
 - Settings the player changed are kept, both by an update and when a mod is removed.
 - A mod can't place programs, write outside the mods folder (or [VISE's folders](VISE.md#a-player-who-has-vise-itself), for
   mods made for it), or touch the store itself.
