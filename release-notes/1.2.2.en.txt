@@ -1,2 +1,2 @@
 Fixed: with VISE and a mods folder on another drive than the game, most mods had no Install button. They install as usual now.
-If your VISE isn't in the folder the game runs from, the store now says where it is and where it should be.
+If your VISE isn't in the folder the game runs from, the store now says so, and the Fix button copies it there.

@@ -1,2 +1,2 @@
 Corrigido: com o VISE e a pasta mods em um disco diferente do jogo, a maioria dos mods ficava sem o botão Instalar. Agora eles instalam normalmente.
-Se o seu VISE não está na pasta de onde o jogo roda, a loja agora diz onde ele está e onde deveria estar.
+Se o seu VISE não está na pasta de onde o jogo roda, a loja agora avisa, e o botão Corrigir copia ele para lá.

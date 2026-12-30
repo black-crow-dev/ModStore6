@@ -224,6 +224,57 @@ TEST("a VISE that isn't beside the game's program is told apart from one that ca
     CHECK(vise::reachable() && vise::lies().empty());
 }
 
+TEST("a VISE in the wrong folder is copied to the right one, with its mods, and the old one stays") {
+    for (const fs::path& drive : drives()) {
+        Port p(true, true, "0.9.5", drive);
+        const auto away = [&] { paths::initTo(p.mods, p.root / "native"); vise::look(); };   // the classic version was used first, now the native one
+        if (drive.empty()) vise::pretendApart(true);
+        p.put("xinput1_4.dll", "loads vise_core");
+        p.put("vise.ini", "[vise] mine");
+        p.put("profiles/1.0.2.1.json", "profile");
+        p.put("profiles/shaders/x.bin", "the port's");
+        p.put("plugins/hand.asi", "by hand");
+        p.put("plugins/hand.log", "noise");
+        p.put("scripts/get.ps1", "a program");
+        p.put("packages/a/b.bin", "b");
+        p.put("tequila.exe", "the port's");
+        p.put("native/other.dll", "the port's");
+        CHECK(put("m", "1", {{"@vise/plugins/m.asi", "m1"}, {"@vise/own_folder/m.bin", "m2"}}).ok);
+        away();
+        // Loaded by something the store can't see: VISE lies beside the folder of mods, and only then the store knows where.
+        const bool known = fs::exists(p.mods.parent_path() / "vise_core.dll");
+        CHECK(!known && vise::lies().empty() && !vise::fixable());
+        for (const auto& f : fs::directory_iterator(p.root))
+            if (f.path().filename() != "native" && f.path().filename() != "elsewhere") fs::copy(f.path(), p.mods.parent_path() / f.path().filename(), fs::copy_options::recursive);
+        away();
+        CHECK(vise::lies() == p.mods.parent_path() && vise::fixable() && !vise::reachable());
+
+        files::write(p.mods / "ViceHook.dll", "another hook");
+        CHECK(!vise::fixable() && !library::copyVise().ok);
+        fs::remove(p.mods / "ViceHook.dll");
+        p.put("native/xinput1_4.dll", "something else");
+        CHECK(!vise::fixable());
+        fs::remove(p.root / "native/xinput1_4.dll");
+
+        p.put("native/plugins/hand.asi", "not the same");
+        p.put("native/plugins/vise-menu-settings.json", "settings that are there");
+        files::write(p.mods.parent_path() / "plugins/vise-menu-settings.json", "older settings");
+        const auto refused = library::copyVise();
+        CHECK(!refused.ok && refused.error.find("hand.asi") != std::string::npos && p.get("native/plugins/hand.asi") == "not the same" && !p.has("native/vise_core.dll") && !p.has("native/scripts") && !p.has("native/ModStore/staging/x"));
+        fs::remove(p.root / "native/plugins/hand.asi");
+
+        installer::fixVise();
+        CHECK(installer::finish(10000) && installer::of("vise").phase == installer::Phase::None && installer::fixed());
+        CHECK(vise::reachable() && vise::lies().empty() && !vise::fixable() && vise::version() == "0.9.5" && vise::runsScripts());
+        CHECK(p.get("native/xinput1_4.dll") == "loads vise_core" && p.get("native/vise.ini") == "[vise] mine" && p.get("native/plugins/hand.asi") == "by hand" && p.get("native/packages/a/b.bin") == "b" && p.get("native/profiles/1.0.2.1.json") == "profile");
+        CHECK(p.get("native/plugins/m.asi") == "m1" && p.get("native/own_folder/m.bin") == "m2" && p.get("native/scripts/lib/ui_kit.luau") == "VISE's own" && p.get("native/plugins/vise-menu-settings.json") == "settings that are there");
+        CHECK(!p.has("native/plugins/hand.log") && !p.has("native/scripts/get.ps1") && !p.has("native/profiles/shaders") && !p.has("native/tequila.exe") && p.get("native/other.dll") == "the port's");
+        CHECK(files::read(p.mods.parent_path() / "vise_core.dll") == "core" && files::read(p.mods.parent_path() / "plugins/hand.asi") == "by hand" && !fs::exists(p.mods / "ModStore/journal.json"));
+        library::start();
+        CHECK(library::whole(*library::now()->find("m")) && !p.has("native/ModStore") && put("new", "1", {{"@vise/plugins/new.asi", "n"}}).ok && p.get("native/plugins/new.asi") == "n" && library::remove("m").ok && !p.has("native/own_folder"));
+    }
+}
+
 TEST("no mod may put anything into the store's own folder beside the game") {
     CHECK(!allowed("@vise/ModStore/trash/a.txt") && !allowed("@vise/modstore/a.asi") && allowed("@vise/plugins/a.asi"));
 }

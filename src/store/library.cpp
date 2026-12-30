@@ -147,7 +147,7 @@ public:
     std::string trash(std::string_view place) const { return own(!across(place)) + "trash/" + m_name + "/" + std::string(place) + ".old"; }
     std::string backup(std::string_view place) const { return own(!across(place)) + "backup/" + m_name + "/" + (across(place) ? vise::shown(place) : std::string(place)) + ".old"; }
     std::vector<fs::path> stuck;       // those that could fail, and did
-    std::string why(const fs::path& blocked) const { return m_full ? tr(S::ErrorWrite) : tr(S::ErrorInUse, {narrow(blocked.filename().wstring())}); }
+    std::string why(const fs::path& blocked) const { return m_full ? tr(S::ErrorCopy) : tr(S::ErrorInUse, {narrow(blocked.filename().wstring())}); }
 
     // On failure everything is as before, and `blocked` names the file.
     bool make(const Library& after, fs::path& blocked) {
@@ -252,8 +252,9 @@ private:
         m_moves = std::move(moves);
         return true;
     }
+public:
+    std::string spare(std::string_view place, size_t number) const { return own(!across(place)) + "staging/" + m_name + "/new" + std::to_string(number); }
     void clean() const {   // what is left of the copies
-        if (!vise::apart()) return;
         std::error_code e;
         for (const bool mods : {true, false}) fs::remove_all(at(own(mods) + "staging/" + m_name), e);
     }
@@ -699,6 +700,47 @@ Result turn(const std::vector<Turn>& turns) {
     dropFolders(old);
     for (const Turn& t : turns) log("library: %s is %s%s", t.id.c_str(), t.on ? "on" : "off", t.places.empty() ? "" : t.base == Base::Vise ? ", for VISE" : ", for ViceHook");
     show(after);
+    r.ok = true;
+    return r;
+}
+Result copyVise() {
+    std::lock_guard one(g_change);
+    Result r;
+    const fs::path from = vise::lies();
+    if (!vise::fixable()) { r.error = tr(S::ErrorWrite); return r; }
+    const auto have = now();
+    std::vector<std::string> parts = vise::parts(from);
+    for (const Installed& m : have->mods)   // some have a folder of their own there
+        for (const PlacedFile& f : m.files)
+            if (vise::isHome(f.path)) parts.push_back(vise::shown(fileNow(m, f)));
+    Change change;
+    std::set<std::string> seen;
+    size_t copied = 0;
+    for (const std::string& part : parts) {
+        const std::string place = vise::kHome + part;
+        const fs::path source = (from / wide(part)).make_preferred(), target = at(place);
+        if (!seen.insert(placeKey(part)).second || !allowed(place) || isProgram(part) || !there(source)) continue;
+        if (there(target)) {
+            if (isSettings(part) || hash::sha256(source) == hash::sha256(target)) continue;   // settings that are there stay
+            change.clean();
+            r.error = tr(S::ViseInWay, {part});
+            return r;
+        }
+        const fs::path copy = at(change.spare(place, copied++));
+        std::error_code e;
+        fs::create_directories(copy.parent_path(), e);
+        if (!CopyFileW(source.c_str(), copy.c_str(), TRUE)) {
+            log("library: %s can't be copied (error %lu)", part.c_str(), GetLastError());
+            change.clean();
+            r.error = tr(S::ErrorCopy);
+            return r;
+        }
+        change.move(copy, target);
+    }
+    fs::path blocked;
+    if (!change.make(*have, blocked)) { r.error = change.why(blocked); return r; }
+    log("library: VISE is copied to beside the game's program (%zu files)", copied);
+    show(have);
     r.ok = true;
     return r;
 }

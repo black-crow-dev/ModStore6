@@ -25,6 +25,8 @@ bool there();                                  // VISE is installed
 bool reachable();                              // and it is beside the game's program, where the store can put files
 bool apart();                                  // the game's program and mods are on two drives, where a file can't just change its name
 std::filesystem::path lies();                  // where a VISE is that isn't reachable; empty when that isn't known
+bool fixable();                                // the game hasn't loaded that one, and a copy of it can go beside the program
+std::vector<std::string> parts(const std::filesystem::path& folder);   // what such a copy takes along: VISE, its mods and settings
 std::string told();                            // all of that for the log, without naming the player's folders
 std::string version();                         // "" when it doesn't say
 bool runsScripts();                            // its part for scripts is there

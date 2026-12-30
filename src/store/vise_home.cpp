@@ -97,6 +97,42 @@ void look() { g_look = true; }
 void started() { g_began = reachable(); }
 bool sleeps() { return g_began && reachable() && GetModuleHandleW(L"xinput1_4.dll") && !GetModuleHandleW(L"vise_core.dll") && !library::waits("vise"); }
 
+namespace {
+bool loads(const fs::path& file) {   // other things load themselves as xinput1_4.dll too. VISE's names what it loads
+    const std::string data = files::read(file, 32u << 20).value_or("");
+    return data.find("vise_core") != std::string::npos || data.find(std::string("v\0i\0s\0e\0_\0c\0o\0r\0e\0", 18)) != std::string::npos;
+}
+}  // namespace
+bool fixable() {
+    const fs::path from = lies(), to = paths::port();
+    // With a ViceHook in mods there would be two of them in the game.
+    if (from.empty() || to.empty() || GetModuleHandleW(L"vise_core.dll") || present(paths::mods() / L"ViceHook.dll")) return false;
+    for (const char* f : kProgram)
+        if (present(to / f)) return false;   // something is there already
+    static std::mutex lock;   // asked for with every drawing
+    static fs::path last;
+    static bool is;
+    std::lock_guard guard(lock);
+    if (last != from) { is = loads(from / L"xinput1_4.dll"); last = from; }
+    return is;
+}
+std::vector<std::string> parts(const fs::path& folder) {
+    std::vector<std::string> out;
+    for (const char* f : kProgram)
+        if (present(folder / f)) out.push_back(f);
+    std::error_code e;
+    for (const wchar_t* in : {L"plugins", L"scripts", L"packages"})
+        for (fs::recursive_directory_iterator i(folder / in, fs::directory_options::skip_permission_denied, e), end; !e && i != end; i.increment(e)) {
+            std::error_code ignored;
+            if (i->is_regular_file(ignored) && i->path().extension() != L".log") out.push_back(narrow(i->path().lexically_relative(folder).generic_wstring()));
+        }
+    for (fs::directory_iterator i(folder / L"profiles", e), end; !e && i != end; i.increment(e)) {   // what VISE knows about the game; the rest is the port's
+        std::error_code ignored;
+        if (i->is_regular_file(ignored) && i->path().extension() == L".json") out.push_back("profiles/" + narrow(i->path().filename().wstring()));
+    }
+    return out;
+}
+
 bool program(std::string_view place) {
     if (!isHome(place)) return false;
     const std::string s = placeKey(place.substr(6));
@@ -110,11 +146,7 @@ std::vector<std::string> byHand(bool on) {
     for (const char* f : {"xinput1_4.dll", "vise_core.dll", "ViceHook.dll"}) {
         const fs::path file = at / (wide(f) + tail);
         if (!present(file)) continue;
-        // Other things load themselves by that name too. VISE's names what it loads.
-        if (f[0] == 'x') {
-            const std::string data = files::read(file, 32u << 20).value_or("");
-            if (data.find("vise_core") == std::string::npos && data.find(std::string("v\0i\0s\0e\0_\0c\0o\0r\0e\0", 18)) == std::string::npos) continue;
-        }
+        if (f[0] == 'x' && !loads(file)) continue;
         out.push_back(std::string(kHome) + f);
     }
     return out;
