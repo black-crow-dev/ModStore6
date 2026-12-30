@@ -1,0 +1,4 @@
+Novo: uma tela de Configurações, na engrenagem do topo. Tem o idioma, a tecla que abre a loja, os mods 18+, as atualizações da loja e as imagens guardadas.
+Novo: mais mods, se você quiser. A loja agora encontra no GitHub mods que não estão na lista do aVIary. Ninguém revisou esses, então eles ficam ocultos até você ligar em Configurações, e a loja pergunta antes de instalar um.
+Novo: alguns mods revisados que faltavam, como o VI Emotes com o VISE. Ctrl+A seleciona o texto na Busca.
+Corrigido: com uma resolução que não preenche a tela, a imagem ficava preta depois de fechar a loja. Um clique por trás da página de outro mod no menu de pausa não abre mais a loja.
