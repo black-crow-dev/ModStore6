@@ -45,6 +45,11 @@ Found found() {
 }  // namespace
 
 bool isHome(std::string_view place) { return placeKey(place.substr(0, 6)) == kHome; }
+bool portFolder(std::string_view name) {
+    static constexpr std::string_view kFolders[] = {"d3d12", "dlss", "dlss-int8", "dlssg-to-xefg", "fsr", "licenses", "linux", "mfg", "mfg-unlocker", "modlibrary", "native",
+                                                    "optiscaler-runtime", "profiles", "shader-replace", "streamline", "ultrawide", "xess"};
+    return std::find(std::begin(kFolders), std::end(kFolders), placeKey(name)) != std::end(kFolders);
+}
 std::string home(std::string_view place) {
     if (placeKey(place.substr(0, 5)) == "mods/" && found().sameMods) return std::string(place.substr(5));
     return kHome + std::string(place);

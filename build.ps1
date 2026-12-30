@@ -24,6 +24,9 @@ if ($LASTEXITCODE) { throw 'CMake could not configure the project.' }
 $clean = @(); if ($Package) { $clean = @('--clean-first') }   # what is given to others never holds a file from an earlier build
 & $cmake --build build @clean
 if ($LASTEXITCODE) { throw 'The build failed.' }
+$details = (Get-Item build\ModStore.dll).VersionInfo
+if (-not $details.FileVersion) { throw 'ModStore.dll does not say its version.' }
+"$($details.ProductName) $($details.FileVersion), $($details.CompanyName), $($details.Comments)"
 
 $testArgs = @(); if ($Game) { $testArgs = @('--game', $Game) }
 & .\build\modstore_tests.exe @testArgs

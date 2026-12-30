@@ -101,6 +101,7 @@ TEST("only a rule leads to VISE's folders, never a name in the archive") {
     const auto works = [&](const char* from, const char* to, const char* file) { return plan({{from, to}}, {{file, 1, 0}}, out, error); };
     CHECK(works("x/**", "@vise/plugins/", "x/a.asi") && out[0].to == "@vise/plugins/a.asi");
     CHECK(!works("**", "", "@vise/plugins/a.asi") && !works("**", "", "@VISE/plugins/a.asi") && !works("**", "", "@vise/a.dll"));
+    CHECK(works("vi_emotes/**", "@vise/vi_emotes/", "vi_emotes/ui/a.ttf") && !works("a/**", "@vise/dlss/", "a/x.bin"));
     CHECK(!works("**", "@vise/plugins/", "../a.asi") && !works("**", "@vise/", "a.dll") && !works("**", "@vise/", "other/a.json") && !works("**", "@vise/mods/", "ModStore/x.json"));
     CHECK(works("**", "@vise/mods/", "stream/a.ytyp") && !works("**", "@vise/plugins/", "a.exe"));
 }

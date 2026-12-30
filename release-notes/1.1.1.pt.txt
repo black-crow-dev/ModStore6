@@ -1,0 +1,1 @@
+Corrigido: com uma resolução que não preenche a tela, a imagem ficava preta depois de fechar a loja. Um clique por trás da página de outro mod no menu de pausa não abre mais a loja. Ctrl+A seleciona o texto na busca, e uma busca sem resultado explica por que um mod pode não aparecer.

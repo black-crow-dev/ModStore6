@@ -1,5 +1,6 @@
 #include "core/strings.h"
 #include <windows.h>
+#include <atomic>
 
 namespace ms {
 namespace {
@@ -9,7 +10,7 @@ constexpr Pair kTexts[] = {
     MODSTORE_TEXTS(T)
 #undef T
 };
-Lang g_lang = Lang::English;
+std::atomic<Lang> g_lang = Lang::English;   // changed in Settings, read by every thread
 }
 
 void setLang(Lang lang) { g_lang = lang; }

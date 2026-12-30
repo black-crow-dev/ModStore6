@@ -6,10 +6,19 @@
 - **Search** looks for all the words in the names, authors, summaries and descriptions, whatever the case or accents. Mods
   with the word in their name come first. Three buttons under
   the field open the categories, the order and the filters; they turn pink when they narrow the list, and **Clear** undoes it.
+  Ctrl+A selects what was typed, to replace or delete it.
   With a controller, A on the search box opens keys on the screen. X or Ctrl+F opens Search from anywhere.
 - A mod's page has its pictures, what it does, how to use it, what changed, and the facts: version, size, hotkeys, needs.
+- **Settings**, the gear at the top, has what a player chooses once: whether to show mods nobody has reviewed, hide those
+  marked 18+, the language, the key that opens the store, its updates, and the pictures it keeps. All of it is in
+  `ModStore\settings.ini`.
 
-Mods marked 18+ are left off Discover. They are still in their category.
+Mods marked 18+ are left off Discover. They are still in their category, unless Settings hides them.
+
+Mods from [the second list](MORE-MODS.md), which nobody has reviewed, are hidden until the player
+asks for them: in Settings, at the end of Discover, or in Search, which says how many it left out. Installed ones stay in
+Installed and get their updates either way. In the lists they are marked **Not reviewed**. In Discover they are only on the last
+shelf, the store asks before it installs one, and a filter in Search hides them.
 
 ## Pictures
 

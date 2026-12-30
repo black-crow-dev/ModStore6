@@ -1,0 +1,4 @@
+New: a Settings page, behind the gear at the top. It has the language, the key that opens the store, 18+ mods, updates of the store and saved pictures.
+New: more mods, if you want them. The store now finds mods on GitHub that aren't in aVIary's list. Nobody has reviewed those, so they are hidden until you turn them on in Settings, and the store asks before it installs one.
+New: some reviewed mods that were missing, such as VI Emotes with VISE. Ctrl+A selects the text in Search.
+Fixed: with a resolution that doesn't fill the screen, the picture stayed black after closing the store. A click behind another mod's page in the pause menu no longer opens the store.

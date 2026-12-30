@@ -1,5 +1,5 @@
 // The list of mods. It is aVIary's (https://github.com/CrumbleCode/aVIary-registry, MIT), signed by its makers; a list whose
-// signature doesn't fit is not used. VISE and ViceHook can be newer than in the list (official.h).
+// signature doesn't fit is not used. Mods that only our own second list has come after them (docs/MORE-MODS.md). VISE and ViceHook can be newer than in the list (official.h).
 #pragma once
 #include <cstdint>
 #include <memory>
@@ -37,6 +37,7 @@ struct Mod {
     std::string hookLeast;                       // likewise
     bool elsewhere = false;                      // runs only on the other one of the two
     bool leans() const { return vise || hook; }  // it needs one of them
+    bool unreviewed = false;                     // from the second list: nobody looked at it
     bool hidden = false;                         // a part of another mod that VISE mods need: not shown by itself
     std::vector<std::string> categories, images, hotkeys, conflicts;
     std::vector<std::string> claims;             // files in mods this mod is known by, lowercase
@@ -63,7 +64,10 @@ struct Catalogue {
 };
 
 bool signedByAviary(std::string_view json, std::string_view signature);
-std::shared_ptr<const Catalogue> parse(std::string_view json, std::string& error, const std::vector<official::Release>& newer = {});   // the side of what the player uses
+bool signedByUs(std::string_view more, std::string_view signature);   // the second list
+std::string madeAt(std::string_view json);   // when a list was made, "" when it isn't one
+constexpr char kUnreviewed[] = "unreviewed";   // the category those mods have besides their own
+std::shared_ptr<const Catalogue> parse(std::string_view json, std::string& error, const std::vector<official::Release>& newer = {}, std::string_view more = {});   // the side of what the player uses
 std::shared_ptr<const Catalogue> side(const Catalogue& list, bool vise);
 bool wantsNewer(const Catalogue& list, const Mod& mod);   // VISE or ViceHook than there is on this side
 const char* viseOn(const Catalogue& hook, const Mod& mod);   // the VISE that ViceHook does the work of, for this mod

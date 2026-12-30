@@ -10,6 +10,8 @@ enum class Result { Installed, Unexpected, Failed };   // Unexpected: not the ga
 
 // `at`: a call instruction (E8), which goes to `usual` in the known build. `original` gets where it went before.
 Result call(uintptr_t at, uintptr_t usual, void* detour, void** original);
+// The same for a jump (E9) that a function ends with.
+Result lastJump(uintptr_t at, uintptr_t usual, void* detour, void** original);
 
 // Before the 8 bytes at `at` run, `visit` gets what is in the register rdi. `code`: these bytes in the known build; they must
 // be whole instructions that don't depend on their address, at a place where the stack is aligned to 16.

@@ -1,5 +1,6 @@
 // Search, with the same filters and orders wherever a list of mods is shown. A controller gets keys on the screen.
 #include <algorithm>
+#include "core/settings.h"
 #include "screens/pages.h"
 
 namespace ms::store {
@@ -57,17 +58,23 @@ void orders(Ui& ui, float& x, float y, Order& order) {
         if (toggle(ui, id("order", i), x, y, tr(kOrders[i]), static_cast<int>(order) == i)) { order = static_cast<Order>(i); ui.redraw(); }
 }
 
-void type(std::string& text, const std::wstring& typed) {
-    std::wstring all = wide(text);
+void type(SearchState& q, const std::wstring& typed) {
+    std::wstring all = wide(q.text);
     for (const wchar_t ch : typed) {
+        if (q.selected) {   // whatever comes takes its place
+            q.selected = false;
+            all.clear();
+            if (ch == L'\b') continue;
+        }
+        if (ch == L'\x7F') continue;   // the place to type is always at the end: there is nothing after it
         if (ch != L'\b') { if (all.size() < kLongest) all += ch; continue; }
         if (!all.empty() && all.back() >= 0xDC00 && all.back() < 0xE000) all.pop_back();   // the second half of one sign
         if (!all.empty()) all.pop_back();
     }
-    text = narrow(all);
+    q.text = narrow(all);
 }
 
-std::vector<const Mod*> find(const Catalogue& mods, const SearchState& q) {
+std::vector<const Mod*> find(const Catalogue& mods, const SearchState& q, bool unreviewed) {
     std::vector<std::string> words;
     const std::string text = lower(q.text);
     for (size_t at = 0; at < text.size();) {
@@ -76,9 +83,9 @@ std::vector<const Mod*> find(const Catalogue& mods, const SearchState& q) {
         at = std::min(text.find(' ', from), text.size());
         words.push_back(text.substr(from, at - from));
     }
-    std::vector<const Mod*> out = choose(mods, q.category, q.order);
+    std::vector<const Mod*> out = choose(mods, q.category, q.order, unreviewed);
     std::erase_if(out, [&](const Mod* m) {
-        if ((q.alone && !m->needs.empty()) || (q.noAdult && m->adult) || (q.mine && (m->elsewhere || (mods.vise ? m->hook : m->vise)))) return true;
+        if ((q.alone && !m->needs.empty()) || (q.noAdult && m->adult) || (q.reviewed && m->unreviewed) || (q.mine && (m->elsewhere || (mods.vise ? m->hook : m->vise)))) return true;
         return std::any_of(words.begin(), words.end(), [&](const std::string& w) { return m->search.find(w) == std::string::npos; });
     });
     if (!words.empty()) {   // those with it in the name first; the chosen order holds within each part
@@ -146,7 +153,7 @@ float picks(Screens& s, Ui& ui, float x, float y, float w) {
         if (s.shelves.categories[i].first == q.category) at = i + 1;
     const bool chosen = base() != Base::None;
     if (!chosen) q.mine = false;
-    const int filters = q.alone + q.noAdult + q.mine;
+    const int filters = q.alone + q.noAdult + q.reviewed + q.mine;
     float cx = x;
     if (pick(ui, id("pick", SearchState::Category), cx, y, tr(S::CategoryWord), q.category.empty() ? tr(S::AnyCategory) : categoryName(q.category), q.category.empty() ? nullptr : lookOf(q.category).icon,
              q.panel == SearchState::Category, !q.category.empty())) open(SearchState::Category, id("in", at));
@@ -158,7 +165,7 @@ float picks(Screens& s, Ui& ui, float x, float y, float w) {
         if (link(ui, id("reset"), cx + ui.c.measure(tr(S::Clear), {.size = 18, .weight = 600}).w + 28, y + 5, tr(S::Clear))) {
             q.category.clear();
             q.order = Order::Popular;
-            q.alone = q.noAdult = q.mine = false;
+            q.alone = q.noAdult = q.reviewed = q.mine = false;
             ui.focus(id("pick", SearchState::Category));
             ui.redraw();
         }
@@ -180,9 +187,10 @@ float picks(Screens& s, Ui& ui, float x, float y, float w) {
             for (int i = 0; i < 4; i++)
                 if (choice(ui, id("order", i), place(i), tr(kOrders[i]), "", static_cast<int>(q.order) == i ? "\uE73E" : " ", static_cast<int>(q.order) == i)) { q.order = static_cast<Order>(i); done(); }
         } else {
-            const struct { S name; bool& on; } all[] = {{S::Alone, q.alone}, {S::NoAdult, q.noAdult}, {S::FitsMine, q.mine}};
-            for (int i = 0; i < (chosen ? 3 : 2); i++)
-                if (choice(ui, id("only", i), place(i), tr(all[i].name), "", nullptr, all[i].on)) { all[i].on = !all[i].on; ui.redraw(); }
+            const struct { S name; bool& on; bool useful; } all[] = {   // not what Settings already hides
+                {S::Alone, q.alone, true}, {S::NoAdult, q.noAdult, !settings::hideAdult()}, {S::HideUnreviewed, q.reviewed, showsUnreviewed()}, {S::FitsMine, q.mine, chosen}};
+            for (int i = 0, nth = 0; i < 4; i++)
+                if (all[i].useful && choice(ui, id("only", i), place(nth++), tr(all[i].name), "", nullptr, all[i].on)) { all[i].on = !all[i].on; ui.redraw(); }
         }
     }
     return kPick + tall + 18;
@@ -192,9 +200,11 @@ float picks(Screens& s, Ui& ui, float x, float y, float w) {
 void search(Screens& s, Ui& ui, const Area& a) {
     Canvas& c = ui.c;
     SearchState& q = s.search;
+    if (ui.in.move != Move::None || ui.in.pressed || ui.in.accept || ui.in.back) q.selected = false;
+    if (ui.in.selectAll && !q.text.empty()) { q.selected = true; ui.focus(id("field")); }
     if (!ui.in.typed.empty()) {
         const std::string before = q.text;
-        type(q.text, ui.in.typed);
+        type(q, ui.in.typed);
         if (q.text != before) { ui.toTop(id("found")); ui.focus(id("field")); }
     }
     const Rect field{a.x, a.top + 12, a.w, 60};
@@ -207,20 +217,32 @@ void search(Screens& s, Ui& ui, const Area& a) {
     c.text({field.x + 22, field.y, 30, field.h}, "\uE721", {.size = 22, .color = kFaint, .middle = true, .icon = true});
     const Style style{.size = 23, .color = kText, .middle = true};
     const float x = field.x + 64;
+    const float written = q.text.empty() ? 0 : c.measure(q.text, style).w;
+    if (q.selected) c.fill({x - 3, field.y + 14, written + 6, 32}, kAccent.with(0.35f), 4);
     if (q.text.empty()) c.text({x + 6, field.y, field.w - 300, field.h}, tr(ui.in.device == Device::Pad ? S::SearchPad : S::SearchHint), {.size = 21, .color = kFaint, .middle = true});
     else c.text({x, field.y, field.w - 300, field.h}, q.text, style);
-    c.fill({x + (q.text.empty() ? 0 : c.measure(q.text, style).w + 2), field.y + 16, 2, 28}, kAccent);
+    if (!q.selected) c.fill({x + (q.text.empty() ? 0 : written + 2), field.y + 16, 2, 28}, kAccent);
 
     const std::vector<const Mod*> found = find(*s.mods, q);
     c.text({field.right() - 224, field.y, 200, field.h}, modCount(found.size()), {.size = 18, .color = kFaint, .align = Align::Right, .middle = true});
 
     const Rect view{a.x - 12, field.bottom() + 10, a.w + 24, a.bottom - field.bottom() - 10};
     const float above = (q.keys ? 298.f : 0.f) + kPick + 18 + panelHeight(s);
+    // How many more there would be with those that nobody has reviewed.
+    const size_t others = q.text.empty() || showsUnreviewed() ? 0 : find(*s.mods, q, true).size() - found.size();
+    const float more = others ? kOffer + 18 : 0;
     const size_t rows = (found.size() + kColumns - 1) / kColumns;
-    float y = view.y + 10 + ui.scroll(id("found"), view, above + std::max<float>(1, static_cast<float>(rows)) * (kCardHeight + kGap) + 24);
+    float y = view.y + 10 + ui.scroll(id("found"), view, above + std::max<float>(1, static_cast<float>(rows)) * (kCardHeight + kGap) + 24 + more);
     if (q.keys) y += keyboard(ui, q, a.x, y);
     y += picks(s, ui, a.x, y, a.w);
-    if (found.empty()) c.text({a.x, y + 90, a.w, 40}, tr(S::NothingFound), {.size = 24, .color = kSoft, .align = Align::Center});
+    if (others) {
+        if (offer(s, ui, a.x, y, a.w, tr(S::OfferFound, {std::to_string(others)}))) ui.focus(id("field"));
+        y += more;
+    }
+    if (found.empty()) {
+        c.text({a.x, y + 90, a.w, 40}, tr(others ? S::NothingReviewed : S::NothingFound), {.size = 24, .color = kSoft, .align = Align::Center});
+        if (!q.text.empty() && !others) c.text({a.x, y + 134, a.w, 34}, tr(S::NothingFoundWhy), {.size = 20, .color = kFaint, .align = Align::Center});
+    }
     cards(s, ui, found, a.x, y, a.w, found.size(), 11);
     ui.endScroll();
 }

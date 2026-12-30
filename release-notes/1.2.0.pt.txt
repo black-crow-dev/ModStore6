@@ -1,0 +1,2 @@
+Novo: muito mais mods. Além da lista do aVIary, a loja agora mostra mods que ela mesma encontra no GitHub. Ninguém revisou esses: eles aparecem como Não revisado, ficam numa parte separada em Descobrir, e a loja pergunta antes de instalar um. Um filtro na Busca esconde todos.
+Novo: alguns mods revisados que faltavam também estão aqui, como o VI Emotes com o VISE.

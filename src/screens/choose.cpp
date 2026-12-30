@@ -63,8 +63,8 @@ void choose(Screens& s, Ui& ui) {
 
     Canvas& c = ui.c;
     const float w = 980, gap = 24, inner = w - 80, half = (inner - gap) / 2, pad = 26;
-    const Style body{.size = 20, .color = kSoft, .lines = 4};
-    const std::string text = tr(S::ChooseBody, {m->name});
+    const Style body{.size = 20, .color = kSoft, .lines = 6};
+    const std::string text = tr(S::ChooseBody, {m->name}) + (m->unreviewed && !is ? " " + tr(S::UnreviewedAsk, {m->author}) : "");
     const float words = c.measure(text, body, inner).h;
     float cards = 0;
     for (const Side& o : sides)

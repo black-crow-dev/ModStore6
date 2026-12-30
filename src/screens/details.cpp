@@ -86,7 +86,8 @@ void details(Screens& s, Ui& ui, const Area& a) {
         if (cx > rx && cx + c.measure(words, {.size = 16, .weight = 600}).w + 52 > rx + side) { cx = rx; ry += 42; }
         cx += chip(ui, cx, ry, words, ink, icon) + 10;
     };
-    for (const std::string& k : m.categories) put(categoryName(k), kSoft, lookOf(k).icon);
+    for (const std::string& k : m.categories) if (k != kUnreviewed) put(categoryName(k), kSoft, lookOf(k).icon);
+    if (m.unreviewed) put(tr(S::UnreviewedOne), kWarn, "\uE7BA");
     const bool across = base() != Base::None && (m.elsewhere || (m.leans() && m.vise != s.mods->vise));
     if (m.leans()) put(tr(m.vise ? S::MadeForVise : S::MadeForHook), across ? kWarn : kSoft, nullptr);
     else if (v.works) put(tr(S::Works, {port::now().name}), kGood, "\uE73E");
@@ -103,8 +104,12 @@ void details(Screens& s, Ui& ui, const Area& a) {
     const auto names = [&](const std::string& other) { const Mod* o = s.mods->find(other); return o ? o->name : other; };
     std::vector<std::string> needs, against;
     if (m.leans() && (m.elsewhere || base() == Base::None)) needs.push_back(m.elsewhere ? nameOf(s.mods->vise ? Base::ViceHook : Base::Vise) : tr(S::Either));
+    const bool runs = !m.elsewhere && base() == (s.mods->vise ? Base::Vise : Base::ViceHook);
+    if (m.leans() && !m.elsewhere && base() != Base::None && !runs) needs.push_back(nameOf(m.vise ? Base::Vise : Base::ViceHook));   // VISE is there, but out of reach
+    const bool stands = m.leans() && runs && m.vise != s.mods->vise;   // the other one does the work here
     for (const Need& n : m.needs)
-        if (!isPart(n.id) || (!m.elsewhere && base() != Base::None)) needs.push_back(names(n.id));
+        if (stands && n.id == (s.mods->vise ? "vise" : "vicehook")) needs.push_back(tr(S::InPlaceOf, {nameOf(m.vise ? Base::Vise : Base::ViceHook), names(n.id)}));
+        else if (!isPart(n.id) || runs) needs.push_back(names(n.id));
     for (const std::string& n : m.conflicts) against.push_back(names(n));
     fact(ui, rx, ry, side, tr(S::Needs), join(needs));
     fact(ui, rx, ry, side, tr(S::Conflicts), join(against), kWarn);

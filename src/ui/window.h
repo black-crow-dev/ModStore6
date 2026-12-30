@@ -26,12 +26,13 @@ private:
     LRESULT on(UINT, WPARAM, LPARAM);
     void follow();
 
-    HWND m_window = nullptr, m_game = nullptr;
+    HWND m_window = nullptr, m_game = nullptr, m_behind = nullptr;
     Input* m_input = nullptr;
     const Canvas* m_canvas = nullptr;
     int m_w = 0, m_h = 0;
     POINT m_pointer{-1, -1};
     bool m_changed = true, m_closing = false, m_shown = false, m_pointerVisible = true;
 };
-HWND gameWindow();   // the biggest window of this process
+HWND gameWindow();             // the biggest window of this process that can have the focus
+HWND blackBehind(HWND game);   // the ports' black window over the whole screen, when the picture has another shape. In front it would hide the game
 }  // namespace ms::ui

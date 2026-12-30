@@ -46,7 +46,7 @@ void run(HWND game, void (*tick)(), int width, int height) {
         if (window.closing()) break;
         const bool pads = window.shown() && pad::poll(in, in.keys || pad::keysDown());
         const bool acted = pads || in.moved || in.pressed || in.released || in.wheel != 0 || in.move != ui::Move::None || in.accept || in.back || in.erase ||
-                           in.previousTab || in.nextTab || in.extra || !in.typed.empty();
+                           in.previousTab || in.nextTab || in.extra || in.selectAll || !in.typed.empty();
         device = in.device;
         window.pointer(device == ui::Device::Mouse);
         if (!window.shown()) continue;

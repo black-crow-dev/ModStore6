@@ -5,7 +5,7 @@ appears at the top. The player reads what is new and chooses **Update**; the new
 
 ## For players
 
-In `ModStore\settings.ini`, under `[Updates]`:
+On the Settings page, or in `ModStore\settings.ini` under `[Updates]`:
 
 - `Look=Off`: never look for a new version.
 - `Alone=On`: put new versions in without asking. The question about an update has a switch for this too.

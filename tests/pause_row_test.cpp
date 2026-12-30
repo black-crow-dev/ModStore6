@@ -124,6 +124,7 @@ void select(size_t row) {
 void look(size_t row, uint32_t style) { at<uint32_t>(at<void**>(g_rows[row], kChildren)[0], kStyleKey) = style; }
 
 int g_reachedGame, g_presses;
+bool g_pageOpen;   // a mod with a hook at the router's start shows its own page over the menu
 void (*g_during)();
 void open(void* list) {   // the game reads each layout twice, then builds the widgets
     reading(list);
@@ -133,7 +134,9 @@ void open(void* list) {   // the game reads each layout twice, then builds the w
 void reset() {
     g_base = kFakeBase;
     g_attach = [](void*, void*, uint8_t) { if (g_during) g_during(); };
-    g_route = [](void*, void*) { g_reachedGame++; return 0; };
+    g_route = [](void*, void* event) { return g_pageOpen ? 1 : actions(event, 0, nullptr, 0); };
+    g_actions = [](void*, uint32_t, void*, uint8_t) { g_reachedGame++; return 0; };
+    g_pageOpen = false;
     g_isPanel = [](void* w) { return at<uint8_t>(w, kPanelMark) == 1 ? w : nullptr; };
     g_attribute = [](void* e, const char* name) -> void* {
         for (void* c = at<void*>(e, kFirstChild); c; c = at<void*>(c, kNextSibling))
@@ -272,6 +275,19 @@ TEST("only a press on our own row is taken") {
     CHECK(g_reachedGame == 7 && g_presses == 1);
     select(99);                                 // nothing selected
     CHECK(route(nullptr, accept()) == 0 && g_presses == 1);
+}
+
+TEST("a press under another mod's page doesn't open the store") {
+    reset();
+    open(layout());
+    select(6);                                  // the mouse still moves the focus of the menu behind the page
+    g_pageOpen = true;
+    CHECK(route(nullptr, accept()) == 1 && g_presses == 0 && g_reachedGame == 0);
+    g_pageOpen = false;
+    CHECK(route(nullptr, accept()) == 1 && g_presses == 1 && g_reachedGame == 0);
+    holdAccept(true);                           // the store is open, or has just closed: nobody gets the press
+    CHECK(route(nullptr, accept()) == 1 && g_presses == 1);
+    holdAccept(false);
 }
 
 TEST("our row works when another mod takes rows of the game out") {

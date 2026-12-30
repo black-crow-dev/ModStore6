@@ -2,6 +2,7 @@
 #pragma once
 #include <initializer_list>
 #include <string>
+#include "core/version.h"
 
 namespace ms {
 enum class Lang { English, Portuguese };
@@ -19,7 +20,8 @@ Lang systemLang();
     T(TryAgain, "Try again", "Tentar de novo") \
     T(Offline, "Offline: this is the last list that was saved", "Sem conexão: esta é a última lista salva") \
     T(ModCount, "{0} mods", "{0} mods") \
-    T(Source, "Mod list by aVIary. Descriptions are written by its team and the authors.", "Lista de mods do aVIary. As descrições são da equipe dele e dos autores.") \
+    T(SourceOne, "Mod list by aVIary. Descriptions are written by its team and the authors.", "Lista de mods do aVIary. As descrições são da equipe dele e dos autores.") \
+    T(Source, "Mod list by aVIary, and some more from GitHub. Descriptions are by its team and the authors.", "Lista de mods do aVIary, e mais alguns do GitHub. As descrições são da equipe dele e dos autores.") \
     T(SwitchTab, "Switch tab", "Mudar de aba") \
     T(Discover, "Discover", "Descobrir") \
     T(Categories, "Categories", "Categorias") \
@@ -56,6 +58,7 @@ Lang systemLang();
     T(SearchHint, "Type a name, an author or what it does", "Digite um nome, um autor ou o que o mod faz") \
     T(SearchPad, "Press A to type", "Aperte A para digitar") \
     T(NothingFound, "No mods found. Try another word or fewer filters.", "Nenhum mod encontrado. Tente outra palavra ou menos filtros.") \
+    T(NothingFoundWhy, "Some mods aren't here: the store only has those it can install by itself.", "Alguns mods não estão aqui: a loja só tem os que ela consegue instalar sozinha.") \
     T(All, "All", "Todos") \
     T(AllMods, "All mods", "Todos os mods") \
     T(UpdatedShort, "Updated", "Atualizados") \
@@ -121,6 +124,7 @@ Lang systemLang();
     T(ChooseLater, "You haven't chosen what runs your mods yet. The store asks when you install this one.", "Você ainda não escolheu o que roda os seus mods. A loja pergunta quando você instalar este.") \
     T(OnlyOn, "This mod runs only on {0}, and you use {1}.", "Este mod só roda no {0}, e você usa o {1}.") \
     T(OnlyOnThis, "This mod runs only on {0}.", "Este mod só roda no {0}.") \
+    T(InPlaceOf, "{0} (here {1} does its work)", "{0} (aqui o {1} faz o papel dele)") \
     T(Either, "VISE or ViceHook", "VISE ou ViceHook") \
     T(Behind, "Mods still set up for {1}: {0}. You use {2}, so they don't run.", "Mods ainda preparados para o {1}: {0}. Você usa o {2}, então eles não rodam.") \
     T(NoneRuns, "VISE and ViceHook are both off. Mods that don't run because of it: {0}. Which one do you want to use?", "O VISE e o ViceHook estão desligados. Mods parados por causa disso: {0}. Qual você quer usar?") \
@@ -144,6 +148,39 @@ Lang systemLang();
     T(Weapons, "Weapons", "Armas") \
     T(Alone, "Needs no other mod", "Não precisa de outro mod") \
     T(NoAdult, "Hide 18+", "Ocultar 18+") \
+    T(Unreviewed, "Not reviewed", "Não revisados") \
+    T(UnreviewedOne, "Not reviewed", "Não revisado") \
+    T(HideUnreviewed, "Hide not reviewed", "Ocultar não revisados") \
+    T(FromGitHub, "More from GitHub", "Mais do GitHub") \
+    T(FromGitHubBody, "Found automatically. Nobody has reviewed these.", "Encontrados automaticamente. Ninguém revisou estes.") \
+    T(UnreviewedNote, "Nobody has reviewed this mod. It isn't in aVIary's list.", "Ninguém revisou este mod. Ele não está na lista do aVIary.") \
+    T(UnreviewedAsk, "Nobody has reviewed this mod. The store found it on GitHub and worked out by itself where its files go. Install it only if you trust its author, {0}.", "Ninguém revisou este mod. A loja o encontrou no GitHub e descobriu sozinha onde ficam os arquivos. Instale só se você confia no autor, {0}.") \
+    T(OfferTitle, "{0} more mods from GitHub", "Mais {0} mods do GitHub") \
+    T(OfferBody, "The store finds these by itself, and nobody has reviewed them. You can hide them again in Settings.", "A loja encontra estes sozinha, e ninguém revisou. Você pode ocultar de novo em Configurações.") \
+    T(OfferFound, "Unreviewed mods for this search: {0}", "Mods não revisados para esta busca: {0}") \
+    T(NothingReviewed, "Nothing in aVIary's list.", "Nada na lista do aVIary.") \
+    T(ShowThem, "Show", "Mostrar") \
+    T(Settings, "Settings", "Configurações") \
+    T(SettingsMods, "Mods", "Mods") \
+    T(SettingsStore, "Store", "Loja") \
+    T(SettingsAbout, "About", "Sobre") \
+    T(SetUnreviewed, "Show mods that nobody has reviewed", "Mostrar mods que ninguém revisou") \
+    T(SetUnreviewedAbout, "Found on GitHub, and not in aVIary's list. The store asks before it installs one.", "Encontrados no GitHub, fora da lista do aVIary. A loja pergunta antes de instalar um.") \
+    T(SetAdult, "Hide 18+ mods", "Ocultar mods 18+") \
+    T(SetAdultAbout, "In all lists and in Search. The ones you installed stay in Installed.", "Em todas as listas e na busca. Os que você instalou continuam em Instalados.") \
+    T(SetLanguage, "Language", "Idioma") \
+    T(SetLanguageAbout, "Descriptions of mods stay as their authors wrote them.", "As descrições dos mods ficam como os autores escreveram.") \
+    T(Automatic, "Automatic", "Automático") \
+    T(SetKey, "Key that opens the store", "Tecla que abre a loja") \
+    T(SetKeyAbout, "Works while the game is paused. Many mods use the F keys.", "Funciona com o jogo pausado. Muitos mods usam as teclas F.") \
+    T(NoKey, "None", "Nenhuma") \
+    T(SetLook, "Look for new versions of the store", "Procurar versões novas da loja") \
+    T(SetLookAbout, "At most once a day, when you open it.", "No máximo uma vez por dia, quando você abre a loja.") \
+    T(SetAlone, "Update the store without asking", "Atualizar a loja sem perguntar") \
+    T(SetAloneAbout, "The new version is used from the next start of the game.", "A versão nova passa a valer quando o jogo abrir de novo.") \
+    T(SetPictures, "Saved pictures", "Imagens guardadas") \
+    T(SetPicturesAbout, "{0}. They are downloaded again when needed.", "{0}. São baixadas de novo quando for preciso.") \
+    T(SetVersion, "Mod Store " MODSTORE_VERSION, "Mod Store " MODSTORE_VERSION) \
     T(Space, "Space", "Espaço") \
     T(Clear, "Clear", "Limpar") \
     T(Done, "Done", "Pronto") \

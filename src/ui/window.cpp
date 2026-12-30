@@ -10,10 +10,16 @@ HINSTANCE module() {
     return m;
 }
 bool held(int key) { return (GetKeyState(key) & 0x8000) != 0; }
-}  // namespace
-
-HWND gameWindow() {
-    struct Find { HWND best; LONG area; } find{};
+LONG_PTR style(HWND w) { return GetWindowLongPtrW(w, GWL_EXSTYLE); }
+RECT inside(HWND w) {
+    RECT r{};
+    GetClientRect(w, &r);
+    MapWindowPoints(w, nullptr, reinterpret_cast<POINT*>(&r), 2);
+    return r;
+}
+// The biggest visible window of this process that `fits`, ours aside.
+HWND biggest(bool (*fits)(HWND, HWND), HWND game) {
+    struct Find { bool (*fits)(HWND, HWND); HWND game, best; LONG area; } find{fits, game};
     EnumWindows([](HWND w, LPARAM to) -> BOOL {
         auto& f = *reinterpret_cast<Find*>(to);
         DWORD process = 0;
@@ -22,10 +28,23 @@ HWND gameWindow() {
         RECT r;
         GetClassNameW(w, name, 32);
         if (process != GetCurrentProcessId() || !IsWindowVisible(w) || !wcscmp(name, kClass) || !GetClientRect(w, &r)) return TRUE;
-        if (r.right * r.bottom > f.area) f = {w, r.right * r.bottom};
+        if (r.right * r.bottom > f.area && f.fits(w, f.game)) { f.best = w; f.area = r.right * r.bottom; }
         return TRUE;
     }, reinterpret_cast<LPARAM>(&find));
     return find.best;
+}
+}  // namespace
+
+HWND gameWindow() {
+    const HWND game = biggest([](HWND w, HWND) { return !(style(w) & (WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT)); }, nullptr);
+    return game ? game : biggest([](HWND, HWND) { return true; }, nullptr);
+}
+HWND blackBehind(HWND game) {
+    return biggest([](HWND w, HWND game) {
+        const RECT a = inside(w), b = inside(game);
+        return w != game && (style(w) & WS_EX_NOACTIVATE) && !(style(w) & (WS_EX_TRANSPARENT | WS_EX_LAYERED))
+            && a.left <= b.left && a.top <= b.top && a.right >= b.right && a.bottom >= b.bottom;
+    }, game);
 }
 
 bool Window::open(HWND game, int width, int height) {
@@ -36,6 +55,7 @@ bool Window::open(HWND game, int width, int height) {
     RegisterClassExW(&c);   // again is harmless
     m_game = game;
     if (game) {
+        m_behind = blackBehind(game);
         m_window = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, kClass, L"Mod Store", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, module(), this);
         if (!m_window) return false;
         follow();
@@ -63,7 +83,7 @@ void Window::close() {
     m_window = nullptr;
 }
 
-// Stays exactly over the game's picture, and steps aside when the player goes to another program.
+// Stays exactly over the game's picture and the black beside it, and steps aside when the player goes to another program.
 void Window::follow() {
     DWORD process = 0;
     const HWND front = GetForegroundWindow();
@@ -77,10 +97,11 @@ void Window::follow() {
         m_shown = false;
         return;
     }
+    const HWND under = m_behind && IsWindowVisible(m_behind) ? m_behind : m_game;
     RECT r, now;
     POINT corner{};
-    GetClientRect(m_game, &r);
-    ClientToScreen(m_game, &corner);
+    GetClientRect(under, &r);
+    ClientToScreen(under, &corner);
     GetWindowRect(m_window, &now);
     if (r.right < 1 || r.bottom < 1) return;
     if (!m_shown || now.left != corner.x || now.top != corner.y || r.right != m_w || r.bottom != m_h) {
@@ -89,7 +110,7 @@ void Window::follow() {
         SetWindowPos(m_window, HWND_TOPMOST, corner.x, corner.y, m_w, m_h, SWP_SHOWWINDOW | SWP_NOCOPYBITS);
         m_shown = m_changed = true;
     }
-    if (front == m_game || !front) {
+    if (front == m_game || front == m_behind || !front) {
         ClipCursor(nullptr);
         SetForegroundWindow(m_window);
         SetFocus(m_window);
@@ -191,6 +212,8 @@ LRESULT Window::on(UINT message, WPARAM w, LPARAM l) {
             case VK_PRIOR: in->previousTab = true; in->device = Device::Keyboard; return 0;
             case VK_NEXT: in->nextTab = true; in->device = Device::Keyboard; return 0;
             case VK_TAB: (held(VK_SHIFT) ? in->previousTab : in->nextTab) = true; in->device = Device::Keyboard; return 0;
+            case VK_DELETE: in->typed += L'\x7F'; in->device = Device::Keyboard; return 0;
+            case 'A': if (held(VK_CONTROL)) { in->selectAll = true; in->device = Device::Keyboard; } return 0;
             case 'F': if (held(VK_CONTROL)) { in->extra = true; in->device = Device::Keyboard; } return 0;
             case 'V':
                 if (held(VK_CONTROL) && OpenClipboard(m_window)) {

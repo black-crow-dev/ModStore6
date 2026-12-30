@@ -15,6 +15,7 @@ namespace ms::store {
 namespace {
 using json = nlohmann::json;
 constexpr char kAviaryKey[] = "KKw72u6HhVBbzhwQ3R2Joe+0QqtFpDpha4jct1qmIPM=";
+constexpr char kMoreKey[] = "1QiyxSPl0fTd4EKNtauGGwQYONv4z1LP1WkF2SZYn4g=";   // the private half is with whoever runs docs/MORE-MODS.md
 
 std::string str(const json& o, const char* key) {
     const auto i = o.find(key);
@@ -58,7 +59,7 @@ bool inMods(const std::string& place, std::string& out, const Reads& how) {
         if (out == vise::kHome) return true;
     } else if (vise && place.starts_with("{exe}/") && how.onVise) {   // right there
         const std::string in = place.substr(6), folder = in.substr(0, in.find('/') + 1);
-        if (folder != "plugins/" && folder != "scripts/" && folder != "packages/" && folder != "mods/") return false;
+        if (folder.size() < 2 || vise::portFolder(folder.substr(0, folder.size() - 1))) return false;   // a folder of its own is fine, a file beside the game isn't
         out = vise::home(in);
     }
     else if (vise && place.starts_with("{exe}/plugins/")) out = place.substr(14);
@@ -80,7 +81,7 @@ bool readVersion(const json& j, Version& v, const Reads& how) {
     v.sha256 = lower(str(*asset, "sha256"));
     v.size = static_cast<uint64_t>(std::max<int64_t>(0, number(*asset, "size")));
     const std::string host = net::hostOf(v.url), name = lower(v.url);
-    if ((host != "github.com" && host != "git.gtahub.st") || !(ends(name, ".zip") || ends(name, ".dll") || ends(name, ".asi")) || v.size == 0 ||
+    if ((host != "github.com" && host != "git.gtahub.st") || !(ends(name, ".zip") || ends(name, ".dll") || ends(name, ".asi") || ends(name, ".luau")) || v.size == 0 ||
         v.sha256.size() != 64 || v.sha256.find_first_not_of("0123456789abcdef") != std::string::npos)
         return false;
     if (const auto b = j.find("builds"); b != j.end() && b->is_object()) {
@@ -181,6 +182,7 @@ bool readMod(const json& j, Mod& m, bool onVise, const std::unordered_set<std::s
     if (!net::isHttps(m.homepage)) m.homepage.clear();
     m.licence = str(j, "license");
     m.framework = str(j, "kind") == "framework";
+    m.unreviewed = std::find(m.categories.begin(), m.categories.end(), kUnreviewed) != m.categories.end();
     m.summary = english(j, "summary");
     m.description = english(j, "description");
     m.howTo = english(j, "how_to_use");
@@ -259,6 +261,11 @@ std::shared_ptr<const Catalogue> side(const Catalogue& list, bool vise) {
 }
 
 bool signedByAviary(std::string_view json, std::string_view signature) { return hash::ed25519(json, signature, kAviaryKey); }
+bool signedByUs(std::string_view more, std::string_view signature) { return hash::ed25519(more, signature, kMoreKey); }
+std::string madeAt(std::string_view text) {
+    const json j = json::parse(text, nullptr, false);
+    return j.is_object() ? str(j, "generated") : "";
+}
 
 bool safePath(std::string_view path) {
     if (path.empty() || path.size() > 200) return false;
@@ -411,6 +418,51 @@ void addNewer(json& mods, const official::Release& r) {
         return;
     }
 }
+// "https://github.com/A/B/releases/..." to "https://github.com/a/b/", "" for an address elsewhere
+std::string project(const std::string& url) {
+    const std::string s = lower(url) + "/";
+    if (!s.starts_with("https://github.com/")) return "";
+    const size_t owner = s.find('/', 19), end = owner == std::string::npos ? owner : s.find('/', owner + 1);
+    return end == std::string::npos ? "" : s.substr(0, end + 1);
+}
+// What the second list has and aVIary's hasn't. It can only bring ordinary mods from their own project's releases: nothing in it
+// can take the place of a mod of the first list, or be something that other mods need.
+void addMore(json& mods, std::string_view text) {
+    json more = json::parse(text, nullptr, false);
+    if (!more.is_object() || number(more, "schema") != 1 || !more.contains("mods") || !more["mods"].is_array()) return;
+    std::unordered_set<std::string> there;   // projects, downloads and ids
+    const auto each = [](const json& m, const auto& with) {
+        if (const auto all = m.find("versions"); all != m.end() && all->is_array())
+            for (const json& v : *all)
+                if (const auto a = v.is_object() ? v.find("asset") : v.end(); v.is_object() && a != v.end() && a->is_object()) with(*a);
+    };
+    for (const json& m : mods) {
+        if (!m.is_object()) continue;
+        there.insert(project(str(m, "homepage")));
+        there.insert(str(m, "id"));
+        each(m, [&](const json& asset) { there.insert(project(str(asset, "url"))); there.insert(lower(str(asset, "sha256"))); });
+    }
+    there.erase("");
+    for (json& m : more["mods"]) {
+        if (!m.is_object() || !str(m, "id").starts_with("gh-") || there.contains(str(m, "id"))) continue;
+        const std::string home = project(str(m, "homepage"));
+        bool good = !home.empty() && !there.contains(home);
+        each(m, [&](const json& asset) { good = good && lower(str(asset, "url")).starts_with(home + "releases/download/") && !there.contains(lower(str(asset, "sha256"))); });
+        if (const auto needs = m.find("requires"); needs != m.end() && needs->is_array())
+            for (const json& n : *needs) good = good && n.is_object() && (str(n, "id") == "vise" || str(n, "id") == "vicehook");
+        if (!good) continue;
+        there.insert(home);
+        there.insert(str(m, "id"));
+        m["kind"] = "mod";
+        for (json& v : m["versions"])
+            if (v.is_object()) v.erase("direct");
+        json categories = json::array();
+        for (const std::string& c : strings(m, "category", 3)) categories.push_back(c);
+        categories.push_back(kUnreviewed);
+        m["category"] = std::move(categories);
+        mods.push_back(std::move(m));
+    }
+}
 void nameOthers(Catalogue& list, const json& mods) {
     for (const json& m : mods) {
         const auto all = m.is_object() ? m.find("versions") : m.end();
@@ -430,11 +482,12 @@ void lend(Catalogue& to, const Catalogue& from, size_t count) {   // what only r
 }
 }  // namespace
 
-std::shared_ptr<const Catalogue> parse(std::string_view text, std::string& error, const std::vector<official::Release>& newer) {
+std::shared_ptr<const Catalogue> parse(std::string_view text, std::string& error, const std::vector<official::Release>& newer, std::string_view more) {
     json j = json::parse(text, nullptr, false);
     if (!j.is_object() || !j.contains("mods") || !j["mods"].is_array()) { error = "it is not a list of mods"; return nullptr; }
     if (number(j, "schema") != 1) { error = "it is in a newer format; the store needs an update"; return nullptr; }
     for (const official::Release& r : newer) addNewer(j["mods"], r);
+    addMore(j["mods"], more);
     std::unordered_map<std::string, std::string> least;
     const std::unordered_set<std::string> hooked = onHook(j["mods"], least);
     auto both = std::make_shared<Both>();

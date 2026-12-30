@@ -73,6 +73,46 @@ TEST("the list keeps what the store can install, the newest version first") {
     CHECK(gone && gone->mods[0].newest().name == "1");
 }
 
+TEST("a script that is downloaded by itself can be installed") {
+    const auto script = [](const char* url) { return version("1", "2026-12-01", "", "{mods}/scripts/", url); };
+    CHECK(list({mod("script", script("https://github.com/a/b/releases/download/v1/x.luau"))}));
+    CHECK(!list({mod("script", script("https://github.com/a/b/releases/download/v1/x.exe"))}));
+}
+
+TEST("mods from the second list come after aVIary's, and can't take their place") {
+    const auto extra = [](const char* id, const char* home, const char* url, const char* sha, const char* more = "", const char* place = "{mods}/") {
+        return std::string(R"({"id":")") + id + R"(","name":")" + id + R"(","homepage":")" + home + R"(","kind":"framework","category":["camera"],"versions":[{"version":"1","released":"2026-12-01","direct":true,"asset":{"url":")" + url +
+               R"(","sha256":")" + std::string(64, *sha) + R"(","size":10},"install":[{"from":"x.asi","to":")" + place + R"("}]}])" + more + "}";
+    };
+    const std::string good = "https://github.com/New/One/releases/download/v1/x.zip";
+    std::string all;
+    for (const std::string& m : {
+             extra("gh-good", "https://github.com/New/One", good.c_str(), "b"),
+             extra("gh-twice", "https://github.com/new/one", good.c_str(), "c"),                                             // the same project
+             extra("one", "https://github.com/new/two", "https://github.com/new/two/releases/download/v1/x.zip", "d"),         // not an id of this list
+             extra("gh-theirs", "https://github.com/a/B", "https://github.com/a/b/releases/download/v1/x.zip", "e"),           // aVIary has it
+             extra("gh-same", "https://github.com/new/three", "https://github.com/new/three/releases/download/v1/x.zip", "a"),  // the same file
+             extra("gh-far", "https://github.com/new/four", good.c_str(), "f"),                                              // from another project
+             extra("gh-prefix", "https://github.com/new/fo", "https://github.com/new/four/releases/download/v1/x.zip", "1"),
+             extra("gh-needs", "https://github.com/new/five", "https://github.com/new/five/releases/download/v1/x.zip", "2", R"(,"requires":[{"id":"one"}])"),
+             extra("gh-out", "https://github.com/new/six", "https://github.com/new/six/releases/download/v1/x.zip", "3", "", "{exe}/")})
+        all += (all.empty() ? "" : ",") + m;
+    const std::string first = R"({"schema":1,"generated":"2026-12-23T00:00:00Z","mods":[)" + mod("one", version("1", "2026-12-01")) + "]}";
+    const std::string second = R"({"schema":1,"generated":"2026-12-29T00:00:00Z","mods":[)" + all + "]}";
+    std::string error;
+    const auto l = parse(first, error, {}, second);
+    CHECK(l && l->mods.size() == 2 && l->generated == "2026-12-23T00:00:00Z");
+    const Mod* m = l ? l->find("gh-good") : nullptr;
+    CHECK(m && m->unreviewed && !m->framework && !m->newest().direct && m->categories == std::vector<std::string>({"camera", kUnreviewed}));
+    CHECK(l && l->find("one") && !l->find("one")->unreviewed);
+    for (const char* broken : {"", "{", "[]", R"({"schema":2,"mods":[]})", R"({"schema":1,"mods":[1,{},{"id":"gh-x","homepage":"https://github.com/x/y"},{"id":"gh-z","homepage":"https://github.com/x/z","versions":[1,{"asset":2}]}]})"}) {
+        const auto same = parse(first, error, {}, broken);
+        CHECK(same && same->mods.size() == 1);
+    }
+    CHECK(madeAt(second) == "2026-12-29T00:00:00Z" && madeAt("x").empty());
+    CHECK(!signedByUs(second, "AAAA"));
+}
+
 TEST("the native version of a port has the folder of the classic one") {
     namespace fs = std::filesystem;
     const fs::path root = fs::temp_directory_path() / ("ms-port-" + std::to_string(GetCurrentProcessId()));
@@ -165,6 +205,17 @@ TEST("plugins made for VISE 0.9 to 1.1 run on ViceHook 0.36, and only from there
     };
     CHECK(before && say(*before) == "fine 0.8 0.13.0, newer 0.8 0.13.0, newer 0.8 0.13.0, newer 0.8 0.13.0, newer 0.8 0.13.0, ");
     CHECK(after && say(*after) == "fine 1.1 0.13.0, fine 1.1 0.36.0, fine 1.1 0.36.0, newer 1.1 0.36.0, newer 0.8 0.13.0, ");
+}
+
+TEST("a mod for VISE may have a folder of its own beside the game") {
+    const auto asks = [](const char* id, const char* to) { return mod(id, version("1", "2026-12-02", "", to), R"(,"requires":[{"id":"vise"}])"); };
+    const auto l = list({mod("vicehook", version("0.36.0", "2026-12-20")), mod("vise", version("1.1.0", "2026-12-27", "", "{exe}/scripts/lib/")),
+                         asks("emotes", "{exe}/vi_emotes/"), asks("models", "{exe}/mods/x/"), asks("file", "{exe}/x.ini"), asks("port", "{exe}/DLSS/"), asks("up", "{exe}/a/../../")});
+    CHECK(l);
+    const auto on = side(*l, true);
+    const Mod* m = on->find("emotes");
+    CHECK(m && m->newest().rules[0].to == "@vise/vi_emotes/");
+    CHECK(on->find("models") && !on->find("file") && !on->find("port") && !on->find("up"));
 }
 
 TEST("a broken or newer list is refused") {

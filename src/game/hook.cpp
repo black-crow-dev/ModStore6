@@ -102,13 +102,12 @@ bool place(uintptr_t at, size_t size, const uint8_t* before, const uint8_t* afte
     }
     return true;
 }
-}  // namespace
 
-Result call(uintptr_t at, uintptr_t usual, void* detour, void** original) {
+Result branch(uint8_t opcode, uintptr_t at, uintptr_t usual, void* detour, void** original) {
     for (int attempt = 0; attempt < 20; attempt++) {
         uint8_t seen[5];
         int32_t away;
-        if (!memory::copy(seen, at, sizeof seen) || seen[0] != 0xE8) return Result::Unexpected;
+        if (!memory::copy(seen, at, sizeof seen) || seen[0] != opcode) return Result::Unexpected;
         memcpy(&away, seen + 1, 4);
         const uintptr_t to = at + 5 + away;
         if (to != usual && sameModule(at, to)) return Result::Unexpected;   // another build of the game
@@ -128,6 +127,10 @@ Result call(uintptr_t at, uintptr_t usual, void* detour, void** original) {
     }
     return Result::Failed;
 }
+}  // namespace
+
+Result call(uintptr_t at, uintptr_t usual, void* detour, void** original) { return branch(0xE8, at, usual, detour, original); }
+Result lastJump(uintptr_t at, uintptr_t usual, void* detour, void** original) { return branch(0xE9, at, usual, detour, original); }
 
 Result inside(uintptr_t at, const uint8_t (&code)[8], void (*visit)(void*)) {
     // Keeps every register that a function may change, calls `visit`, and goes on.

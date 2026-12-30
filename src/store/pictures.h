@@ -12,5 +12,8 @@ bool failed(const std::string& url);
 void open(void (*changed)());
 void close();   // frees the memory and trims the folder
 bool allowed(const std::string& url);
+int64_t kept();           // bytes in the folder; -1 until measure() is through
+void measure();
+void forget();            // empties the folder
 std::shared_ptr<const ui::Pixels> decode(const std::string& file, int width, int height);   // for the tests
 }
