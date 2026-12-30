@@ -121,7 +121,7 @@ float running(Screens& s, Ui& ui, float x, float y, float w) {
     std::string text;
     Color ink = kWarn;
     bool calm = false;   // nothing the player has to look at
-    struct Way { std::string label; Base to; bool retry = false; };
+    struct Way { std::string label; Base to; bool retry = false, fix = false; };
     std::vector<Way> ways;
     // A change that is under way, or that didn't work.
     for (const Base to : {Base::ViceHook, Base::Vise}) {
@@ -153,8 +153,12 @@ float running(Screens& s, Ui& ui, float x, float y, float w) {
         text = tr(S::Behind, {std::to_string(n), nameOf(otherThan(now)), nameOf(now)});
         ways.push_back({tr(S::MoveThem, {nameOf(now)}), now});
     } else if (now != Base::None) {
-        text = sleeps ? tr(S::ViseSleeps) : tr(S::RunsOn, {nameOf(now)});
-        if (!sleeps) { ink = kText; calm = true; }
+        const bool away = now == Base::Vise && !vise::lies().empty(), can = away && vise::fixable();
+        const installer::Progress fix = installer::of("vise");
+        text = sleeps ? tr(S::ViseSleeps) : away ? viseAway(can ? S::ViseFixAll : S::ViseAwayAll) : now == Base::Vise && installer::fixed() ? tr(S::ViseFixed) : tr(S::RunsOn, {nameOf(now)});
+        if (!sleeps && !away) { ink = kText; calm = true; }
+        if (away && fix.phase == installer::Phase::Failed) { text = fix.error; ink = kBad; }
+        if (can) ways.push_back({tr(S::Fix), Base::None, true, true});
         if (canUse(s, otherThan(now))) ways.push_back({tr(S::ChangeTo, {nameOf(otherThan(now))}), otherThan(now)});
     }
     if (text.empty()) return 0;
@@ -167,6 +171,7 @@ float running(Screens& s, Ui& ui, float x, float y, float w) {
         right -= bw;
         if (ui.button(id("way", i), {right, y + 15, bw, 50}, ways[i].label)) {
             if (ways[i].retry) for (const Base to : {Base::ViceHook, Base::Vise}) installer::cancel(idOf(to));
+            if (ways[i].fix) installer::fixVise();
             if (ways[i].to != Base::None) changeTo(s, ui, ways[i].to);
             ui.redraw();
         }

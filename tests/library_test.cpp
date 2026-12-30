@@ -9,6 +9,7 @@
 #include "core/text.h"
 #include "core/zip.h"
 #include "miniz/miniz.h"
+#include "nlohmann/json.hpp"
 #include "store/installer.h"
 #include "store/library.h"
 #include "store/plan.h"
@@ -196,6 +197,26 @@ TEST("a change cut short by a crash is undone at the next start") {
     CHECK(library::now()->mods.empty() && m.get("A.dll") == "one" && m.has("ModStore/installed.json.damaged"));
 }
 
+TEST("a change never has the name of the last one, also when the game is started again within a second") {
+    Mods m;
+    const fs::path record = paths::data() / "installed.json";
+    const auto last = [&] { return nlohmann::json::parse(files::read(record).value_or("")).value("last", ""); };
+    CHECK(put(m, "a", "1", {{"A.dll", "1"}}).ok);
+    for (int i = 0; i < 3; i++) {
+        SYSTEMTIME t;
+        do { Sleep(1); GetSystemTime(&t); } while (t.wMilliseconds > 200);   // what follows is over before the second is
+        const std::string was = last();
+        const size_t cut = was.rfind('-') + 1;
+        const int next = std::stoi(was.substr(cut)) + 1;
+        char now[40];
+        snprintf(now, sizeof now, "%04d%02d%02d-%02d%02d%02d-", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+        auto j = nlohmann::json::parse(files::read(record).value_or(""));
+        j["last"] = now + std::to_string(next);   // the name the next one would have
+        files::write(record, j.dump());
+        library::start();
+        CHECK(put(m, "a", std::to_string(i + 2).c_str(), {{"A.dll", std::to_string(i + 2)}}).ok && last().substr(last().rfind('-') + 1) == std::to_string(next + 1));
+    }
+}
 TEST("a DLL the game has loaded can be updated and removed") {
     Mods m;
     wchar_t system[MAX_PATH];

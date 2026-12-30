@@ -88,6 +88,14 @@ Lang systemLang();
     T(PartWeather, "the weather and the light", "o clima e a luz") \
     T(PartCore, "what needs VISE's own program", "o que precisa do programa do VISE") \
     T(PartOther, "other functions of VISE", "outras funções do VISE") \
+    T(ViseAway, "Your VISE is in {0}, but the game runs from {1}. Move VISE there and restart the game, and the store can install this.", "O seu VISE está em {0}, mas o jogo roda em {1}. Mova o VISE para lá e reinicie o jogo, e a loja poderá instalar este mod.") \
+    T(ViseAwayAll, "Your VISE is in {0}, but the game runs from {1}. The store can't install mods for it until you move it there.", "O seu VISE está em {0}, mas o jogo roda em {1}. A loja não consegue instalar mods para ele até você movê-lo para lá.") \
+    T(ViseFix, "Your VISE is in {0}, but the game runs from {1}, so it doesn't work here. The store can copy it there, with its mods and settings. The old one stays.", "O seu VISE está em {0}, mas o jogo roda em {1}, então ele não funciona aqui. A loja pode copiá-lo para lá, com os mods e as configurações dele. O antigo fica onde está.") \
+    T(ViseFixAll, "Your VISE is in {0}, but the game runs from {1}. The store can copy it there. The old one stays.", "O seu VISE está em {0}, mas o jogo roda em {1}. A loja pode copiá-lo para lá. O antigo fica onde está.") \
+    T(Fix, "Fix", "Corrigir") \
+    T(ViseFixed, "VISE is in the right folder now. Restart the game to use it.", "O VISE agora está na pasta certa. Reinicie o jogo para usar.") \
+    T(ViseInWay, "Another version of {0} is already in the folder the game runs from. Nothing was changed.", "Já existe outra versão de {0} na pasta de onde o jogo roda. Nada foi alterado.") \
+    T(ErrorCopy, "The files couldn't be copied. Check if there is free space on the drive.", "Não foi possível copiar os arquivos. Veja se há espaço livre no disco.") \
     T(ViseIsThere, "You have VISE, but the store can't put mods into its folders here. This one has to be installed by hand.", "Você tem o VISE, mas aqui a loja não consegue colocar mods nas pastas dele. Este precisa ser instalado à mão.") \
     T(ViseOlder, "It asks for VISE {0}, and you have {1}. Update VISE, or this mod may not work.", "Ele pede o VISE {0}, e você tem o {1}. Atualize o VISE, ou este mod pode não funcionar.") \
     T(ViseNoScripts, "It runs on VISE's plugins\\vise-luau.asi, which is missing or turned off. Without it this mod does nothing.", "Ele roda no plugins\\vise-luau.asi do VISE, que falta ou está desligado. Sem ele, este mod não faz nada.") \
