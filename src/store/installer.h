@@ -17,6 +17,7 @@ struct Agreed {                         // what the player said yes to
     bool anyway = false;                // they know what this mod uses that isn't there: it was made for the other one
     bool newHook = false;               // the newest ViceHook comes along, also over one that was put in by hand
     Base base = Base::None;             // their mods run on this one from now on; the list is the side of that
+    std::vector<std::string> changed = {};   // fingerprints of versions whose file is another one by now: the version before is taken
 };
 enum class Phase { None, Waiting, Downloading, Installing, Asks, Failed };
 struct Progress {
@@ -25,6 +26,7 @@ struct Progress {
     std::string mod;                    // the one being worked on: it may be one the chosen mod needs
     std::string error;                  // Failed
     std::vector<std::string> files;     // Asks: files that are there and didn't come from the store
+    std::string changed;                // Failed: the mod whose file isn't the one that was checked; it may be one the chosen mod needs
     uint32_t lacks = 0;                 // Asks: parts of VISE it uses and ViceHook doesn't have (vise_check.h), or how many functions of ViceHook VISE hasn't
     Agreed agreed;                      // what the player had said yes to before
 };
@@ -50,6 +52,13 @@ bool hasUpdate(const Mod& mod, const Installed& is);
 std::vector<const Mod*> updates(const Catalogue& list);      // those there are, without the disabled and the held ones
 const Version* earlier(const Mod& mod, const Installed& is);  // the version before the installed one, if the list still has it
 void goBack(const Mod& mod);             // to that one
+// A version whose file was changed after it was checked can't be installed. The one before it, if the list has one that will do.
+struct Older {
+    const Mod* mod = nullptr;           // null when there is none
+    const Version* version = nullptr;
+    Agreed agreed;                      // to install it with
+};
+Older older(const Catalogue& list, const Mod& mod, const Progress& failed);
 bool isByHand(const Mod& mod);          // its main files are there, but not from the store
 std::string handVersion(const Mod& mod);   // the version those files give for themselves, "" when they don't
 
