@@ -31,6 +31,8 @@ jobs:
           persist-credentials: false
       - run: .\build.ps1
         shell: powershell
+        env:
+          MODSTORE_OTHER_DRIVE: ${{ runner.temp }}   # on D:, while the tests use C:
 
   list:
     runs-on: ubuntu-24.04

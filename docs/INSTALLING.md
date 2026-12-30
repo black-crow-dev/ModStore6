@@ -9,6 +9,9 @@ isn't installed. (Only VISE and ViceHook can be [newer than the list](VISE.md#ne
 - Every change is written to `ModStore\journal.json` before it is made. If the game or the computer stops halfway, the next
   start puts everything back. While another program holds the store's own list, nothing is changed.
 - Files the player put there are never replaced without asking, and a copy is kept in `ModStore\backup`.
+- When mods is on another drive than the game, a file for VISE's folders can't just be moved there. It is copied to
+  `ModStore\staging` beside the game first and moved from there, so a change is still made as a whole or not at all. The
+  files it replaces go to `trash` and `backup` in that same folder.
 - Settings the player changed are kept, both by an update and when a mod is removed.
 - An `.exe` is only put in place when aVIary's list names it as a part of a reviewed mod, and the store never runs one: the mod does.
   Mods for playing together with a program of their own stay out, since they are started from aVIary.
