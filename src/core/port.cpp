@@ -1,6 +1,7 @@
 #include "core/port.h"
 #include <windows.h>
 #include "core/files.h"
+#include "core/paths.h"
 #include "core/text.h"
 #include "nlohmann/json.hpp"
 
@@ -98,7 +99,7 @@ std::filesystem::path game() {
         arg.clear();
         if (!*c) break;
     }
-    const fs::path own = home(program());
+    const fs::path own = home(program(), paths::mods());
     for (const fs::path& folder : {own, own.parent_path()})
         if (fs::path at = look(folder); !at.empty()) return at;
     // The launchers of these two keep it in their settings.

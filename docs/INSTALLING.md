@@ -14,8 +14,10 @@ isn't installed. (Only VISE and ViceHook can be [newer than the list](VISE.md#ne
   files it replaces go to `trash` and `backup` in that same folder.
 - Settings the player changed are kept, both by an update and when a mod is removed.
 - An `.exe` is only put in place when aVIary's list names it as a part of a reviewed mod, and the store never runs one: the mod does.
+  The mod's page names it, also when it belongs to a mod that comes along, and asks for extra care.
   Mods for playing together with a program of their own stay out, since they are started from aVIary.
 - `s21carloader` gets a small `s21carloader.ini` with the folder of the game, unless the player has written one.
+  Add-on cars are marked as experimental, because that mod doesn't work on every port yet.
 - Mods of one author can share a file that loads them (`.dll`, `.asi`). The one from the latest release is used for all, and it stays
   until the last of them is removed.
 - Of two mods that change the same models (files of one name under `stream`) or pictures, only one shows. The store asks, and turns the

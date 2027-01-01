@@ -75,13 +75,16 @@ bool card(Ui& ui, const Mod& m, const Rect& r, uint64_t shelf) {
         c.fill(mark, kGood, 15);
         c.text(mark, "\uE73E", {.size = 16, .color = kBack, .align = Align::Center, .middle = true, .icon = true});
     }
-    if (m.unreviewed) {
+    float at = top.x + 8;
+    const auto warn = [&](const char* words) {
         const Style style{.size = 14, .color = kWarn, .weight = 600, .middle = true};
-        const std::string words = tr(S::UnreviewedOne);
-        const Rect mark{top.x + 8, top.y + 8, c.measure(words, style).w + 20, 26};
+        const Rect mark{at, top.y + 8, c.measure(words, style).w + 20, 26};
         c.fill(mark, kBack.with(0.85f), 13);
         c.text({mark.x + 10, mark.y, mark.w, mark.h}, words, style);
-    }
+        at = mark.right() + 6;
+    };
+    if (m.unreviewed) warn(tr(S::UnreviewedOne));
+    if (addsCars(m)) warn(tr(S::Experimental));
     const float x = r.x + 18, w = r.w - 36;
     float y = top.bottom() + 12;
     c.text({x, y, w, 28}, m.name, {.size = 20, .color = kText, .weight = 600});

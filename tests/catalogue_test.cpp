@@ -84,6 +84,9 @@ TEST("a program comes along only when aVIary's list says so") {
     const Mod *loader = l ? l->find(kCarLoader) : nullptr, *car = l ? l->find("car") : nullptr;
     CHECK(loader && !loader->newest().rules[0].program && loader->newest().rules[1].program);
     CHECK(loader && car && loader->categories.front() == kCars && car->categories.front() == kCars);
+    CHECK(loader && car && addsCars(*loader) && addsCars(*car) && programs(*l, *loader) == std::vector<std::string>{"build.exe"} && programs(*l, *car) == programs(*l, *loader));
+    const auto plain = list({mod("plain", version("1", "2026-12-01"))});
+    CHECK(plain && !addsCars(*plain->find("plain")) && programs(*plain, *plain->find("plain")).empty());
     for (const char* no : {R"({"from":"x/**","to":"{mods}/x/","program":true})", R"({"from":"x/run.bat","to":"{mods}/x/","program":true})"}) CHECK(!list({with(no)}));
     CHECK(list({with(R"({"from":"x/a.png","to":"{mods}/x/","program":false})")}));
     CHECK(!list({with(build, R"(,"requires":[{"id":"vise"}])")}) || !list({with(build, R"(,"requires":[{"id":"vise"}])")})->find(kCarLoader));   // not through ViceHook
