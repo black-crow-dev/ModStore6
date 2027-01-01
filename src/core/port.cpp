@@ -38,6 +38,15 @@ const std::vector<Known>& all() {
         {"delphinium", "delphinium", {"delphinium"}}};
     return known;
 }
+// Vodka Continued makes a program from the game for its native version and runs that from its cache, as larp.exe in
+// cache\native\<a number>. The folder is a new one every time it is made. Mods and VISE stay beside the port's own program.
+bool beside(const std::filesystem::path& mods, const wchar_t* name) { return GetFileAttributesW((mods.parent_path() / name).c_str()) != INVALID_FILE_ATTRIBUTES; }
+bool continued(const std::filesystem::path& mods) { return beside(mods, L"vodka-continued.exe") || beside(mods, L"vodka.exe"); }   // the second when built from source
+bool inCache(const std::filesystem::path& program, const std::filesystem::path& mods) {
+    std::error_code e;
+    if (mods.empty() || lower(narrow(program.filename().wstring())) != "larp.exe" || std::filesystem::equivalent(program.parent_path(), mods.parent_path(), e)) return false;
+    return lower(narrow(program.parent_path().parent_path().filename().wstring())) == "native" || (GetModuleHandleW(L"hustler_game.dll") && continued(mods));
+}
 Port& current() {
     static Port p = of(narrow(program().filename().wstring()));
     return p;
@@ -51,7 +60,8 @@ std::filesystem::path program() {
     return QueryFullProcessImageNameW(GetCurrentProcess(), 0, path, &n) ? std::filesystem::path(std::wstring_view(path, n)) : std::filesystem::path();
 }
 
-std::filesystem::path home(const std::filesystem::path& program) {
+std::filesystem::path home(const std::filesystem::path& program, const std::filesystem::path& mods) {
+    if (inCache(program, mods)) return mods.parent_path();
     // The native versions run from a folder of their own. TEQUILA and Bogdy load VISE from the folder above it, as for the
     // classic one. Darner and Suspect don't: there it has to be beside the program.
     const std::filesystem::path in = program.parent_path();
@@ -72,6 +82,10 @@ Port of(std::string_view program) {
             best = &k;
     return best ? Port{best->name, best->ids} : Port{};
 }
+Port of(const std::filesystem::path& program, const std::filesystem::path& mods) {
+    return of(inCache(program, mods) && continued(mods) ? "vodka-continued.exe" : narrow(program.filename().wstring()));
+}
 const Port& now() { return current(); }
+void begin(const std::filesystem::path& mods) { current() = of(program(), mods); }
 void pretend(std::string_view program) { current() = of(program); }
 }  // namespace ms::port
