@@ -38,6 +38,8 @@ Lang systemLang();
     T(Camera, "Camera", "Câmera") \
     T(Music, "Music", "Música") \
     T(Characters, "Characters", "Personagens") \
+    T(Clothes, "Clothes and looks", "Roupas e visual") \
+    T(Cars, "Add-on cars", "Carros add-on") \
     T(Other, "Other", "Outros") \
     T(About, "About", "Sobre") \
     T(HowTo, "How to use it", "Como usar") \
