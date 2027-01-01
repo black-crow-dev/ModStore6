@@ -187,6 +187,13 @@ bool hideAsyncKeys(uintptr_t base) { return divert(base, reinterpret_cast<uintpt
 // A port takes the store's window for the game's, as both are of one program. Behind another window it reads no keys and no mouse.
 bool hideFront(uintptr_t base) { return divert(base, reinterpret_cast<uintptr_t>(g_front), reinterpret_cast<uintptr_t>(&front)); }
 
+// Where a port keeps the parts of its native version when the program itself runs from somewhere else, as Vodka Continued's does.
+std::filesystem::path nativeParts() {
+    const std::filesystem::path own = paths::port(), in = port::program().parent_path();
+    std::error_code e;
+    if (own.empty() || std::filesystem::equivalent(own, in, e) || std::filesystem::equivalent(own, in.parent_path(), e)) return {};
+    return own / L"native";
+}
 // The program's folder, and the folders for mods: Larp also has one beside the program's folder, and one for the Windows user.
 std::vector<std::wstring> placesToLook() {
     std::vector<std::wstring> out{paths::mods().wstring() + L"\\"};
@@ -194,6 +201,7 @@ std::vector<std::wstring> placesToLook() {
         out.push_back(folder.wstring() + L"\\");
         out.push_back((folder.parent_path() / L"mods").wstring() + L"\\");
     }
+    if (const std::filesystem::path own = nativeParts(); !own.empty()) out.push_back(own.wstring() + L"\\");
     return out;
 }
 bool isCode(uintptr_t at) {
@@ -248,7 +256,9 @@ bool stepIn(uintptr_t* slot) {
     wchar_t path[1024];
     const DWORD length = module ? GetModuleFileNameW(reinterpret_cast<HMODULE>(module), path, 1024) : 0;
     std::error_code e;
-    if (!length || length >= 1024 || !std::filesystem::equivalent(std::filesystem::path(path).parent_path(), port::program().parent_path(), e)) return false;
+    if (!length || length >= 1024) return false;
+    const std::filesystem::path from = std::filesystem::path(path).parent_path(), parts = nativeParts();
+    if (!std::filesystem::equivalent(from, port::program().parent_path(), e) && (parts.empty() || !std::filesystem::equivalent(from, parts, e))) return false;
     g_realCreate = reinterpret_cast<CreateFn>(now);
     g_create = slot;
     return true;

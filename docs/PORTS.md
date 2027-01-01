@@ -10,7 +10,7 @@ source or from what aVIary's list says, but it needs more tests: we haven't hear
 |---|---|---|
 | Vodka | **tested** | |
 | TEQUILA | **tested** | **tested** |
-| Vodka Continued | supported | can't work: it loads no mods. It is off by default |
+| Vodka Continued | supported | supported (since its 1.1.4) |
 | VIctory Bogdy, Darner, VIctory Suspect | supported | supported |
 | larp-more-better | supported | supported (since its 0.9) |
 | LarpCity, Bandaid, Anachronic | supported | |
@@ -36,8 +36,10 @@ doesn't on yours, please open an issue with `ModStore.log`. That goes for the su
   loaded waits for a restart. A new one can still be [applied without a restart](APPLYING.md).
 - **Native versions.** The game's addresses are the same, but its image is a little bigger. On most of them its controllers
   don't come through the [usual table](INPUT.md).
-- **VISE next to a native version.** All but larp-more-better run it from the folder `native`. TEQUILA and Bogdy load VISE from
+- **VISE next to a native version.** Most run it from the folder `native`. TEQUILA and Bogdy load VISE from
   beside `tequila.exe` or `bogdy.exe`, for both versions. Darner and Suspect load it from `native`, beside the game's program.
+- **Vodka Continued's native version.** It runs the game as `larp.exe` from a folder in its cache, which is made anew now and then.
+  Its mods and VISE stay beside `vodka-continued.exe`, so that folder counts, and the name is told by that program.
 - **The pause menu.** Some ports add a row for their own settings after the game's. Ours comes after it.
 
 ## The mods folder
