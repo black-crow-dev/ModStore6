@@ -10,6 +10,7 @@ struct Reply {
     int status = 0;        // 0: no answer
     std::string etag;
     std::string error;     // for the log
+    bool larger = false;   // there was more than Request::most
     bool ok() const { return status == 200 && error.empty(); }
 };
 struct Request {
@@ -22,6 +23,7 @@ struct Request {
 Reply get(const Request& request);
 Reply get(const Request& request, std::string& body);
 void pretendOffline(bool on);   // for the preview and the tests
+void pretend(std::function<std::string(const std::string& url)> answer);   // for the tests: what every address gives; none to stop
 bool isHttps(std::string_view url);
 std::string hostOf(std::string_view url);
 }

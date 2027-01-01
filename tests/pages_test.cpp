@@ -121,6 +121,42 @@ TEST("search finds all the words anywhere, names first, within the filters") {
     settings::hideAdult(false);
 }
 
+TEST("mods can be told apart by what they were made for") {
+    Catalogue l;
+    const auto add = [&](const char* id, bool vise, bool hook, bool elsewhere = false) {
+        Mod m;
+        m.id = m.name = m.sortName = m.search = id;
+        m.vise = vise;
+        m.hook = hook;
+        m.elsewhere = elsewhere;
+        m.categories = {"tools"};
+        m.versions.push_back({"1", "2026-12-01"});
+        l.mods.push_back(m);
+    };
+    add("script", true, false);
+    add("script-of-vise-only", true, false, true);   // also those that the one in use can't run
+    add("plugin", false, true);
+    add("plain", false, false);
+    add("vicehook", false, false);
+    add("vise", false, false);
+    l.mods.push_back(l.mods.front());
+    l.mods.back().id = "part";
+    l.mods.back().hidden = true;
+    const auto names = [&](Made made, const char* text = "") {
+        SearchState q;
+        q.made = made;
+        q.text = text;
+        q.order = Order::Name;
+        std::string out;
+        for (const Mod* m : find(l, q)) out += m->id + " ";
+        return out;
+    };
+    CHECK(names(Made::Vise) == "script script-of-vise-only vise " && names(Made::ViceHook) == "plugin vicehook " && names(Made::Neither) == "plain ");
+    CHECK(names(Made::Any) == "plain plugin script script-of-vise-only vicehook vise " && names(Made::ViceHook, "plug") == "plugin " && names(Made::ViceHook, "script").empty());
+    const Shelves s = arrange(l, 0);
+    CHECK(s.made[0] == 6 && s.made[1] == 2 && s.made[2] == 3 && s.made[3] == 1);
+}
+
 TEST("mods that nobody reviewed have a shelf of their own, and a filter") {
     Catalogue l;
     for (int i = 0; i < 4; i++) {

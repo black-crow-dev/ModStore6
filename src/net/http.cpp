@@ -12,6 +12,7 @@ struct Close { void operator()(void* h) const { WinHttpCloseHandle(h); } };
 using Handle = std::unique_ptr<void, Close>;
 
 bool g_offline;
+std::function<std::string(const std::string&)> g_answer;
 
 // One session for all downloads, so connections are used again.
 HINTERNET session() {
@@ -35,6 +36,7 @@ std::string header(HINTERNET request, DWORD which) {
 }  // namespace
 
 void pretendOffline(bool on) { g_offline = on; }
+void pretend(std::function<std::string(const std::string&)> answer) { g_answer = std::move(answer); }
 
 bool isHttps(std::string_view url) { return url.starts_with("https://") && url.size() < 2000; }
 std::string hostOf(std::string_view url) {
@@ -58,6 +60,14 @@ Reply get(const Request& r) {
         return reply;
     }
     if (g_offline) { reply.error = "offline"; return reply; }
+    const auto tooMuch = [&] { reply.error = "larger than expected"; reply.larger = true; return reply; };
+    if (g_answer) {
+        const std::string all = g_answer(r.url);
+        reply.status = 200;
+        if (all.size() > r.most) return tooMuch();
+        if (r.part && !r.part(all.data(), all.size(), all.size())) reply.error = "stopped";
+        return reply;
+    }
     const Handle connection(WinHttpConnect(session(), host, parts.nPort, 0));
     if (!connection) { reply.error = failure("connecting"); return reply; }
     const Handle request(WinHttpOpenRequest(connection.get(), L"GET", path, nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE));
@@ -90,7 +100,7 @@ Reply get(const Request& r) {
         if (!WinHttpReadData(request.get(), buffer.data(), static_cast<DWORD>(buffer.size()), &n)) { reply.error = failure("reading"); return reply; }
         if (!n) break;
         got += n;
-        if (got > r.most) { reply.error = "larger than expected"; return reply; }
+        if (got > r.most) return tooMuch();
         if (r.part && !r.part(buffer.data(), n, total)) { reply.error = "stopped"; return reply; }
     }
     return reply;

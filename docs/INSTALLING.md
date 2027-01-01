@@ -43,6 +43,8 @@ can be installed one by one or all at once. Disabled mods aren't updated with th
 - An update that fails leaves the old version as it was.
 - Settings the player changed stay. If any other file was changed, a copy of it goes to `ModStore\backup`.
 - *Go back* installs the version before, as long as the list still has it. The version left behind isn't offered again.
+- When an author changes a file after it was checked, that version isn't installed. The store then offers the version before it, if
+  the list has one that is new enough for the mods that need it. That one is checked the same way.
 - A mod that keeps one of its data files open can't be updated while the game runs. Disable it, restart, then update.
 
 ## Mods that were put in by hand

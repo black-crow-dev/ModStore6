@@ -138,6 +138,17 @@ extern const void* const kInput[7] = {F(other<30>), F(other<31>), F(other<32>), 
 struct Input { const void* const volatile* table; } g_input = {kInput};
 }  // namespace
 
+TEST("a source that was found is not taken for the one the game asks when that is somebody else's") {
+    input_block::install();   // a table of this program is held
+    CHECK(!input_block::elsewhere(nullptr) && !input_block::elsewhere(&g_input));
+    const void* theirs[7];
+    for (const void*& f : theirs) f = reinterpret_cast<const void*>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetTickCount64"));
+    const void* const* port = theirs;
+    CHECK(input_block::elsewhere(&port));
+    theirs[4] = F(give);      // the object is somebody else's, but one that is held answers
+    CHECK(!input_block::elsewhere(&port));
+}
+
 TEST("a port that answers in another shape is reached through the game's own object") {
     input_block::install();   // the first test did, unless this one runs without it
     CHECK(!input_block::follow(nullptr));

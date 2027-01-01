@@ -2,6 +2,7 @@
 #include "core/jobs.h"
 #include <windows.h>
 #include <filesystem>
+#include <map>
 #include "core/files.h"
 #include "core/hash.h"
 #include "core/paths.h"
@@ -559,4 +560,101 @@ TEST("a version straight from its author that is packed otherwise changes nothin
     CHECK(files::read(paths::data() / "cache" / "official.json", 1000).value_or("").find(v.sha256) != std::string::npos);
     for (int i = 0; i < 500 && !jobs::idle(); i++) Sleep(10);   // the list is read again
     CHECK(jobs::idle());
+}
+
+TEST("a version whose file was changed isn't installed, and the one before it is offered") {
+    std::map<std::string, std::string> web;   // what there is at each address now
+    struct Web { ~Web() { net::pretend({}); } } stop;
+    net::pretend([&web](const std::string& url) { return web[url]; });
+    Mods m;
+    Catalogue l;
+    const auto version = [&](Mod& mod, const char* name, const char* released, const std::string& checked, const std::string* now = nullptr) {
+        Version v;
+        v.name = name;
+        v.released = released;
+        v.url = "https://github.com/" + hash::sha256(std::string_view(checked));
+        v.sha256 = hash::sha256(std::string_view(checked));
+        v.size = checked.size();
+        v.rules = {{mod.id == "lua" ? "Lua.asi" : mod.id == "vicehook" ? "Hook.asi" : mod.id + ".asi", ""}};
+        web[v.url] = now ? *now : checked;
+        mod.versions.push_back(v);
+    };
+    const auto add = [&](Mod mod) { l.index.emplace(mod.id, l.mods.size()); l.mods.push_back(std::move(mod)); };
+    const auto named = [](const char* id, std::vector<Need> needs = {}) { Mod mod; mod.id = mod.name = id; mod.needs = std::move(needs); return mod; };
+    const auto file = [](const std::string& name, const std::string& text) { return zipOf({{name, text}}); };
+    const std::string smaller = "changed", larger = std::string(5000, 'x');
+
+    Mod one = named("one"), both = named("both"), single = named("single");
+    version(one, "2", "2026-12-20", file("one.asi", "two"), &smaller);
+    version(one, "1", "2026-12-10", file("one.asi", "first"));
+    version(both, "3", "2026-12-20", file("both.asi", "three"), &larger);
+    version(both, "2", "2026-12-15", file("both.asi", "two"), &smaller);
+    version(both, "1", "2026-12-10", file("both.asi", "first"));
+    version(single, "1", "2026-12-10", file("single.asi", "only"), &smaller);
+    Mod hook = named("vicehook"), lua = named("lua");   // two from one download
+    const std::string pack2 = zipOf({{"Hook.asi", "hook 2"}, {"Lua.asi", "lua 2"}}), pack1 = zipOf({{"Hook.asi", "hook 1"}, {"Lua.asi", "lua 1"}});
+    for (Mod* mod : {&hook, &lua}) { version(*mod, "2", "2026-12-20", pack2, &smaller); version(*mod, "1", "2026-12-10", pack1); }
+    Mod uses = named("uses", {{"vicehook", ""}, {"lua", ""}}), wants = named("wants", {{"vicehook", "2"}});
+    version(uses, "1", "2026-12-10", file("uses.asi", "u"));
+    version(wants, "1", "2026-12-10", file("wants.asi", "w"));
+    for (Mod* mod : {&one, &both, &single, &hook, &lua, &uses, &wants}) add(*mod);
+
+    const auto fails = [&](const char* id, const installer::Agreed& agreed = {}) {   // what is offered then: "mod version"
+        installer::cancel(id);
+        installer::install(l, *l.find(id), agreed);
+        CHECK(installer::finish(8000));
+        const installer::Progress p = installer::of(id);
+        CHECK(p.phase == installer::Phase::Failed && p.error == tr(S::ErrorFingerprint));
+        return installer::older(l, *l.find(id), p);
+    };
+    const auto said = [](const installer::Older& o) { return o.mod ? o.mod->id + " " + o.version->name : std::string("none"); };
+    const auto works = [&](const char* id, const installer::Agreed& agreed) {
+        installer::cancel(id);
+        installer::install(l, *l.find(id), agreed);
+        return installer::finish(8000) && installer::of(id).phase == installer::Phase::None;
+    };
+
+    installer::Older o = fails("one");
+    CHECK(said(o) == "one 1" && !m.has("one.asi") && library::now()->mods.empty());
+    CHECK(works("one", o.agreed) && m.get("one.asi") == "first");
+    const Installed is = *library::now()->find("one");
+    CHECK(is.version == "1" && is.held == "2" && !installer::hasUpdate(*l.find("one"), is));   // not offered over and over
+    Mod next = *l.find("one");
+    next.versions.insert(next.versions.begin(), next.versions[0]);
+    next.versions[0].name = "3";
+    next.versions[0].released = "2026-12-25";
+    CHECK(installer::hasUpdate(next, is));
+
+    o = fails("both");   // the file is larger now, and the one before it was changed too
+    CHECK(said(o) == "both 2");
+    o = fails("both", o.agreed);
+    CHECK(said(o) == "both 1" && works("both", o.agreed) && m.get("both.asi") == "first" && library::now()->find("both")->held == "3");
+    CHECK(said(fails("single")) == "none" && !m.has("single.asi"));
+
+    CHECK(said(fails("wants")) == "none");   // the one before is too old for it
+    o = fails("uses");
+    CHECK(said(o) == "vicehook 1" && works("uses", o.agreed) && m.get("Hook.asi") == "hook 1" && m.get("Lua.asi") == "lua 1" && m.get("uses.asi") == "u");
+
+    // An update whose file was changed: what is there stays, and there is nothing older to offer.
+    installer::remove("one");
+    CHECK(installer::finish(5000) && put(m, "one", "1", {{"one.asi", "first"}}).ok);
+    CHECK(said(fails("one")) == "none" && m.get("one.asi") == "first");
+
+    // A question in between doesn't bring the changed one back.
+    installer::remove("one");
+    CHECK(installer::finish(5000));
+    m.put("one.asi", "by hand");
+    o = fails("one");
+    CHECK(said(o) == "one 1" && !works("one", o.agreed));
+    const installer::Progress asks = installer::of("one");
+    CHECK(asks.phase == installer::Phase::Asks && asks.files.size() == 1 && asks.agreed.changed == o.agreed.changed && m.get("one.asi") == "by hand");
+    installer::Agreed yes = asks.agreed;
+    yes.replace = installer::Replace::All;
+    CHECK(works("one", yes) && m.get("one.asi") == "first");
+
+    // Without internet it isn't the file.
+    struct Offline { Offline() { net::pretendOffline(true); } ~Offline() { net::pretendOffline(false); } } offline;
+    installer::install(l, *l.find("both"), {});
+    CHECK(installer::finish(15000) && installer::of("both").error == tr(S::ErrorDownload) && !installer::older(l, *l.find("both"), installer::of("both")).mod);
+    installer::cancel("both");
 }
