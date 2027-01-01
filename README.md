@@ -6,8 +6,8 @@ Browse, install and manage mods inside the game, from the pause menu. One DLL fo
 your port, and it needs no other mod.
 
 Tested in the game on **Vodka** and **TEQUILA** (classic and native). Vodka Continued, Larp, VIctory, Darner,
-Suspect and [others](docs/PORTS.md) are supported, but need more tests: tell us how it goes on yours. As with any mod, make a
-copy of your `mods` folder and your saves first.
+Suspect and [others](docs/PORTS.md) are supported, but need more tests: tell us how it goes on yours. On CNF 2.0 the store works,
+but [support for mods is limited](docs/PORTS.md#cnf). As with any mod, make a copy of your `mods` folder and your saves first.
 
 - **Discover, Categories, Search**: more than 450 mods from [aVIary](https://github.com/CrumbleCode/aVIary)'s list, with pictures,
   and some more [from GitHub](docs/MORE-MODS.md) that nobody has reviewed, marked as such

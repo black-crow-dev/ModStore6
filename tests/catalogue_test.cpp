@@ -183,6 +183,26 @@ TEST("the native version of a port has the folder of the classic one") {
     fs::remove_all(root);
 }
 
+TEST("the native version of Vodka Continued runs from its cache, and its mods and VISE don't") {
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / ("ms-continued-" + std::to_string(GetCurrentProcessId()));
+    const fs::path own = root / "Vodka Continued", mods = own / "mods", made = root / "app.skuza.vodka/cache/native/000000000000000018f605df01309234/larp.exe";
+    fs::create_directories(mods);
+    fs::create_directories(made.parent_path());
+    CHECK(port::home(made, mods) == own && port::of(made, mods).name == "Larp");   // whose it is can't be told
+    std::ofstream(own / "vodka-continued.exe") << "x";
+    CHECK(port::home(made, mods) == own && port::of(made, mods).name == "Vodka Continued");
+    CHECK(port::home(own / "vodka-continued.exe", mods) == own && port::of(own / "vodka-continued.exe", mods).name == "Vodka Continued");
+    // Larp itself, whatever lies beside its mods.
+    CHECK(port::home(root / "larp/bin/larp.exe", mods) == root / "larp/bin" && port::of(root / "larp/bin/larp.exe", mods).name == "Larp");
+    CHECK(port::home(own / "larp.exe", mods) == own && port::of(own / "larp.exe", mods).name == "Larp");
+    CHECK(port::home(made) == made.parent_path());
+    fs::remove(own / "vodka-continued.exe");
+    std::ofstream(own / "vodka.exe") << "x";
+    CHECK(port::of(made, mods).name == "Vodka Continued");
+    fs::remove_all(root);
+}
+
 TEST("the marks of the port that runs the game count") {
     const auto marked = [](const char* id, const char* builds) {
         std::string v = version("1", "2026-12-01");

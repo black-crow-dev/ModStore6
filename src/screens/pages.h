@@ -15,6 +15,7 @@
 namespace ms::store {
 enum class PageKind { Discover, Categories, Search, Installed, Grid, Details, Settings };
 enum class Order { Popular, Newest, Updated, Name };
+enum class Made { Any, ViceHook, Vise, Neither };   // what a mod was made for
 struct Page {
     PageKind kind = PageKind::Discover;
     std::string id;                  // a category, or a mod
@@ -26,15 +27,17 @@ struct Page {
 struct SearchState {
     std::string text, category;      // category "": all
     Order order = Order::Popular;
+    Made made = Made::Any;
     bool alone = false, noAdult = false, mine = false, reviewed = false;   // only mods that need no other; none marked 18+; none made for the one the player doesn't use; only aVIary's
     bool keys = false;               // the on-screen keyboard is up
     bool selected = false;           // the whole text is, after Ctrl+A
-    enum Panel { None, Category, Sort, Filters } panel = None;   // the choices that are open under the field
+    enum Panel { None, Category, Sort, MadeFor, Filters } panel = None;   // the choices that are open under the field
 };
 
 struct Shelves {                     // what is worked out once from a list
     std::vector<const Mod*> featured, popular, fresh, updated, github;
     std::vector<std::pair<std::string, int>> categories;
+    int made[4] = {};                // how many there are of each Made
     int others = 0;                  // mods nobody has reviewed, that the player hasn't asked to see
     std::unordered_map<std::string, const Mod*> files;   // main files -> the mod they belong to, to recognise those put in by hand
 };
@@ -79,6 +82,7 @@ void details(Screens& s, ui::Ui& ui, const Area& a);
 Shelves arrange(const Catalogue& mods, int day);
 bool showsUnreviewed();          // the player wants to see those
 bool shown(const Mod& m, bool unreviewed = showsUnreviewed());   // in the lists; what is installed always is, on its own page
+Made madeFor(const Mod& m);
 std::vector<const Mod*> choose(const Catalogue& mods, const std::string& category, Order order, bool unreviewed = showsUnreviewed());
 std::vector<const Mod*> find(const Catalogue& mods, const SearchState& what, bool unreviewed = showsUnreviewed());
 void type(SearchState& q, const std::wstring& typed);   // \b takes the last letter away, or everything when it is selected
