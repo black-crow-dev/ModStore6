@@ -149,6 +149,8 @@ Lang systemLang();
     T(CategoryWord, "Category", "Categoria") \
     T(AnyCategory, "All", "Todas") \
     T(SortWord, "Sort by", "Ordem") \
+    T(MadeForWord, "Made for", "Feitos para") \
+    T(NeedsNeither, "Needs neither", "Não precisam de nenhum") \
     T(FiltersWord, "Filters", "Filtros") \
     T(Multiplayer, "Multiplayer", "Multijogador") \
     T(Coop, "Co-op", "Cooperativo") \
