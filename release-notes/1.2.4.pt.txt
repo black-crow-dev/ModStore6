@@ -1,2 +1,5 @@
-Quando o autor troca o arquivo de um mod depois da verificação, a loja agora oferece a versão anterior.
-Se o arquivo trocado era maior, a loja não culpa mais a sua conexão com a internet.
+Novo na Busca: "Feitos para" mostra só os mods de ViceHook, só os de VISE ou os que não precisam de nenhum.
+Versão nativa do Vodka Continued: os mods e o VISE agora vão para as pastas certas.
+Quando o autor troca o arquivo de um mod depois da verificação, a loja agora oferece a versão anterior. Se o arquivo trocado era maior, ela não culpa mais a sua conexão com a internet.
+Corrigido: no CNF com o Native Controls instalado, o menu de pausa se mexia atrás da loja.
+Sobre o CNF 2.0: a loja funciona nele, mas o suporte do port a mods ainda é limitado.
