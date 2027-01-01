@@ -73,6 +73,38 @@ TEST("the list keeps what the store can install, the newest version first") {
     CHECK(gone && gone->mods[0].newest().name == "1");
 }
 
+TEST("a program comes along only when aVIary's list says so") {
+    const auto with = [](const char* rule, const char* more = "") {
+        std::string one = mod("s21carloader", version("1", "2026-12-01"));
+        const std::string last = R"("to":"{mods}/"})";
+        return one.replace(one.find(last), last.size(), last + "," + rule) .insert(one.size() - 1, more);
+    };
+    const char build[] = R"({"from":"x/build.exe","to":"{mods}/x/","program":true})";
+    const auto l = list({with(build), mod("car", version("1", "2026-12-01"), R"(,"requires":[{"id":"s21carloader"}])")});
+    const Mod *loader = l ? l->find(kCarLoader) : nullptr, *car = l ? l->find("car") : nullptr;
+    CHECK(loader && !loader->newest().rules[0].program && loader->newest().rules[1].program);
+    CHECK(loader && car && loader->categories.front() == kCars && car->categories.front() == kCars);
+    for (const char* no : {R"({"from":"x/**","to":"{mods}/x/","program":true})", R"({"from":"x/run.bat","to":"{mods}/x/","program":true})"}) CHECK(!list({with(no)}));
+    CHECK(list({with(R"({"from":"x/a.png","to":"{mods}/x/","program":false})")}));
+    CHECK(!list({with(build, R"(,"requires":[{"id":"vise"}])")}) || !list({with(build, R"(,"requires":[{"id":"vise"}])")})->find(kCarLoader));   // not through ViceHook
+
+    std::string together = with(build);
+    together.replace(together.find("\"camera\""), 8, "\"coop\"");
+    CHECK(!list({together}));
+
+    // The second list can ask for the loader, but not bring programs.
+    const auto extra = [](const char* name, const char* rules) {
+        const std::string home = std::string("https://github.com/new/") + name;
+        return std::string(R"({"id":"gh-)") + name + R"(","name":")" + name + R"(","homepage":")" + home + R"(","category":["cars"],"requires":[{"id":"s21carloader"}],"versions":[{"version":"1","released":"2026-12-01","asset":{"url":")" +
+               home + R"(/releases/download/v1/x.zip","sha256":")" + std::string(64, name[0]) + R"(","size":10},"install":[)" + rules + "]}]}";
+    };
+    std::string error;
+    const auto both = parse(R"({"schema":1,"generated":"2026-12-23T00:00:00Z","mods":[)" + with(build) + "]}", error, {},
+                            R"({"schema":1,"generated":"2026-12-29T00:00:00Z","mods":[)" + extra("b", R"({"from":"mods/**","to":"{mods}/"})") + "," + extra("c", build) + "]}");
+    CHECK(both && both->find("gh-b") && !both->find("gh-c"));
+    CHECK(both && both->find("gh-b") && both->find("gh-b")->categories == std::vector<std::string>({kCars, kUnreviewed}));
+}
+
 TEST("clothes are told from the words") {
     const auto kinds = [](const char* name, const char* kind, const char* summary) {
         std::string one = mod("x", version("1", "2026-12-01"));

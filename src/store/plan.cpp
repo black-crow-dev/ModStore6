@@ -169,7 +169,7 @@ bool plan(const std::vector<Rule>& rules, const std::vector<Zip::Entry>& files, 
             for (size_t i = 0; i < files.size() && !any; i++) {
                 const std::string& path = files[i].path;
                 if (low(path) != low(rule.from)) continue;
-                if (isProgram(path)) { error = "'" + path + "' is a program"; return false; }
+                if (isProgram(path) && !(rule.program && low(path).ends_with(".exe"))) { error = "'" + path + "' is a program"; return false; }
                 if (!add(i, folder ? rule.to + path.substr(path.rfind('/') + 1) : rule.to)) return false;
                 any = true;
             }

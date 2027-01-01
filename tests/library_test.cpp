@@ -6,6 +6,7 @@
 #include "core/files.h"
 #include "core/hash.h"
 #include "core/paths.h"
+#include "core/port.h"
 #include "core/strings.h"
 #include "core/text.h"
 #include "core/zip.h"
@@ -332,6 +333,37 @@ TEST("mods are disabled and enabled by the names of their files") {
     CHECK(library::enable({"b", "c"}, true).ok);
 }
 
+TEST("mods of one author can share a file") {
+    Mods m;
+    const auto car = [&](const char* id, const char* released, const char* shared, const char* author = "z", const char* name = "0-shared.dll") {
+        const fs::path from = m.root / "ModStore" / "staging" / id;
+        Installed mod;
+        mod.id = mod.name = id;
+        mod.version = released;
+        mod.released = released;
+        mod.author = author;
+        for (const auto& [path, data] : Content{{name, shared}, {std::string(id) + ".dll", id}}) {
+            files::write(from / wide(path), data);
+            mod.files.push_back({path, hash::sha256(std::string_view(data)), data.size()});
+        }
+        return library::place(mod, {from, {}, false});
+    };
+    const auto whole = [] { for (const Installed& x : library::now()->mods) if (!library::whole(x)) return false; return true; };
+    CHECK(car("a", "2026-12-01", "one").ok && car("b", "2026-12-02", "one").ok && !car("c", "2026-12-03", "two", "somebody else").ok);
+    CHECK(car("b", "2026-12-05", "two").ok && m.get("0-shared.dll") == "two");   // the newer one is for both
+    CHECK(car("a", "2026-12-04", "one").ok && m.get("0-shared.dll") == "two" && whole());
+    CHECK(library::enable({"a"}, false).ok && m.has("a.dll.disabled") && m.has("0-shared.dll") && whole());
+    CHECK(library::enable({"b"}, false).ok && !m.has("0-shared.dll") && m.has("0-shared.dll.disabled") && whole());
+    CHECK(library::enable({"a"}, true).ok && m.get("0-shared.dll") == "two" && m.has("a.dll") && whole());
+    CHECK(library::remove("a").ok && !m.has("a.dll") && m.has("0-shared.dll.disabled") && whole());
+    CHECK(library::enable({"b"}, true).ok && m.get("0-shared.dll") == "two" && whole());
+    CHECK(car("a", "2026-12-04", "two").ok && library::enable({"a"}, false).ok && library::remove("b").ok && !m.has("0-shared.dll") && m.has("0-shared.dll.disabled") && whole());
+    CHECK(library::enable({"a"}, true).ok && m.get("0-shared.dll") == "two" && whole());
+    CHECK(library::remove("a").ok && !m.has("0-shared.dll") && !m.has("0-shared.dll.disabled"));
+    // Only what loads them: two colours of one thing are two files.
+    CHECK(car("red", "2026-12-01", "red", "z", "stream/shoes.zdd").ok && !car("blue", "2026-12-02", "blue", "z", "stream/shoes.zdd").ok && m.get("stream/shoes.zdd") == "red");
+}
+
 TEST("enabling a mod wakes the ones it needs") {
     Mods m;
     Catalogue l;
@@ -350,6 +382,50 @@ TEST("enabling a mod wakes the ones it needs") {
     CHECK(o.mods.size() == 1 && o.asleep.size() == 2);
     installer::enable(&l, "menu", true);
     CHECK(installer::finish(5000) && m.has("hook.dll") && m.has("menu.dll") && installer::of("menu").phase == installer::Phase::None);
+}
+
+TEST("a program is only put in place where a rule names it as one") {
+    const std::vector<std::string> in = {"mods/a.dll", "mods/a/build.exe", "mods/a/other.exe", "mods/a/run.bat"};
+    const Rule all{"mods/**", ""};
+    CHECK(placed({all}, in) == "mods/a.dll>a.dll" && placed({all, {"mods/a/build.exe", "a/"}}, in) == "error");
+    CHECK(placed({all, {"mods/a/build.exe", "a/", false, false, true}}, in) == "mods/a.dll>a.dll mods/a/build.exe>a/build.exe");
+    CHECK(placed({all, {"mods/a/run.bat", "a/", false, false, true}}, in) == "error");
+}
+
+TEST("the loader of cars is told where the game is") {
+    struct Said {   // the way a port says it
+        explicit Said(const fs::path& dir) { SetEnvironmentVariableW(L"LARP_GAME_DIR", dir.c_str()); }
+        ~Said() { SetEnvironmentVariableW(L"LARP_GAME_DIR", nullptr); }
+    };
+    Mods m;
+    const fs::path game = m.root.parent_path() / L"Meu jogo \u00e7";
+    files::write(game / "game_scarlett_master.exe", "x");
+    const auto install = [&](const char* version) {
+        const std::string package = zipOf({{"mods/s21carloader.dll", version}, {"mods/s21carloader/s21build.exe", "build"}});
+        Catalogue l;
+        Mod mod;
+        mod.id = mod.name = kCarLoader;
+        Version v;
+        v.name = version;
+        v.rules = {{"mods/**", ""}, {"mods/s21carloader/s21build.exe", "s21carloader/", false, false, true}};
+        v.sha256 = hash::sha256(std::string_view(package));
+        v.size = package.size();
+        mod.versions = {v};
+        l.index.emplace(mod.id, 0);
+        l.mods.push_back(mod);
+        files::write(m.root / "ModStore" / "downloads" / v.sha256, package);
+        installer::install(l, l.mods[0]);
+        return installer::finish(5000) && installer::of(mod.id).phase == installer::Phase::None;
+    };
+    const Said said(game);
+    CHECK(port::game() == game);
+    CHECK(install("1") && m.get("s21carloader/s21build.exe") == "build");
+    CHECK(m.get("s21carloader/s21carloader.ini") == "game=" + narrow(game.wstring()) + "\r\n");
+    m.put("s21carloader/s21carloader.ini", "game=D:\\other");   // the player knows better
+    CHECK(install("2") && m.get("s21carloader.dll") == "2" && m.get("s21carloader/s21carloader.ini") == "game=D:\\other");
+    CHECK(library::remove(kCarLoader).ok && !m.has("s21carloader.dll") && !m.has("s21carloader/s21build.exe"));
+    CHECK(m.get("s21carloader/s21carloader.ini") == "game=D:\\other");
+    CHECK(install("3") && m.get("s21carloader/s21carloader.ini") == "game=D:\\other");   // theirs, and no question about it
 }
 
 TEST("updates are offered for newer versions only, and not again after going back") {

@@ -13,7 +13,12 @@ isn't installed. (Only VISE and ViceHook can be [newer than the list](VISE.md#ne
   `ModStore\staging` beside the game first and moved from there, so a change is still made as a whole or not at all. The
   files it replaces go to `trash` and `backup` in that same folder.
 - Settings the player changed are kept, both by an update and when a mod is removed.
-- A mod can't place programs, write outside the mods folder (or [VISE's folders](VISE.md#a-player-who-has-vise-itself), for
+- An `.exe` is only put in place when aVIary's list names it as a part of a reviewed mod, and the store never runs one: the mod does.
+  Mods for playing together with a program of their own stay out, since they are started from aVIary.
+- `s21carloader` gets a small `s21carloader.ini` with the folder of the game, unless the player has written one.
+- Mods of one author can share a file that loads them (`.dll`, `.asi`). The one from the latest release is used for all, and it stays
+  until the last of them is removed.
+- A mod can't place other programs, write outside the mods folder (or [VISE's folders](VISE.md#a-player-who-has-vise-itself), for
   mods made for it), or touch the store itself.
 
 `ModStore\installed.json` lists what the store installed. The rules that say which file goes where are those of aVIary.
