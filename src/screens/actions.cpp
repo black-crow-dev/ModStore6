@@ -154,11 +154,21 @@ float actions(Screens& s, Ui& ui, const Mod& m, float x, float y, float w) {
     case installer::Phase::Failed: {
         at += note(ui, x, at, w, tr(S::ErrorTitle), kBad) + 4;
         at += ui.c.text({x, at, w, 0}, p.error, {.size = 17, .color = kSoft, .lines = 6}).h + 14;
+        const auto list = p.agreed.base == Base::None ? s.mods : side(*s.mods, p.agreed.base == Base::Vise);
+        const Mod* again = list->find(m.id);
+        const installer::Older older = again ? installer::older(*list, *again, p) : installer::Older{};
+        if (older.mod) {
+            const std::string name = older.mod->name + " " + older.version->name, size = sizeText(older.version->size);
+            at += ui.c.text({x, at, w, 0}, tr(S::OlderBody, {name}), {.size = 17, .color = kSoft, .lines = 6}).h + 14;
+            if (ui.button(main, {x, at, w, tall}, older.mod != again ? tr(S::InstallWith, {name}) : tr(is ? S::UpdateTo : S::InstallVersion, {older.version->name, size}), true, "\uE896")) {
+                installer::cancel(m.id);
+                installer::install(*list, *again, older.agreed);
+            }
+            at += tall + 12;
+        }
         const float retry = ui.buttonWidth(tr(S::Retry)), cancel = ui.buttonWidth(tr(S::Cancel));
-        if (ui.button(main, {x, at, retry, tall}, tr(S::Retry), true)) {
+        if (ui.button(older.mod ? id("retry") : main, {x, at, retry, tall}, tr(S::Retry), !older.mod)) {
             installer::cancel(m.id);
-            const auto list = p.agreed.base == Base::None ? s.mods : side(*s.mods, p.agreed.base == Base::Vise);
-            const Mod* again = list->find(m.id);
             const Base base = p.agreed.base != Base::None && p.agreed.base != ms::store::base() ? p.agreed.base : Base::None;
             if (again && (!is || base != Base::None || installer::hasUpdate(m, *is))) installer::install(*list, *again, {.base = base});
         }
@@ -404,7 +414,7 @@ void answer(Screens& s, Ui& ui) {
         if (d.kind == Dialog::Install && m->newest().direct)
             for (const Mod* u : installer::updates(*s.mods))
                 if (u != m && u->newest().sha256 == m->newest().sha256) same.push_back(u);
-        installer::install(*s.mods, *m, {d.kind == Dialog::Replace ? installer::Replace::All : adopts ? installer::Replace::Own : installer::Replace::Ask, lacks.has_value(), hook});
+        installer::install(*s.mods, *m, {d.kind == Dialog::Replace ? installer::Replace::All : adopts ? installer::Replace::Own : installer::Replace::Ask, lacks.has_value(), hook, Base::None, d.kind == Dialog::Replace ? before.agreed.changed : std::vector<std::string>{}});
         for (const Mod* u : same) if (installer::of(u->id).phase == installer::Phase::None) installer::install(*s.mods, *u);
     }
     s.dialog = {};

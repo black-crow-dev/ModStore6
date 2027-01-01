@@ -4,8 +4,8 @@
   are taken from the fifteen most downloaded that have a picture, and change every day.
 - **Categories** shows the categories of the list, and each opens its mods.
 - **Search** looks for all the words in the names, authors, summaries and descriptions, whatever the case or accents. Mods
-  with the word in their name come first. Three buttons under
-  the field open the categories, the order and the filters; they turn pink when they narrow the list, and **Clear** undoes it.
+  with the word in their name come first. Four buttons under
+  the field open the categories, the order, what the mods were made for (ViceHook, VISE, or neither) and the filters; they turn pink when they narrow the list, and **Clear** undoes it.
   Ctrl+A selects what was typed, to replace or delete it.
   With a controller, A on the search box opens keys on the screen. X or Ctrl+F opens Search from anywhere.
 - A mod's page has its pictures, what it does, how to use it, what changed, and the facts: version, size, hotkeys, needs.

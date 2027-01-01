@@ -24,7 +24,8 @@
 // a folder for mods is searched, not only the port itself.
 //
 // When nothing has that shape, the game's own object is followed instead: the readings it gives out have the same functions
-// in the same places, whoever made them, because the game calls them there.
+// in the same places, whoever made them, because the game calls them there. The same when that object is not of a module that
+// has the shape: a mod can carry it and still not be asked, on a port it doesn't know (Native Controls on CNF).
 //
 // A port can also have no GameInput at all, and give the game its controllers and keys directly (Darner's native version).
 // Then the controllers are looked at where the game has just read them, and the port is told that no window is in front.
@@ -187,6 +188,13 @@ bool hideAsyncKeys(uintptr_t base) { return divert(base, reinterpret_cast<uintpt
 // A port takes the store's window for the game's, as both are of one program. Behind another window it reads no keys and no mouse.
 bool hideFront(uintptr_t base) { return divert(base, reinterpret_cast<uintptr_t>(g_front), reinterpret_cast<uintptr_t>(&front)); }
 
+// Where a port keeps the parts of its native version when the program itself runs from somewhere else, as Vodka Continued's does.
+std::filesystem::path nativeParts() {
+    const std::filesystem::path own = paths::port(), in = port::program().parent_path();
+    std::error_code e;
+    if (own.empty() || std::filesystem::equivalent(own, in, e) || std::filesystem::equivalent(own, in.parent_path(), e)) return {};
+    return own / L"native";
+}
 // The program's folder, and the folders for mods: Larp also has one beside the program's folder, and one for the Windows user.
 std::vector<std::wstring> placesToLook() {
     std::vector<std::wstring> out{paths::mods().wstring() + L"\\"};
@@ -194,6 +202,7 @@ std::vector<std::wstring> placesToLook() {
         out.push_back(folder.wstring() + L"\\");
         out.push_back((folder.parent_path() / L"mods").wstring() + L"\\");
     }
+    if (const std::filesystem::path own = nativeParts(); !own.empty()) out.push_back(own.wstring() + L"\\");
     return out;
 }
 bool isCode(uintptr_t at) {
@@ -240,6 +249,16 @@ bool follow(void* input) {
            put(&t[kPrevious], reinterpret_cast<uintptr_t>(&besideReading<2>));
 }
 
+bool elsewhere(void* input) {
+    uint64_t table = 0, calls[7]{};
+    if (!input || !memory::read(reinterpret_cast<uintptr_t>(input), table) || !memory::plausible(table) || !memory::read(table, calls)) return false;
+    const uintptr_t of[] = {moduleOf(table), moduleOf(calls[kCurrent])};
+    return std::none_of(g_tables, g_tables + g_count, [&](const Table& one) {
+        const uintptr_t held = moduleOf(reinterpret_cast<uintptr_t>(one.at));
+        return held && (held == of[0] || held == of[1]);
+    });
+}
+
 bool stepIn(uintptr_t* slot) {
     uintptr_t now = 0;
     if (g_create || !slot || !memory::read(reinterpret_cast<uintptr_t>(slot), now) || !isCode(now)) return false;
@@ -248,7 +267,9 @@ bool stepIn(uintptr_t* slot) {
     wchar_t path[1024];
     const DWORD length = module ? GetModuleFileNameW(reinterpret_cast<HMODULE>(module), path, 1024) : 0;
     std::error_code e;
-    if (!length || length >= 1024 || !std::filesystem::equivalent(std::filesystem::path(path).parent_path(), port::program().parent_path(), e)) return false;
+    if (!length || length >= 1024) return false;
+    const std::filesystem::path from = std::filesystem::path(path).parent_path(), parts = nativeParts();
+    if (!std::filesystem::equivalent(from, port::program().parent_path(), e) && (parts.empty() || !std::filesystem::equivalent(from, parts, e))) return false;
     g_realCreate = reinterpret_cast<CreateFn>(now);
     g_create = slot;
     return true;
@@ -275,7 +296,12 @@ bool atStep(uintptr_t gameBase) {
 int tablesIn(void* module) { return findTablesGuarded(reinterpret_cast<uintptr_t>(module), nullptr, 0); }
 
 int install() {
-    if (g_count || g_giver[0] || g_stepped) return g_count;
+    if (g_giver[0] || g_stepped) return g_count;
+    const auto alsoFollow = [] {
+        if (!g_create && elsewhere(game::input()) && follow(game::input())) log("input: the game asks somebody else; followed through its own object too");
+        return g_count.load();
+    };
+    if (g_count) return alsoFollow();   // the game may not have had its object the last time
     g_asyncKey = reinterpret_cast<AsyncKeyFn>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetAsyncKeyState"));
     const std::vector<std::wstring> places = placesToLook();
     HMODULE modules[1024];
@@ -294,7 +320,7 @@ int install() {
         log("input: %ls: %s%s", std::filesystem::path(path).filename().c_str(), ok ? "held back while the store is open" : "could not be changed", keys ? ", with its mouse buttons and hotkeys" : "");
     }
     if (g_count && stepIn(game::inputCreate())) log("input: the game is the program itself; its controllers are held back by way of GameInput");
-    if (g_count) return g_count;
+    if (g_count) return alsoFollow();
     if (follow(game::input())) log("input: found through the game's own object");
     else if (!atStep(game::base())) log("input: no source of the game's input was found; buttons will reach the game behind the store");
     return g_count;

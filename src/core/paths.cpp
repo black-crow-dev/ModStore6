@@ -21,7 +21,8 @@ void init(void* module) {
     name.resize(GetModuleFileNameW(static_cast<HMODULE>(module), name.data(), static_cast<DWORD>(name.size())));
     initTo(std::filesystem::path(name).parent_path());
     g_dll = name;
-    g_port = port::home(port::program());
+    port::begin(g_mods);
+    g_port = port::home(port::program(), g_mods);
 }
 
 const std::filesystem::path& mods() { return g_mods; }
