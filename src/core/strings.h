@@ -149,6 +149,8 @@ Lang systemLang();
     T(CategoryWord, "Category", "Categoria") \
     T(AnyCategory, "All", "Todas") \
     T(SortWord, "Sort by", "Ordem") \
+    T(MadeForWord, "Made for", "Feitos para") \
+    T(NeedsNeither, "Needs neither", "Não precisam de nenhum") \
     T(FiltersWord, "Filters", "Filtros") \
     T(Multiplayer, "Multiplayer", "Multijogador") \
     T(Coop, "Co-op", "Cooperativo") \
@@ -229,6 +231,9 @@ Lang systemLang();
     T(ErrorFingerprint, "The file isn't the one that was checked for the list, so it wasn't installed. The author may have just changed it; try again later.", "O arquivo não é o que foi verificado para a lista, por isso não foi instalado. O autor pode ter acabado de mudá-lo; tente mais tarde.") \
     T(ErrorSpace, "There isn't enough free space on the disk.", "Não há espaço livre suficiente no disco.") \
     T(ErrorWrite, "The files couldn't be written to the mods folder.", "Não foi possível gravar os arquivos na pasta mods.") \
+    T(OlderBody, "For now you can use the version before it: {0}. The store offers the next one once it is in the list.", "Por enquanto, você pode usar a versão anterior: {0}. A loja oferece a próxima quando ela entrar na lista.") \
+    T(InstallVersion, "Install {0} ({1})", "Instalar a {0} ({1})") \
+    T(InstallWith, "Install with {0}", "Instalar com {0}") \
     T(ErrorDirect, "This version isn't put together as expected. The store goes back to the one in aVIary's list.", "Esta versão não está organizada como esperado. A loja volta para a da lista do aVIary.") \
     T(ErrorPackage, "The download isn't put together the way the list says.", "O pacote baixado não está organizado como a lista diz.") \
     T(ErrorUnpack, "The download couldn't be unpacked.", "Não foi possível descompactar o arquivo baixado.") \

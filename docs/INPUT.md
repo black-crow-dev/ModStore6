@@ -18,6 +18,9 @@ whose source is public answer with the same table.
 When no module has such a table, the store follows the object the game itself asks for its input. The readings it gives out have
 the same functions in the same places, because the game calls them there. The store takes hold of the first one it sees.
 
+Finding a table doesn't mean that the game uses it. JF PC Native Controls carries one, but doesn't know CNF, so there the game
+goes on asking CNF. So when the game's own object comes from a module that isn't held back yet, the store follows that one too.
+
 The native versions of TEQUILA and VIctory Bogdy have the table too, but give the game its controllers without it. They use the
 table only when a mod has put its own function where the game keeps `GameInputCreate`. So the store puts one there while it is
 open, which gives out the port's own object, and takes it back once no button is held any more. When a mod answers there

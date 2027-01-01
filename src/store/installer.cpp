@@ -33,7 +33,7 @@ namespace fs = std::filesystem;
 struct Task {
     std::string id;
     std::vector<Mod> mods;              // the version to install is the first of each
-    std::string held;
+    std::map<std::string, std::string> held;   // by mod: the version that isn't offered again
     enum { Install, Remove, Switch, Fix } kind = Install;
     std::shared_ptr<const Catalogue> list;   // of Install
     std::vector<std::string> came;      // parts of the new base that this has put in, still asleep
@@ -73,7 +73,7 @@ void report(const Task& t, Phase phase, const std::string& mod, uint64_t done) {
     tell();
 }
 
-struct Problem { std::string text; std::vector<std::string> files; bool quiet = false; uint32_t lacks = 0; };   // thrown within this file only
+struct Problem { std::string text; std::vector<std::string> files; bool quiet = false; uint32_t lacks = 0; std::string changed = {}; };   // thrown within this file only
 
 fs::path download(Task& t, const Mod& m, const Version& v) {
     const fs::path folder = paths::data() / L"downloads", file = folder / wide(v.sha256);
@@ -113,9 +113,10 @@ fs::path download(Task& t, const Mod& m, const Version& v) {
             return file;
         }
         DeleteFileW(part.c_str());
-        log("install: %s: %s", m.id.c_str(), reply.ok() ? "the file isn't the one the list describes" : reply.error.c_str());
-        why = tr(reply.ok() ? S::ErrorFingerprint : S::ErrorDownload);
-        if (reply.ok()) break;   // it would be the same again
+        const bool another = reply.ok() || reply.larger;
+        log("install: %s: %s", m.id.c_str(), another ? "the file isn't the one the list describes" : reply.error.c_str());
+        if (another) throw Problem{tr(S::ErrorFingerprint), {}, false, 0, m.id};   // it would be the same again
+        why = tr(S::ErrorDownload);
     }
     throw Problem{why, {}};
 }
@@ -222,7 +223,7 @@ void one(Task& t, const Mod& m, bool asleep = false) {   // asleep: a part of th
     const fs::path staging = paths::data() / L"staging" / wide(m.id);
     std::error_code e;
     fs::remove_all(staging, e);
-    Installed mod{m.id, m.name, m.author, v.name, v.released, m.id == t.id, m.id == t.id ? t.held : "", asleep, asleep && m.id == "vise", false, (t.list ? t.list->vise : vise::reachable()) ? Base::Vise : Base::ViceHook, {}, {}};
+    Installed mod{m.id, m.name, m.author, v.name, v.released, m.id == t.id, t.held.contains(m.id) ? t.held.at(m.id) : "", asleep, asleep && m.id == "vise", false, (t.list ? t.list->vise : vise::reachable()) ? Base::Vise : Base::ViceHook, {}, {}};
     const auto have = library::now();
     const Installed* had = have->find(m.id);
     for (const Placement& p : places) {
@@ -344,6 +345,8 @@ void work() {
                 p.files = problem.files;
                 p.lacks = problem.lacks;
                 p.agreed = t->agreed;
+                p.changed = problem.changed;
+                for (const Mod& m : t->mods) if (m.id == problem.changed) p.agreed.changed.push_back(m.newest().sha256);
             }
         }
         if (!done) log("install: %s: %s", t->id.c_str(), problem.quiet ? "cancelled" : problem.lacks ? "not all it uses is there; asking" : problem.files.empty() ? "failed" : "files put there by hand are in the way; asking");
@@ -425,9 +428,39 @@ bool isByHand(const Mod& mod) {
     return any;
 }
 
-bool hasUpdate(const Mod& mod, const Installed& is) {
-    const Version& v = mod.newest();
+namespace {
+bool follows(const Version& v, const Installed& is) {
     return v.name != is.version && v.name != is.held && (v.released != is.released ? v.released > is.released : compareVersions(v.name, is.version) > 0);
+}
+bool changed(const Agreed& agreed, const Version& v) { return std::find(agreed.changed.begin(), agreed.changed.end(), v.sha256) != agreed.changed.end(); }
+// By the file and not by the mod, as two can come from one download, such as ViceHook and ViceLuau.
+void takeOlder(Task& t) {
+    std::set<std::string> counted;
+    for (Mod& m : t.mods) {
+        const Version was = m.newest();
+        while (m.versions.size() > 1 && changed(t.agreed, m.newest())) m.versions.erase(m.versions.begin());
+        if (m.newest().sha256 == was.sha256) continue;
+        t.held[m.id] = was.name;
+        if (counted.insert(was.sha256).second) t.total = t.total - std::min(t.total, was.size) + m.newest().size;
+    }
+}
+}  // namespace
+
+bool hasUpdate(const Mod& mod, const Installed& is) { return follows(mod.newest(), is); }
+Older older(const Catalogue& list, const Mod& mod, const Progress& failed) {
+    const Mod* m = failed.phase == Phase::Failed && !failed.changed.empty() ? list.find(failed.changed) : nullptr;
+    if (!m || !changed(failed.agreed, m->newest())) return {};
+    const auto v = std::find_if(m->versions.begin(), m->versions.end(), [&](const Version& one) { return !changed(failed.agreed, one); });
+    if (v == m->versions.end()) return {};
+    const auto have = library::now();
+    if (const Installed* is = have->find(m->id); is && !follows(*v, *is)) return {};
+    for (const Mod* other : outline(list, mod).mods)
+        for (const Need& n : other->needs)
+            if (n.id == m->id && !n.least.empty() && compareVersions(v->name, n.least) < 0) return {};
+    Older out{m, &*v, failed.agreed};
+    out.agreed.anyway = false;   // that was about the other version
+    if (out.agreed.base == base()) out.agreed.base = Base::None;   // the change itself was done
+    return out;
 }
 std::vector<const Mod*> updates(const Catalogue& list) {
     std::vector<const Mod*> out;
@@ -448,7 +481,7 @@ void goBack(const Mod& mod) {
     if (!to) return;
     auto t = std::make_shared<Task>();
     t->id = mod.id;
-    t->held = mod.newest().name;
+    t->held[mod.id] = mod.newest().name;
     t->total = to->size;
     t->mods.push_back(mod);
     t->list = list::now().mods;
@@ -719,6 +752,7 @@ void install(const Catalogue& list, const Mod& mod, const Agreed& agreed) {
         t->total -= std::min(t->total, mod.newest().size);
         if (is->disabled) t->wake.push_back(mod.id);
     }
+    takeOlder(*t);
     add(std::move(t));
 }
 void remove(const std::string& id) {
