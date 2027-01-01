@@ -61,6 +61,11 @@ void cards(Screens& s, Ui& ui, const std::vector<const Mod*>& mods, float x, flo
     }
 }
 
+Made madeFor(const Mod& m) {
+    if (m.vise || m.id == "vise") return Made::Vise;
+    return m.hook || m.id == "vicehook" ? Made::ViceHook : Made::Neither;
+}
+
 std::vector<const Mod*> choose(const Catalogue& mods, const std::string& category, Order order, bool unreviewed) {
     std::vector<const Mod*> out;
     for (const Mod& m : mods.mods)
@@ -96,6 +101,8 @@ Shelves arrange(const Catalogue& mods, int day) {
     for (const Mod& m : mods.mods) {
         if (!shown(m)) { s.others += m.unreviewed && !m.adult && !showsUnreviewed(); continue; }
         for (const std::string& c : m.categories) counts[c]++;
+        s.made[static_cast<int>(madeFor(m))]++;
+        s.made[0]++;
     }
     s.categories.assign(counts.begin(), counts.end());
     std::stable_sort(s.categories.begin(), s.categories.end(), [](const auto& a, const auto& b) { return a.second > b.second; });

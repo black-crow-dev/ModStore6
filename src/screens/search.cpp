@@ -85,6 +85,7 @@ std::vector<const Mod*> find(const Catalogue& mods, const SearchState& q, bool u
     }
     std::vector<const Mod*> out = choose(mods, q.category, q.order, unreviewed);
     std::erase_if(out, [&](const Mod* m) {
+        if (q.made != Made::Any && madeFor(*m) != q.made) return true;
         if ((q.alone && !m->needs.empty()) || (q.noAdult && m->adult) || (q.reviewed && m->unreviewed) || (q.mine && (m->elsewhere || (mods.vise ? m->hook : m->vise)))) return true;
         return std::any_of(words.begin(), words.end(), [&](const std::string& w) { return m->search.find(w) == std::string::npos; });
     });
@@ -159,12 +160,16 @@ float picks(Screens& s, Ui& ui, float x, float y, float w) {
              q.panel == SearchState::Category, !q.category.empty())) open(SearchState::Category, id("in", at));
     if (pick(ui, id("pick", SearchState::Sort), cx, y, tr(S::SortWord), tr(kOrders[static_cast<int>(q.order)]), nullptr, q.panel == SearchState::Sort, q.order != Order::Popular))
         open(SearchState::Sort, id("order", static_cast<int>(q.order)));
+    const std::string made[] = {tr(S::All), "ViceHook", "VISE", tr(S::NeedsNeither)};
+    if (pick(ui, id("pick", SearchState::MadeFor), cx, y, tr(S::MadeForWord), made[static_cast<int>(q.made)], nullptr, q.panel == SearchState::MadeFor, q.made != Made::Any))
+        open(SearchState::MadeFor, id("made", static_cast<int>(q.made)));
     if (pick(ui, id("pick", SearchState::Filters), cx, y, tr(S::FiltersWord), filters ? std::to_string(filters) : "", nullptr, q.panel == SearchState::Filters, filters > 0))
         open(SearchState::Filters, id("only", 0));
-    if (!q.category.empty() || q.order != Order::Popular || filters)
+    if (!q.category.empty() || q.order != Order::Popular || q.made != Made::Any || filters)
         if (link(ui, id("reset"), cx + ui.c.measure(tr(S::Clear), {.size = 18, .weight = 600}).w + 28, y + 5, tr(S::Clear))) {
             q.category.clear();
             q.order = Order::Popular;
+            q.made = Made::Any;
             q.alone = q.noAdult = q.reviewed = q.mine = false;
             ui.focus(id("pick", SearchState::Category));
             ui.redraw();
@@ -186,6 +191,9 @@ float picks(Screens& s, Ui& ui, float x, float y, float w) {
         } else if (q.panel == SearchState::Sort) {
             for (int i = 0; i < 4; i++)
                 if (choice(ui, id("order", i), place(i), tr(kOrders[i]), "", static_cast<int>(q.order) == i ? "\uE73E" : " ", static_cast<int>(q.order) == i)) { q.order = static_cast<Order>(i); done(); }
+        } else if (q.panel == SearchState::MadeFor) {
+            for (int i = 0; i < 4; i++)
+                if (choice(ui, id("made", i), place(i), made[i], std::to_string(s.shelves.made[i]), static_cast<int>(q.made) == i ? "\uE73E" : " ", static_cast<int>(q.made) == i)) { q.made = static_cast<Made>(i); done(); }
         } else {
             const struct { S name; bool& on; bool useful; } all[] = {   // not what Settings already hides
                 {S::Alone, q.alone, true}, {S::NoAdult, q.noAdult, !settings::hideAdult()}, {S::HideUnreviewed, q.reviewed, showsUnreviewed()}, {S::FitsMine, q.mine, chosen}};

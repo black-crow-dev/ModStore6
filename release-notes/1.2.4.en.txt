@@ -1,0 +1,5 @@
+New in Search: "Made for" shows only the mods for ViceHook, only those for VISE, or those that need neither.
+Vodka Continued's native version: mods and VISE now go to the right folders.
+When an author changes a mod's file after it was checked, the store now offers the version before it. If the changed file was larger, it no longer blames your internet connection.
+Fixed: on CNF with Native Controls installed, the pause menu moved behind the store.
+About CNF 2.0: the store works there, but that port's support for mods is still limited.

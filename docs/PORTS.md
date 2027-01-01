@@ -10,7 +10,7 @@ source or from what aVIary's list says, but it needs more tests: we haven't hear
 |---|---|---|
 | Vodka | **tested** | |
 | TEQUILA | **tested** | **tested** |
-| Vodka Continued | supported | can't work: it loads no mods. It is off by default |
+| Vodka Continued | supported | supported (since its 1.1.4) |
 | VIctory Bogdy, Darner, VIctory Suspect | supported | supported |
 | larp-more-better | supported | supported (since its 0.9) |
 | LarpCity, Bandaid, Anachronic | supported | |
@@ -18,6 +18,7 @@ source or from what aVIary's list says, but it needs more tests: we haven't hear
 | Yotikz, LimberDev, Hyperport, VCRR, Flint-VI, VIvid, VDL-FSR, VIgilante, Omega | supported | |
 | Jaxe, Palmline, Kelvaroq, Clancy, Coroq, MiamiVice, ctavi, delphinium | supported | |
 | Ports that load no mods, such as Vesper | can't work | |
+| CNF 2.0 | the store works, **support for mods is limited**: see [below](#cnf) | |
 | PengVIn | can't work: it is for Linux, and so are its mods | |
 
 An empty place means that we know of no such version. A native version makes a program of its own from the game; the port's
@@ -36,9 +37,22 @@ doesn't on yours, please open an issue with `ModStore.log`. That goes for the su
   loaded waits for a restart. A new one can still be [applied without a restart](APPLYING.md).
 - **Native versions.** The game's addresses are the same, but its image is a little bigger. On most of them its controllers
   don't come through the [usual table](INPUT.md).
-- **VISE next to a native version.** All but larp-more-better run it from the folder `native`. TEQUILA and Bogdy load VISE from
+- **VISE next to a native version.** Most run it from the folder `native`. TEQUILA and Bogdy load VISE from
   beside `tequila.exe` or `bogdy.exe`, for both versions. Darner and Suspect load it from `native`, beside the game's program.
+- **Vodka Continued's native version.** It runs the game as `larp.exe` from a folder in its cache, which is made anew now and then.
+  Its mods and VISE stay beside `vodka-continued.exe`, so that folder counts, and the name is told by that program.
 - **The pause menu.** Some ports add a row for their own settings after the game's. Ours comes after it.
+
+## CNF
+
+We tried CNF 2.0 on 2027-01-01. The store opens from the pause menu there, installs mods, and keeps keys and buttons to itself.
+Support for mods is limited, though: with ViceHook and a few mods beside it, only ViceHook and its menu did anything in the
+game. The store doesn't warn you when it installs one there, because the list says nothing about CNF yet.
+
+VISE 1.3.0 is the first that says it supports CNF 2.0. We haven't tried it there. With older ones the game can stop when it saves.
+
+CNF doesn't load mods by itself. Something else has to load the `.dll` files of the `mods` folder beside `cnf.exe`, and the
+store doesn't bring that along.
 
 ## The mods folder
 
