@@ -10,7 +10,7 @@ LOADERS = re.compile(r'^(vise_core|vicehook|viceluau|xinput1_4)\.(dll|asi)$', re
 NOT_A_MOD = re.compile(r'^(xinput1_3|xinput9_1_0|version|dinput8|dxgi|d3d12|winmm|winhttp|dbghelp|nvngx.*|sl\..*|dstorage|'
                        r'viper_.*|scripthookvi|tequila.*|larp.*|vodka.*|modstore)\.(dll|exe)$|\.(rpf|xex|xvc)$', re.I)
 PAPERS = re.compile(r'^(read.?me|leia.?me|lisez.?moi|liesmich|license|licence|copying|notice|change.?log|credits|install|instructions?|how.?to|third.?party|sha256|checksums?)', re.I)
-PAPER_FOLDERS = re.compile(r'^(docs?|documentation|licen[sc]es?|src|source|sdk|include|screenshots?|previews?|tools?|tests?|verification|setup|installer|optionals?|examples?|linux|macos|sdl3|\.git.*|__macosx)$', re.I)
+PAPER_FOLDERS = re.compile(r'^(docs?|documentation|licen[sc]es?|src|source|sdk|include|screenshots?|previews?|tools?|tests?|verification|setup|installer|optionals?([-_ ].*)?|examples?|linux|macos|sdl3|\.git.*|__macosx)$', re.I)
 SETUP = re.compile(r'install|setup|update|deploy|build|launch', re.I)
 CHOICES = re.compile(r'optional|variants?|alternativ|choose|pick.?one|(^|[^a-z])(vise|vicehook|kerosene|lite|full)([^a-z]|$)', re.I)
 
@@ -18,6 +18,11 @@ CHOICES = re.compile(r'optional|variants?|alternativ|choose|pick.?one|(^|[^a-z])
 # What may stay behind when a mod is put in place: papers, pictures, and what is for its author or for another case.
 SPARE = re.compile(r'\.(txt|rtf|json|png|jpe?g|webp|gif|svg|ico|patch|zip)$|^\.|example', re.I)
 SPARE_FOLDERS = re.compile(r'^(compat(ibility)?|patches|addons?)$', re.I)
+
+
+# Models and textures that VISE gives to the game from its mods folder, and what may lie beside them.
+MODELS = re.compile(r'(^|/)mods/(stream|textures|common|platform)/', re.I)
+PLAIN = ('.zft', '.zdr', '.zdd', '.ztd', '.ztyp', '.zcd', '.zmap', '.dgtex', '.meta', '.xml', '.json', '.txt', '.md', '.png', '.jpg', '.jpeg', '.webp', '.sha256')
 
 
 class Unclear(Exception):
@@ -31,6 +36,16 @@ def low(s):
 def is_paper(name):   # name: without folders
     return bool(PAPERS.match(name)) or '.' not in name or low(name).endswith(
         ('.md', '.pdf', '.html', '.url', '.sha256', '.pdb', '.lib', '.exp', '.map', '.c', '.cpp', '.h', '.hpp', '.cs', '.rs', '.sln', '.vcxproj'))
+
+
+def only_models(names):
+    """No program or script in it, not even an installer: it can only change how things look."""
+    files = [n for n in names if not n.endswith('/')]
+    return any(MODELS.search(n) for n in files) and all(low(n).endswith(PLAIN) or is_paper(n.rsplit('/', 1)[-1]) and '.' not in n.rsplit('/', 1)[-1] for n in files)
+
+
+def is_car(names):   # for s21carloader, which adds it to the game
+    return any(low(n).endswith(('.s21reg', '.s21models', '/s21car.json')) for n in names)
 
 
 def places(names, needs):
@@ -97,6 +112,8 @@ def put(names, needs):
                 raise Unclear(f'{folder}, but not for VISE')
             to = {'mods': '{mods}/', 'plugins': '{exe}/plugins/', 'packages': '{exe}/packages/',
                   'asi': plugins, 'scripts': '{exe}/scripts/' if 'vise' in needs else '{mods}/scripts/'}[kind]
+            if kind == 'mods' and vise and any(MODELS.search(n) for n in inside):   # nothing but VISE reads those, from beside the game
+                to = '{exe}/mods/'
             if any(a.startswith(f'{start}{folder}/') for a in apps):   # the store never places programs, so it would be half there
                 raise Unclear('works with a program')
             if any(a.startswith(f'{start}{folder}/') for a in loaders):   # all but those, one by one

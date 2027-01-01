@@ -8,12 +8,15 @@ They are found with GitHub's own search (`tools/more/hub.py`) and in [awesome-gt
 
 1. It leaves out what aVIary has or refused, copies and forks of those, online co-op, launchers and managers, things for other games
    or systems, adult content, and what is younger than 3 days or has fewer than 25 downloads (50 when the project has no source
-   code).
+   code). A pack with nothing but models and textures in it, such as clothes or a car, only needs 5: there is no program to worry
+   about.
 2. It reads the names of the files inside the ZIP, and the `.asi` in it, without downloading the rest. The program itself says
    whether it was made for VISE or for ViceHook.
 3. `tools/more/places.py` tells from the names where the files go. In doubt the mod is left out: several downloads to choose
    from, an `.exe` that belongs to it, files of the game or a port, files it can't place, an installer that changes the game's
    files or downloads the rest.
+   Models and textures in `mods/stream`, `mods/textures`, `mods/common` or `mods/platform` are for VISE. A car made for
+   `s21carloader` asks for that one, which is in aVIary's list.
 4. The result has the format of aVIary's list, and is signed with a key of its own. It is on the branch `list`, with
    `left-out.json`, which says why each mod isn't there, and `found.json`, all projects found so far.
 

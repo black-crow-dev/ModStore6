@@ -9,7 +9,7 @@ from pathlib import Path
 import hub
 import make
 import remote
-from places import Unclear, places
+from places import Unclear, is_car, only_models, places
 
 VISE, HOOK = {'vise'}, {'vicehook'}
 
@@ -53,6 +53,23 @@ class Places(unittest.TestCase):
         self.assertEqual(len(places(['plugins/a.asi', 'scripts/a.luau', 'tool/make.py'], {'vise'})), 2)
         for spare in ('Install.cmd', 'Setup.exe', 'build.py', 'tools/a.py', 'installer/setup.json', 'cover.png', 'src/a.inc', 'compat/other/a.vian', 'payload/ViceHook.dll', '.gitignore'):
             self.assertEqual(places(['mods/a.asi', spare], {'vicehook'}), [('mods/**', '{mods}/')], spare)
+
+    def test_models(self):
+        pack = ['mods/stream/a/hat.zdd', 'mods/stream/a/hat+hi.zdd', 'README.txt', 'LICENSE']
+        self.assertTrue(only_models(pack))
+        self.assertEqual(places(pack, VISE), [('mods/**', '{exe}/mods/')])
+        self.assertEqual(places(['x/mods/stream/a.zft', 'x/plugins/a.asi'], VISE), [('x/mods/**', '{exe}/mods/'), ('x/plugins/**', '{exe}/plugins/')])
+        self.assertEqual(places(['mods/a.asi', 'mods/a/x.png'], VISE), [('mods/**', '{mods}/')])
+        for more in ('a.asi', 'mods/a.dll', 'install.bat', 'scripts/a.luau', 'mods/stream/a.rpf', 'mods/stream/a.bin'):
+            self.assertFalse(only_models(pack + [more]), more)
+        self.assertFalse(only_models(['stream/a.zdd', 'README.txt']))   # it doesn't say where that goes
+
+    def test_cars(self):
+        car = ['README.txt', 'mods/a.dll', 'mods/0-shared.dll', 'mods/a/a.zft', 'mods/a/a.s21reg']
+        self.assertTrue(is_car(car))
+        extra = ['optional-spawner/scripts/a.luau', 'optional-sound/build.cmd', 'optional-sound/mods/a.dll']
+        self.assertEqual(places(car + extra, {'s21carloader'}), [('mods/**', '{mods}/')])
+        self.refused(car + ['mods/player.exe'], {'s21carloader'}, 'works with a program')
 
     def test_danger(self):
         self.refused(['mods/../../a.asi'], HOOK, 'strange name')
@@ -185,6 +202,27 @@ class Whole(unittest.TestCase):
             got, _ = self.run_with([], Path(t), ['https://github.com/someone/theirs'], names=['Theirs'])
             self.assertEqual(sorted(got), ['closed liked', 'plain'])
             self.assertIn('someone/plain', json.loads((Path(t) / 'found.json').read_text('utf-8')))
+
+    def test_packs(self):
+        hat = {'mods/stream/hat/a.zdd': b'1'}
+        mods = [self.mod('hat', hat, downloads=6, requires=['VISE']), self.mod('unknown-hat', {'mods/stream/hat/a.zdd': b'2'}, downloads=4), self.mod('hat-and-more', hat | {'mods/a.asi': b'ViceHook.dll'}, downloads=6),
+                self.mod('body', {'mods/stream/a.zft': b'3'}, downloads=6), self.mod('car', {'mods/c.dll': b'', 'mods/c/c.s21reg': b'4', 'optional-menu/scripts/c.luau': b''}),
+                self.mod('new-car', {'mods/d.dll': b'', 'mods/d/d.s21reg': b'5'}, downloads=6)]
+        with tempfile.TemporaryDirectory() as t:
+            got, left = self.run_with(mods, Path(t))
+            self.assertEqual({n: (m['category'][0], [r['id'] for r in m['requires']], [r['to'] for r in m['versions'][0]['install']]) for n, m in got.items()},
+                             {'hat': ('clothes', ['vise'], ['{exe}/mods/']), 'body': ('cars', ['vise'], ['{exe}/mods/']), 'car': ('cars', ['s21carloader'], ['{mods}/'])})
+            self.assertEqual({left['why'][f'https://github.com/someone/{n}'] for n in ('unknown-hat', 'hat-and-more', 'new-car')}, {'few have tried it yet'})
+            self.asked.clear()
+            self.run_with(mods, Path(t))
+            self.assertEqual(len(self.asked), 3)   # what was looked at isn't again
+            mods[2]['downloads'] = 30
+            self.said['someone/hat-and-more'] = project(mods[2])
+            self.assertIn('hat-and-more', self.run_with(mods, Path(t))[0])   # until enough people have tried it
+
+    def test_other_files(self):
+        for name, other in (('a-installer.zip', True), ('install.zip', True), ('A-Setup.exe', True), ('a-1.1-manual-install.zip', False), ('a.zip', False)):
+            self.assertEqual(bool(make.OTHER_FILES.search(name)), other, name)
 
     def test_download_from_elsewhere(self):
         m = self.mod('far', {'a.asi': b'1'})
