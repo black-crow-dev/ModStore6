@@ -70,6 +70,8 @@ std::string madeAt(std::string_view json);   // when a list was made, "" when it
 constexpr char kUnreviewed[] = "unreviewed";   // the category those mods have besides their own
 constexpr char kClothes[] = "clothes", kCars[] = "cars";   // these two the store tells by itself: the list has them among other kinds
 constexpr char kCarLoader[] = "s21carloader";   // adds cars to the game, and all that are made for it need it
+bool addsCars(const Mod& mod);   // that loader, or a car for it
+std::vector<std::string> programs(const Catalogue& list, const Mod& mod);   // names of the .exe files that come with it, or with a mod it needs
 std::shared_ptr<const Catalogue> parse(std::string_view json, std::string& error, const std::vector<official::Release>& newer = {}, std::string_view more = {});   // the side of what the player uses
 std::shared_ptr<const Catalogue> side(const Catalogue& list, bool vise);
 bool wantsNewer(const Catalogue& list, const Mod& mod);   // VISE or ViceHook than there is on this side

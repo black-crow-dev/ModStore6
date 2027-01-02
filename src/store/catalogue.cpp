@@ -195,7 +195,7 @@ bool aboutLooks(const Mod& m) {
 }
 void shelve(Mod& m) {
     const auto has = [&](const char* kind) { return std::find(m.categories.begin(), m.categories.end(), kind) != m.categories.end(); };
-    const bool car = m.id == kCarLoader || std::any_of(m.needs.begin(), m.needs.end(), [](const Need& n) { return n.id == kCarLoader; });
+    const bool car = addsCars(m);
     if (car && !has(kCars)) m.categories.insert(m.categories.begin(), kCars);
     if (!car && !has(kCars) && !has(kClothes) && aboutLooks(m)) m.categories.insert(m.categories.begin(), kClothes);
 }
@@ -275,6 +275,19 @@ bool readMod(const json& j, Mod& m, bool onVise, const std::unordered_set<std::s
 const Mod* Catalogue::find(std::string_view id) const {
     const auto i = index.find(std::string(id));
     return i == index.end() ? nullptr : &mods[i->second];
+}
+
+bool addsCars(const Mod& m) { return m.id == kCarLoader || std::any_of(m.needs.begin(), m.needs.end(), [](const Need& n) { return n.id == kCarLoader; }); }
+std::vector<std::string> programs(const Catalogue& list, const Mod& mod) {
+    std::vector<std::string> out;
+    const auto add = [&](const Mod* m) {
+        if (m)
+            for (const Rule& r : m->newest().rules)
+                if (const std::string name = r.from.substr(r.from.rfind('/') + 1); r.program && std::find(out.begin(), out.end(), name) == out.end()) out.push_back(name);
+    };
+    add(&mod);
+    for (const Need& n : mod.needs) add(list.find(n.id));
+    return out;
 }
 
 bool wantsNewer(const Catalogue& list, const Mod& mod) {

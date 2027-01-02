@@ -171,6 +171,9 @@ Lang systemLang();
     T(FromGitHub, "More from GitHub", "Mais do GitHub") \
     T(FromGitHubBody, "Found automatically. Nobody has reviewed these.", "Encontrados automaticamente. Ninguém revisou estes.") \
     T(UnreviewedNote, "Nobody has reviewed this mod. It isn't in aVIary's list.", "Ninguém revisou este mod. Ele não está na lista do aVIary.") \
+    T(Experimental, "Experimental", "Experimental") \
+    T(CarsNote, "Add-on cars are experimental. The store puts them in place, but on some ports they may not show up in the game yet.", "Os carros add-on são experimentais. A loja os coloca no lugar certo, mas em alguns ports eles ainda podem não aparecer no jogo.") \
+    T(ProgramNote, "A program comes with this mod: {0}. The store never opens it, but the mod does. Take extra care, and install it only if you trust its author.", "Este mod vem com um programa: {0}. A loja nunca abre esse programa, mas o mod abre. Tenha um cuidado extra e só instale se você confia no autor.") \
     T(UnreviewedAsk, "Nobody has reviewed this mod. The store found it on GitHub and worked out by itself where its files go. Install it only if you trust its author, {0}.", "Ninguém revisou este mod. A loja o encontrou no GitHub e descobriu sozinha onde ficam os arquivos. Instale só se você confia no autor, {0}.") \
     T(OfferTitle, "{0} more mods from GitHub", "Mais {0} mods do GitHub") \
     T(OfferBody, "The store finds these by itself, and nobody has reviewed them. You can hide them again in Settings.", "A loja encontra estes sozinha, e ninguém revisou. Você pode ocultar de novo em Configurações.") \

@@ -88,11 +88,15 @@ void details(Screens& s, Ui& ui, const Area& a) {
     };
     for (const std::string& k : m.categories) if (k != kUnreviewed) put(categoryName(k), kSoft, lookOf(k).icon);
     if (m.unreviewed) put(tr(S::UnreviewedOne), kWarn, "\uE7BA");
+    if (addsCars(m)) put(tr(S::Experimental), kWarn, "\uE7BA");
     const bool across = base() != Base::None && (m.elsewhere || (m.leans() && m.vise != s.mods->vise));
     if (m.leans()) put(tr(m.vise ? S::MadeForVise : S::MadeForHook), across ? kWarn : kSoft, nullptr);
     else if (v.works) put(tr(S::Works, {port::now().name}), kGood, "\uE73E");
     ry += 56;
     ry += actions(s, ui, m, rx, ry, side) + 24;
+    const auto warn = [&](const std::string& words) { ry += c.text({rx, ry - 8, side, 0}, words, {.size = 17, .color = kWarn, .weight = 600, .lines = 8}).h + 12; };
+    if (addsCars(m)) warn(tr(S::CarsNote));
+    if (const auto exes = programs(*s.mods, m); !exes.empty() && !library::now()->find(m.id)) warn(tr(S::ProgramNote, {listed(exes)}));
     c.fill({rx, ry, side, 1}, kLine);
     ry += 22;
     fact(ui, rx, ry, side, tr(S::VersionWord), v.name);
