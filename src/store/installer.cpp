@@ -115,7 +115,7 @@ fs::path download(Task& t, const Mod& m, const Version& v) {
         DeleteFileW(part.c_str());
         const bool another = reply.ok() || reply.larger;
         log("install: %s: %s", m.id.c_str(), another ? "the file isn't the one the list describes" : reply.error.c_str());
-        if (another) throw Problem{tr(S::ErrorFingerprint), {}, false, 0, m.id};   // it would be the same again
+        if (another) throw Problem{tr(S::ErrorFingerprint), {}, false, 0, {}, m.id};   // it would be the same again
         why = tr(S::ErrorDownload);
     }
     throw Problem{why, {}};
