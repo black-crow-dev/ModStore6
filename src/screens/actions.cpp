@@ -433,7 +433,7 @@ void answer(Screens& s, Ui& ui) {
         if (d.kind == Dialog::Install && m->newest().direct)
             for (const Mod* u : installer::updates(*s.mods))
                 if (u != m && u->newest().sha256 == m->newest().sha256) same.push_back(u);
-        installer::install(*s.mods, *m, {d.kind == Dialog::Replace ? installer::Replace::All : adopts ? installer::Replace::Own : installer::Replace::Ask, lacks.has_value(), hook, Base::None, d.kind == Dialog::Replace ? before.agreed.changed : std::vector<std::string>{}});
+        installer::install(*s.mods, *m, {d.kind == Dialog::Replace ? installer::Replace::All : adopts ? installer::Replace::Own : installer::Replace::Ask, lacks.has_value(), hook, Base::None, false, d.kind == Dialog::Replace ? before.agreed.changed : std::vector<std::string>{}});
         for (const Mod* u : same) if (installer::of(u->id).phase == installer::Phase::None) installer::install(*s.mods, *u);
     }
     s.dialog = {};
