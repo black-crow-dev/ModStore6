@@ -7,6 +7,8 @@
 #include "core/paths.h"
 #include "core/text.h"
 #include "nlohmann/json.hpp"
+#include "store/cars.h"
+#include "store/catalogue.h"
 #include "store/library.h"
 #include "store/plan.h"
 
@@ -18,7 +20,7 @@ std::atomic<bool> g_look{true}, g_began{false}, g_apart{false};
 bool present(const fs::path& p) { return GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES; }
 constexpr const char* kProgram[] = {"xinput1_4.dll", "vise_core.dll", "vicehook.dll", "vise.ini", "vise-bundle.json"};
 
-struct Found { fs::path mods; bool there = false, beside = false, sameMods = false, apart = false; std::string version; };
+struct Found { fs::path mods; bool there = false, beside = false, sameMods = false, apart = false, cars = false; std::string version; };
 // By the drive itself and not by its letter: mods can be a link to a folder on another one.
 DWORD drive(const fs::path& folder) {   // 0: not known
     BY_HANDLE_FILE_INFORMATION is{};
@@ -47,6 +49,7 @@ Found found() {
     const auto j = nlohmann::json::parse(files::read(at / L"vise-bundle.json", 1u << 20).value_or(""), nullptr, false);
     if (j.is_object() && j.contains("version") && j["version"].is_string()) f.version = j["version"];
     if (f.version.empty()) f.version = files::version(core);
+    f.cars = !f.version.empty() && compareVersions(f.version, cars::kViseLeast) >= 0;
     return f;
 }
 }  // namespace
@@ -153,6 +156,7 @@ std::vector<std::string> byHand(bool on) {
 }
 bool reachable() { return g_pretend != 0 && found().beside; }
 std::string version() { return found().version; }
+bool takesCars() { return reachable() && found().cars; }
 bool runsScripts() { return present(paths::port() / L"plugins" / L"vise-luau.asi"); }
 
 bool own(std::string_view place) {

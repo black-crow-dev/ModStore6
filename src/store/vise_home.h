@@ -30,6 +30,7 @@ std::vector<std::string> parts(const std::filesystem::path& folder);   // what s
 std::string told();                            // all of that for the log, without naming the player's folders
 std::string version();                         // "" when it doesn't say
 bool runsScripts();                            // its part for scripts is there
+bool takesCars();                              // it is beside the game and new enough for Autoport (cars.h)
 bool own(std::string_view place);              // a file that VISE brings, which no mod may replace or take away
 bool program(std::string_view place);          // one of VISE that lies beside the game's program, with .disabled or the like or not
 bool canBe();                                  // the store could put VISE here

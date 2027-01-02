@@ -19,6 +19,7 @@
 #include "core/text.h"
 #include "core/zip.h"
 #include "net/http.h"
+#include "store/cars.h"
 #include "store/library.h"
 #include "store/list.h"
 #include "store/official.h"
@@ -40,6 +41,7 @@ struct Task {
     Agreed agreed;
     bool on = true;
     std::vector<std::string> wake;      // mods to switch: those needed, and for Switch the mod itself
+    std::vector<std::string> rests;     // what is turned off once the mods are there
     uint64_t total = 0, before = 0;     // before: bytes of the mods that are done
     std::atomic<bool> cancelled{false};
 };
@@ -169,6 +171,11 @@ void read(Package& p, const Mod& m, const fs::path& file) {
         std::string name = v.url.substr(v.url.rfind('/') + 1);
         for (size_t i; (i = name.find("%20")) != std::string::npos;) name.replace(i, 3, " ");
         p.entries.push_back({name, v.size, 0});
+    }
+    if (v.rules.front().whole) {
+        if (!p.packed) { error = "it isn't a ZIP"; bad(); }
+        p.packed = false;
+        p.entries = {{v.rules.front().from, v.size, 0}};
     }
     if (!plan(v.rules, p.entries, p.places, error)) bad();
 }
@@ -362,10 +369,11 @@ void work() {
                     // Another task may have brought what this one needs in the meantime.
                     const auto have = library::now();
                     const Installed* is = m.id == t->id ? nullptr : have->find(m.id);
-                    if (is && is->version == m.newest().name) t->before += m.newest().size;
+                    if (is && is->version == m.newest().name && !otherWay(m, *is)) t->before += m.newest().size;
                     else one(*t, m);
                 }
-                const library::Result r = t->wake.empty() ? library::Result{true, {}, {}} : library::enable(t->wake, true);
+                library::Result r = t->rests.empty() ? library::Result{true, {}, {}} : library::enable(t->rests, false);
+                if (r.ok && !t->wake.empty()) r = library::enable(t->wake, true);
                 done = r.ok;
                 problem.text = r.error;
             }
@@ -494,6 +502,7 @@ void takeOlder(Task& t) {
 }  // namespace
 
 bool hasUpdate(const Mod& mod, const Installed& is) { return follows(mod.newest(), is); }
+bool otherWay(const Mod& mod, const Installed& is) { return addsCars(mod) && !isAutoport(mod) && mod.id != kCarLoader && mod.packed != cars::packed(is); }
 Older older(const Catalogue& list, const Mod& mod, const Progress& failed) {
     const Mod* m = failed.phase == Phase::Failed && !failed.changed.empty() ? list.find(failed.changed) : nullptr;
     if (!m || !changed(failed.agreed, m->newest())) return {};
@@ -517,6 +526,7 @@ std::vector<const Mod*> updates(const Catalogue& list) {
     return out;
 }
 const Version* earlier(const Mod& mod, const Installed& is) {
+    if (otherWay(mod, is)) return nullptr;
     for (size_t i = 0; i + 1 < mod.versions.size(); i++)
         if (mod.versions[i].name == is.version) return &mod.versions[i + 1];
     return nullptr;
@@ -605,6 +615,20 @@ Outline outline(const Catalogue& list, const Mod& mod) {
         o.mods.push_back(&m);
     };
     visit(mod);
+    if (mod.packed) {   // s21carloader goes, so the cars it had come along
+        for (const Installed& is : have->mods) {
+            if (is.disabled || is.id == mod.id || is.id == kCarLoader || !cars::adds(is) || cars::packed(is) || cars::autoport(is)) continue;
+            const Mod* m = list.find(is.id);
+            if (!m || !m->packed) { o.stops.push_back(is.name); continue; }
+            o.moved.push_back(m);
+            o.mods.insert(o.mods.end() - 1, m);
+            o.size += m->newest().size;
+        }
+        if (const Installed* is = have->find(kCarLoader); is && !is->disabled) o.rests.push_back(kCarLoader);
+        for (const library::ByHand& h : library::byHand())
+            if (!h.disabled && placeKey(h.file) == std::string(kCarLoader) + ".dll") o.rests.push_back(h.file);
+        if (o.rests.empty()) o.stops.clear();   // they don't run now either
+    }
     const auto comes = [&](std::string_view id) { return std::any_of(o.mods.begin(), o.mods.end(), [&](const Mod* m) { return m->id == id; }); };
     if (const Mod* hook = list.find("vicehook"); hook && !list.vise && leasts.contains("vicehook") && !comes("vicehook") && base() == Base::ViceHook) {
         const Installed* is = have->find("vicehook");
@@ -728,8 +752,9 @@ Shift shift(const Catalogue& to) {
             continue;
         }
         const bool hooks = bringsHook(std::vector<std::string>{is.id});   // one of its own, which can't be next to VISE
-        if (!leans(to, is.id) && !leans(from, is.id) && !hooks) continue;
-        const bool runs = there && !there->elsewhere && !(hooks && to.vise), wakes = is.disabled && is.parked;
+        const bool packed = cars::packed(is);   // for Autoport, so for VISE
+        if (!leans(to, is.id) && !leans(from, is.id) && !hooks && !packed) continue;
+        const bool runs = there && (packed ? to.vise : !there->elsewhere && !(hooks && to.vise)), wakes = is.disabled && is.parked;
         if (!runs) {
             if (!is.disabled) { park.push_back({is.id, false, true}); s.parked.push_back(is.name); }
             continue;
@@ -783,6 +808,7 @@ void install(const Catalogue& list, const Mod& mod, const Agreed& agreed) {
     t->agreed = agreed;
     t->total = o.size;
     t->wake = o.asleep;
+    t->rests = o.rests;
     if (agreed.base != Base::None)   // what the mods that are there already need on that side comes first
         for (const Mod* m : shift(list).parts)
             if (std::find(o.mods.begin(), o.mods.end(), m) == o.mods.end()) { t->mods.push_back(*m); t->total += m->newest().size; }
@@ -799,6 +825,7 @@ void install(const Catalogue& list, const Mod& mod, const Agreed& agreed) {
         t->total -= std::min(t->total, mod.newest().size);
         if (is->disabled) t->wake.push_back(mod.id);
     }
+    if (is && is->disabled && otherWay(mod, *is)) t->wake.push_back(mod.id);   // how it is turned on again
     takeOlder(*t);
     add(std::move(t));
 }

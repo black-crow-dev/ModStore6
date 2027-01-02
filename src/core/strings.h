@@ -173,6 +173,13 @@ Lang systemLang();
     T(UnreviewedNote, "Nobody has reviewed this mod. It isn't in aVIary's list.", "Ninguém revisou este mod. Ele não está na lista do aVIary.") \
     T(Experimental, "Experimental", "Experimental") \
     T(CarsNote, "Add-on cars are experimental. The store puts them in place, but on some ports they may not show up in the game yet.", "Os carros add-on são experimentais. A loja os coloca no lugar certo, mas em alguns ports eles ainda podem não aparecer no jogo.") \
+    T(UnreviewedAlong, "{0} isn't in aVIary's list, so nobody has reviewed it.", "{0} não está na lista do aVIary, então ninguém revisou.") \
+    T(CarsMove, "Autoport adds these cars from now on, instead of s21carloader: {0}.", "O Autoport passa a adicionar estes carros, no lugar do s21carloader: {0}.") \
+    T(CarsOne, "s21carloader is turned off, because only one of the two can add cars.", "O s21carloader é desativado, porque só um dos dois pode adicionar carros.") \
+    T(CarsStop, "These cars stop with it: {0}.", "Estes carros param junto com ele: {0}.") \
+    T(CarToVise, "With your VISE, Autoport can add this car to the game.", "Com o seu VISE, o Autoport pode adicionar este carro ao jogo.") \
+    T(CarFromVise, "This car was set up for VISE, and it isn't on. Without it, s21carloader can add the car.", "Este carro foi preparado para o VISE, que não está ligado. Sem ele, o s21carloader pode adicionar o carro.") \
+    T(CarUse, "Use {0}", "Usar o {0}") \
     T(ProgramNote, "A program comes with this mod: {0}. The store never opens it, but the mod does. Take extra care, and install it only if you trust its author.", "Este mod vem com um programa: {0}. A loja nunca abre esse programa, mas o mod abre. Tenha um cuidado extra e só instale se você confia no autor.") \
     T(UnreviewedAsk, "Nobody has reviewed this mod. The store found it on GitHub and worked out by itself where its files go. Install it only if you trust its author, {0}.", "Ninguém revisou este mod. A loja o encontrou no GitHub e descobriu sozinha onde ficam os arquivos. Instale só se você confia no autor, {0}.") \
     T(OfferTitle, "{0} more mods from GitHub", "Mais {0} mods do GitHub") \

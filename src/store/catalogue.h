@@ -16,6 +16,7 @@ struct Rule {
     bool plugins = false;                        // meant for VISE's plugins folder: a .dll there is for a plugin, not for the game
     bool follows = false;                        // meant for mods, and goes to VISE's plugins with a mod made for ViceHook (plan.h)
     bool program = false;                        // an .exe that the mod runs by itself; aVIary's people looked at it. The store never runs one
+    bool whole = false;                          // the download goes there as it is, still packed
 };
 struct Version {
     std::string name, released;                  // released: 2026-12-22
@@ -38,6 +39,7 @@ struct Mod {
     std::string hookLeast;                       // likewise
     bool elsewhere = false;                      // runs only on the other one of the two
     bool leans() const { return vise || hook; }  // it needs one of them
+    bool packed = false;                         // a car that Autoport adds here, not s21carloader (cars.h)
     bool unreviewed = false;                     // from the second list: nobody looked at it
     bool hidden = false;                         // a part of another mod that VISE mods need: not shown by itself
     std::vector<std::string> categories, images, hotkeys, conflicts;
@@ -56,6 +58,7 @@ struct Catalogue {
     const Catalogue* other = nullptr;            // the other side; the two live and go together
     std::weak_ptr<const void> both;
     std::string bridge;                          // the ViceHook that VISE does the work of
+    bool carsOnVise = false;                     // it was read with a VISE there that can take cars
     std::string generated;                       // when the list was made: 2026-12-23T18:29:33Z
     std::vector<Mod> mods;                       // only those the store can install
     std::unordered_map<std::string, size_t> index;
@@ -70,7 +73,8 @@ std::string madeAt(std::string_view json);   // when a list was made, "" when it
 constexpr char kUnreviewed[] = "unreviewed";   // the category those mods have besides their own
 constexpr char kClothes[] = "clothes", kCars[] = "cars";   // these two the store tells by itself: the list has them among other kinds
 constexpr char kCarLoader[] = "s21carloader";   // adds cars to the game, and all that are made for it need it
-bool addsCars(const Mod& mod);   // that loader, or a car for it
+bool addsCars(const Mod& mod);   // that loader, Autoport, or a car
+bool isAutoport(const Mod& mod);   // by its project: it may have another id in aVIary's list one day
 std::vector<std::string> programs(const Catalogue& list, const Mod& mod);   // names of the .exe files that come with it, or with a mod it needs
 std::shared_ptr<const Catalogue> parse(std::string_view json, std::string& error, const std::vector<official::Release>& newer = {}, std::string_view more = {});   // the side of what the player uses
 std::shared_ptr<const Catalogue> side(const Catalogue& list, bool vise);

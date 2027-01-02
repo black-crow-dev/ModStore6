@@ -9,6 +9,7 @@
 #include "core/text.h"
 #include "net/http.h"
 #include "nlohmann/json.hpp"
+#include "store/cars.h"
 #include "store/vise_home.h"
 
 namespace ms::store {
@@ -123,6 +124,7 @@ bool readVersion(const json& j, Version& v, const Reads& how) {
 constexpr char kLuau[] = "viceluau", kModules[] = "vise-modules";
 constexpr char kPluginHook[] = "0.36.0";   // the first that runs plugins made for VISE 0.9 to 1.1
 bool throughHook(Mod& m, const json& newest) {
+    if (isAutoport(m)) return false;   // what it makes is read by other parts of VISE
     bool any = false, scripts = false;
     for (const json& r : newest["install"]) {
         if (has(r, "program") && r["program"] != false) return false;   // it looks for that one where VISE is
@@ -277,7 +279,11 @@ const Mod* Catalogue::find(std::string_view id) const {
     return i == index.end() ? nullptr : &mods[i->second];
 }
 
-bool addsCars(const Mod& m) { return m.id == kCarLoader || std::any_of(m.needs.begin(), m.needs.end(), [](const Need& n) { return n.id == kCarLoader; }); }
+bool isAutoport(const Mod& m) {
+    const std::string at = lower(m.homepage) + "/", is = "https://github.com/alphajack/autoport/";
+    return at.starts_with(is);
+}
+bool addsCars(const Mod& m) { return m.packed || m.id == kCarLoader || isAutoport(m) || std::any_of(m.needs.begin(), m.needs.end(), [](const Need& n) { return n.id == kCarLoader; }); }
 std::vector<std::string> programs(const Catalogue& list, const Mod& mod) {
     std::vector<std::string> out;
     const auto add = [&](const Mod* m) {
@@ -388,6 +394,21 @@ std::unordered_set<std::string> onHook(const json& mods, std::unordered_map<std:
     return out;
 }
 
+// With this VISE Autoport adds the cars, out of their downloads. Those that need more than the loader stay as they are.
+bool pack(Mod& m, const std::string& autoport) {
+    const std::string file = m.newest().url.substr(m.newest().url.rfind('/') + 1);
+    if (m.leans() || m.needs.size() != 1 || m.needs[0].id != kCarLoader || !lower(file).ends_with(".zip")) return false;
+    std::erase_if(m.versions, [](const Version& v) { return !lower(v.url).ends_with(".zip"); });
+    for (Version& v : m.versions) {
+        Rule whole{"car.zip", cars::kFolder + m.id + ".zip"};
+        whole.whole = true;
+        v.rules = {whole};
+        v.keep.clear();
+    }
+    m.needs = {{"vise", cars::kViseLeast}, {autoport, cars::kLeast}};
+    return m.packed = true;
+}
+
 void fill(Catalogue& list, const json& mods, const std::unordered_set<std::string>& hooked, const std::unordered_map<std::string, std::string>& least) {
     std::vector<Mod> all;
     std::unordered_map<std::string, size_t> at;
@@ -429,6 +450,10 @@ void fill(Catalogue& list, const json& mods, const std::unordered_set<std::strin
         known[id] = ok ? 2 : 3;
         return ok;
     };
+    if (const auto i = std::find_if(all.begin(), all.end(), isAutoport); list.vise && list.carsOnVise && i != all.end() && compareVersions(i->newest().name, cars::kLeast) >= 0 && fine(i->id)) {
+        for (Mod& m : all) pack(m, i->id);
+        known.clear();
+    }
     for (Mod& m : all)
         if (fine(m.id)) list.mods.push_back(m);
 }
@@ -551,6 +576,7 @@ std::shared_ptr<const Catalogue> parse(std::string_view text, std::string& error
     for (Catalogue* list : {&both->hook, &both->vise}) {
         list->generated = str(j, "generated");
         list->both = both;
+        list->carsOnVise = vise::takesCars();
         fill(*list, j["mods"], hooked, least);
         index(*list);
     }

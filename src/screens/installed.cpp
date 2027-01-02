@@ -71,7 +71,8 @@ void draw(Screens& s, Ui& ui, const Row& row, const Rect& r) {
     float bx = r.right() - 20 - buttons;
     const float by = r.y + (kRow - 50) / 2;
     if (row.fresh && ui.button(id(row.id, 303), {bx, by, uw - 12, 50}, update, true)) {
-        if (row.mod->newest().direct || installer::outline(*s.mods, *row.mod).mods.size() > 1) ask(s, ui, Dialog::Install, row.id);
+        const auto have = library::now();
+        if (const Installed* is = have->find(row.id); row.mod->newest().direct || (is && installer::otherWay(*row.mod, *is)) || installer::outline(*s.mods, *row.mod).mods.size() > 1) ask(s, ui, Dialog::Install, row.id);
         else installer::install(*s.mods, *row.mod);
     }
     if (can && ui.button(id(row.id, 304), {bx, by, aw - 12, 50}, adopt)) ask(s, ui, Dialog::Install, row.mod->id);
@@ -114,8 +115,9 @@ void installed(Screens& s, Ui& ui, const Area& a) {
         const std::string all = tr(S::UpdateAll, {std::to_string(news.size())});
         ui.firstFocus(id("updateall"));
         if (ui.button(id("updateall"), {a.x, y, ui.buttonWidth(all, true), 52}, all, true, "\uE896"))
-            for (const Mod* m : news) {   // one that comes straight from its author gets its question
-                if (!m->newest().direct) installer::install(*s.mods, *m);
+            for (const Mod* m : news) {   // one that comes straight from its author gets its question, and a car that changes its loader
+                const Installed* is = have->find(m->id);
+                if (!m->newest().direct && !(is && installer::otherWay(*m, *is))) installer::install(*s.mods, *m);
                 else if (s.dialog.kind == Dialog::None || m->id == "vicehook") ask(s, ui, Dialog::Install, m->id);
             }
     }
