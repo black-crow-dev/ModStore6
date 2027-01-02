@@ -43,7 +43,7 @@ struct Shelves {                     // what is worked out once from a list
 };
 
 struct Dialog {                      // a question over the page
-    enum Kind { None, Install, Replace, Lacks, Remove, Disable, GoBack, Self, Choose, Change } kind = None;
+    enum Kind { None, Install, Replace, Lacks, Remove, Disable, GoBack, Self, Choose, Change, Instead } kind = None;
     std::string id;                  // of the mod; Change: the one to install then, if any
     ui::Id focus = 0;                // where the focus was
     bool keeps = false;              // Remove: some settings stay

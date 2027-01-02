@@ -364,6 +364,49 @@ TEST("mods of one author can share a file") {
     CHECK(car("red", "2026-12-01", "red", "z", "stream/shoes.zdd").ok && !car("blue", "2026-12-02", "blue", "z", "stream/shoes.zdd").ok && m.get("stream/shoes.zdd") == "red");
 }
 
+TEST("of two mods that change the same clothes only one is on") {
+    Mods m;
+    Catalogue l;
+    const auto offer = [&](const char* id, const Content& content) {
+        const std::string package = zipOf(content);
+        Mod mod;
+        mod.id = mod.name = id;
+        Version v;
+        v.name = "1";
+        v.rules = {{"**", ""}};
+        v.sha256 = hash::sha256(std::string_view(package));
+        v.size = package.size();
+        mod.versions = {v};
+        l.index.emplace(id, l.mods.size());
+        l.mods.push_back(mod);
+        files::write(m.root / "ModStore" / "downloads" / v.sha256, package);
+    };
+    offer("white", {{"stream/white/Headphones.zdd", "white"}, {"stream/readme.txt", "1"}});
+    offer("black", {{"stream/headphones.zdd", "black"}});
+    offer("hat", {{"stream/hat.zdd", "hat"}, {"stream/hat/readme.txt", "2"}, {"textures/a/headphones.zdd", "not the same place"}});
+    const auto install = [&](const char* id, installer::Agreed how = {}) {
+        installer::install(l, *l.find(id), how);
+        CHECK(installer::finish(5000));
+        return installer::of(id);
+    };
+    using Ids = std::vector<std::string>;
+    const auto off = [](const char* id) { const auto now = library::now(); return now->find(id) && now->find(id)->disabled; };
+    CHECK(install("white").phase == installer::Phase::None && install("hat").phase == installer::Phase::None);
+    const installer::Progress asks = install("black");
+    CHECK(asks.phase == installer::Phase::Asks && asks.same == Ids({"white"}) && !library::now()->find("black") && !off("white"));
+    installer::cancel("black");
+    CHECK(install("black", {.instead = true}).phase == installer::Phase::None && m.get("stream/headphones.zdd") == "black");
+    CHECK(off("white") && !off("hat") && !off("black") && !m.has("stream/white/Headphones.zdd"));
+    CHECK(installer::sameAs("white") == Ids({"black"}) && installer::sameAs("black").empty() && installer::sameAs("hat").empty() && installer::sameAs("nothing").empty());
+
+    // One that can't be put in place leaves the other one on.
+    CHECK(library::remove("black").ok && library::enable({"white"}, true).ok);
+    m.put("stream/headphones.zdd", "put there by hand");
+    offer("black2", {{"stream/headphones.zdd", "black"}});
+    CHECK(install("black2", {.instead = true}).phase == installer::Phase::Asks && !off("white") && m.has("stream/white/Headphones.zdd"));
+    installer::cancel("black2");
+}
+
 TEST("enabling a mod wakes the ones it needs") {
     Mods m;
     Catalogue l;

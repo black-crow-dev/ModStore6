@@ -18,6 +18,9 @@ isn't installed. (Only VISE and ViceHook can be [newer than the list](VISE.md#ne
 - `s21carloader` gets a small `s21carloader.ini` with the folder of the game, unless the player has written one.
 - Mods of one author can share a file that loads them (`.dll`, `.asi`). The one from the latest release is used for all, and it stays
   until the last of them is removed.
+- Of two mods that change the same models (files of one name under `stream`) or pictures, only one shows. The store asks, and turns the
+  other one off when the player wants the new one.
+- Before a mod with cars is turned off or removed, the store says to sell or leave its cars and save first.
 - A mod can't place other programs, write outside the mods folder (or [VISE's folders](VISE.md#a-player-who-has-vise-itself), for
   mods made for it), or touch the store itself.
 

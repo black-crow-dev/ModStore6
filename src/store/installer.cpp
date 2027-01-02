@@ -73,7 +73,7 @@ void report(const Task& t, Phase phase, const std::string& mod, uint64_t done) {
     tell();
 }
 
-struct Problem { std::string text; std::vector<std::string> files; bool quiet = false; uint32_t lacks = 0; std::string changed = {}; };   // thrown within this file only
+struct Problem { std::string text; std::vector<std::string> files; bool quiet = false; uint32_t lacks = 0; std::vector<std::string> same = {}; std::string changed = {}; };   // thrown within this file only
 
 fs::path download(Task& t, const Mod& m, const Version& v) {
     const fs::path folder = paths::data() / L"downloads", file = folder / wide(v.sha256);
@@ -115,7 +115,7 @@ fs::path download(Task& t, const Mod& m, const Version& v) {
         DeleteFileW(part.c_str());
         const bool another = reply.ok() || reply.larger;
         log("install: %s: %s", m.id.c_str(), another ? "the file isn't the one the list describes" : reply.error.c_str());
-        if (another) throw Problem{tr(S::ErrorFingerprint), {}, false, 0, m.id};   // it would be the same again
+        if (another) throw Problem{tr(S::ErrorFingerprint), {}, false, 0, {}, m.id};   // it would be the same again
         why = tr(S::ErrorDownload);
     }
     throw Problem{why, {}};
@@ -209,6 +209,25 @@ void check(Task& t) {
     if (lacks && !t.agreed.anyway && !library::now()->find(m.id)) throw Problem{{}, {}, false, lacks};
 }
 
+// VISE goes by the name of a model, whatever folder it is in, and by the whole place of a picture.
+std::string shows(std::string_view place) {   // "" for what isn't one
+    std::string s = placeKey(place);
+    for (const std::string_view head : {vise::kHome, "mods/"}) if (s.starts_with(head)) s.erase(0, head.size());
+    for (const char* e : {".txt", ".md", ".json", ".ini"}) if (s.ends_with(e)) return {};
+    if (s.starts_with("stream/")) return "stream/" + s.substr(s.rfind('/') + 1);
+    return s.starts_with("textures/") || s.starts_with("common/") || s.starts_with("platform/") ? s : "";
+}
+std::vector<std::string> sameAs(const Installed& mod, const std::vector<Mod>& along = {}) {   // along: they belong together
+    std::set<std::string> mine;
+    for (const PlacedFile& f : mod.files) if (std::string s = shows(f.path); !s.empty()) mine.insert(std::move(s));
+    std::vector<std::string> out;
+    const auto have = library::now();
+    for (const Installed& m : have->mods)
+        if (!mine.empty() && m.id != mod.id && !m.disabled && std::none_of(along.begin(), along.end(), [&](const Mod& a) { return a.id == m.id; }) &&
+            std::any_of(m.files.begin(), m.files.end(), [&](const PlacedFile& f) { return mine.contains(shows(f.path)); })) out.push_back(m.id);
+    return out;
+}
+
 // The loader of cars only finds a game whose folder is called "game" and lies near the port. Otherwise it reads this file.
 void sayWhere(Installed& mod, const fs::path& staging) {
     const std::string place = std::string(kCarLoader) + "/" + kCarLoader + ".ini";
@@ -262,8 +281,13 @@ void one(Task& t, const Mod& m, bool asleep = false) {   // asleep: a part of th
         mod.files.push_back({p.to, packed ? sum.done() : v.sha256, entries[p.file].size});
     }
     if (m.id == kCarLoader) sayWhere(mod, staging);
+    const std::vector<std::string> same = had || asleep ? std::vector<std::string>{} : sameAs(mod, t.mods);
+    if (!same.empty() && !t.agreed.instead) { fs::remove_all(staging, e); throw Problem{{}, {}, false, 0, same}; }
+    if (!same.empty())
+        if (const library::Result off = library::enable(same, false); !off.ok) { fs::remove_all(staging, e); throw Problem{off.error, {}}; }
     const library::Result r = library::place(std::move(mod), {staging, v.keep, asleep || t.agreed.replace == Replace::All || (t.agreed.replace == Replace::Own && m.id == t.id) || (t.agreed.newHook && m.id == "vicehook")});
     fs::remove_all(staging, e);
+    if (!r.ok && !same.empty()) library::enable(same, true);   // as it was
     if (!r.byHand.empty()) throw Problem{{}, r.byHand};
     // Two can come from one download, such as ViceHook and ViceLuau.
     const bool again = std::any_of(&m + 1, std::as_const(t.mods).data() + t.mods.size(), [&](const Mod& other) { return other.newest().sha256 == v.sha256; });
@@ -357,16 +381,17 @@ void work() {
             if (done || problem.quiet) s.progress.erase(t->id);
             else {
                 Progress& p = s.progress[t->id];
-                p.phase = problem.files.empty() && !problem.lacks ? Phase::Failed : Phase::Asks;
+                p.phase = problem.files.empty() && problem.same.empty() && !problem.lacks ? Phase::Failed : Phase::Asks;
                 p.error = problem.text;
                 p.files = problem.files;
                 p.lacks = problem.lacks;
+                p.same = problem.same;
                 p.agreed = t->agreed;
                 p.changed = problem.changed;
                 for (const Mod& m : t->mods) if (m.id == problem.changed) p.agreed.changed.push_back(m.newest().sha256);
             }
         }
-        if (!done) log("install: %s: %s", t->id.c_str(), problem.quiet ? "cancelled" : problem.lacks ? "not all it uses is there; asking" : problem.files.empty() ? "failed" : "files put there by hand are in the way; asking");
+        if (!done) log("install: %s: %s", t->id.c_str(), problem.quiet ? "cancelled" : problem.lacks ? "not all it uses is there; asking" : !problem.same.empty() ? "another mod changes the same; asking" : problem.files.empty() ? "failed" : "files put there by hand are in the way; asking");
         tell();
     }
 }
@@ -390,6 +415,11 @@ void add(std::shared_ptr<Task> t) {
 }
 }  // namespace
 
+std::vector<std::string> sameAs(std::string_view id) {
+    const auto have = library::now();
+    const Installed* m = have->find(id);
+    return m ? sameAs(*m) : std::vector<std::string>{};
+}
 Progress of(std::string_view id) {
     std::lock_guard lock(state().lock);
     const auto i = state().progress.find(id);

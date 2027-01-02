@@ -17,6 +17,7 @@ struct Agreed {                         // what the player said yes to
     bool anyway = false;                // they know what this mod uses that isn't there: it was made for the other one
     bool newHook = false;               // the newest ViceHook comes along, also over one that was put in by hand
     Base base = Base::None;             // their mods run on this one from now on; the list is the side of that
+    bool instead = false;               // the mods that change the same models or pictures are turned off for it
     std::vector<std::string> changed = {};   // fingerprints of versions whose file is another one by now: the version before is taken
 };
 enum class Phase { None, Waiting, Downloading, Installing, Asks, Failed };
@@ -28,9 +29,11 @@ struct Progress {
     std::vector<std::string> files;     // Asks: files that are there and didn't come from the store
     std::string changed;                // Failed: the mod whose file isn't the one that was checked; it may be one the chosen mod needs
     uint32_t lacks = 0;                 // Asks: parts of VISE it uses and ViceHook doesn't have (vise_check.h), or how many functions of ViceHook VISE hasn't
+    std::vector<std::string> same;      // Asks: ids of mods that change the same models or pictures; only one of them would show
     Agreed agreed;                      // what the player had said yes to before
 };
 Progress of(std::string_view id);
+std::vector<std::string> sameAs(std::string_view id);   // for an installed one: the enabled mods that change the same models or pictures
 bool busy();
 bool finish(unsigned ms);               // waits until there is nothing to do
 
