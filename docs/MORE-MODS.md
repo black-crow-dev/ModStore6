@@ -16,7 +16,7 @@ They are found with GitHub's own search (`tools/more/hub.py`) and in [awesome-gt
    from, an `.exe` that belongs to it, files of the game or a port, files it can't place, an installer that changes the game's
    files or downloads the rest.
    Models and textures in `mods/stream`, `mods/textures`, `mods/common` or `mods/platform` are for VISE. A car made for
-   `s21carloader` asks for that one, which is in aVIary's list.
+   `s21carloader` asks for that one, which is in aVIary's list. With VISE 1.3 the store [uses Autoport](CARS.md) for it.
 4. The result has the format of aVIary's list, and is signed with a key of its own. It is on the branch `list`, with
    `left-out.json`, which says why each mod isn't there, and `found.json`, all projects found so far.
 

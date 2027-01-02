@@ -48,9 +48,13 @@ struct Outline {
     std::string hookHas, hookNew;       // it runs on ViceHook, and there is a newer one than the player has: a choice
     bool hookByHand = false;
     uint64_t hookSize = 0;              // what that choice adds
+    std::vector<const Mod*> moved;      // cars that s21carloader had and Autoport takes: they are among the mods too
+    std::vector<std::string> rests;     // ids, or a file put in by hand: turned off, as only one of the two may add cars
+    std::vector<std::string> stops;     // names of cars that stop with that
     uint64_t size = 0;
 };
 Outline outline(const Catalogue& list, const Mod& mod);
+bool otherWay(const Mod& mod, const Installed& is);   // a car that is there for the other one of s21carloader and Autoport
 bool hasUpdate(const Mod& mod, const Installed& is);
 std::vector<const Mod*> updates(const Catalogue& list);      // those there are, without the disabled and the held ones
 const Version* earlier(const Mod& mod, const Installed& is);  // the version before the installed one, if the list still has it

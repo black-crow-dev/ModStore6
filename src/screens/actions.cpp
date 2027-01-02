@@ -4,6 +4,7 @@
 #include "core/text.h"
 #include "game/reload.h"
 #include "screens/pages.h"
+#include "store/cars.h"
 #include "store/installer.h"
 #include "store/library.h"
 #include "store/plan.h"
@@ -59,11 +60,16 @@ void begin(Screens& s, Ui& ui, const Mod& m) {
         return changeTo(s, ui, otherThan(now), m.id);
     }
     const installer::Outline o = installer::outline(*s.mods, m);
-    if (m.unreviewed || (m.leans() && m.vise != s.mods->vise) || !about(*s.mods, m).text.empty() || installer::isByHand(m) || o.mods.size() > 1 || m.newest().direct || !o.byHand.empty() || !o.conflicts.empty() || !o.asleep.empty() || !o.hookNew.empty()) ask(s, ui, Dialog::Install, m.id);
+    if (m.unreviewed || !o.moved.empty() || !o.rests.empty() || (m.leans() && m.vise != s.mods->vise) || !about(*s.mods, m).text.empty() || installer::isByHand(m) || o.mods.size() > 1 || m.newest().direct || !o.byHand.empty() || !o.conflicts.empty() || !o.asleep.empty() || !o.hookNew.empty()) ask(s, ui, Dialog::Install, m.id);
     else installer::install(*s.mods, m);
 }
 }  // namespace
 
+static std::vector<std::string> titles(const std::vector<const Mod*>& mods) {
+    std::vector<std::string> out;
+    for (const Mod* m : mods) out.push_back(m->name);
+    return out;
+}
 std::string direct(const std::vector<const Mod*>& mods) {
     std::vector<std::string> names, seen;   // two can come from one download
     for (const Mod* m : mods) {
@@ -101,10 +107,6 @@ void ask(Screens& s, Ui& ui, Dialog::Kind kind, const std::string& id) {
     ui.redraw();
 }
 
-static bool addsCars(const Installed& m) {
-    return m.id == kCarLoader || std::any_of(m.files.begin(), m.files.end(), [](const PlacedFile& f) { return placeKey(f.path).ends_with(".s21reg") || placeKey(f.path).ends_with(".s21models"); });
-}
-
 void toggle(Screens& s, Ui& ui, const std::string& id, bool on) {
     const auto have = library::now();
     const Installed* is = have->find(id);
@@ -118,8 +120,9 @@ void toggle(Screens& s, Ui& ui, const std::string& id, bool on) {
             if (is->on != now) return changeTo(s, ui, now, id);
         }
     }
+    if (const Mod* m = on && is ? s.find(id) : nullptr; m && installer::otherWay(*m, *is)) return begin(s, ui, *m);   // its files are put in place anew
     if (on && is && !installer::sameAs(id).empty()) return ask(s, ui, Dialog::Instead, id);
-    bool doubt = !on && (!is || addsCars(*is));   // a file put in by hand, or cars that a save may have
+    bool doubt = !on && (!is || cars::adds(*is));   // a file put in by hand, or cars that a save may have
     if (on) doubt = installer::asleep(s.mods.get(), id).size() > 1;
     else if (s.mods)
         for (const Installed& other : have->mods)
@@ -175,7 +178,7 @@ float actions(Screens& s, Ui& ui, const Mod& m, float x, float y, float w) {
         if (ui.button(older.mod ? id("retry") : main, {x, at, retry, tall}, tr(S::Retry), !older.mod)) {
             installer::cancel(m.id);
             const Base base = p.agreed.base != Base::None && p.agreed.base != ms::store::base() ? p.agreed.base : Base::None;
-            if (again && (!is || base != Base::None || installer::hasUpdate(m, *is))) installer::install(*list, *again, {.base = base});
+            if (again && (!is || base != Base::None || installer::hasUpdate(m, *is) || installer::otherWay(m, *is))) installer::install(*list, *again, {.base = base});
         }
         if (ui.button(second, {x + retry + 12, at, cancel, tall}, tr(S::Cancel))) installer::cancel(m.id);
         return at + tall - y;
@@ -188,7 +191,7 @@ float actions(Screens& s, Ui& ui, const Mod& m, float x, float y, float w) {
         const bool newer = !m.elsewhere && installer::hasUpdate(m, *is), clash = newer && installer::clashes(*s.mods, m), fresh = newer && !clash;
         if (fresh) {
             if (ui.button(main, {x, at, w, tall}, tr(S::UpdateTo, {m.newest().name, sizeText(m.newest().size)}), true, "\uE896")) {
-                if (m.newest().direct || installer::outline(*s.mods, m).mods.size() > 1 || wantsNewer(*s.mods, m)) ask(s, ui, Dialog::Install, m.id);
+                if (m.newest().direct || installer::otherWay(m, *is) || installer::outline(*s.mods, m).mods.size() > 1 || wantsNewer(*s.mods, m)) ask(s, ui, Dialog::Install, m.id);
                 else installer::install(*s.mods, m);
             }
             at += tall + 8;
@@ -205,6 +208,12 @@ float actions(Screens& s, Ui& ui, const Mod& m, float x, float y, float w) {
         ui.c.text({x + 32, at, w - 32, 34}, tr(is->disabled ? S::DisabledWord : S::InstalledWord), {.size = 21, .color = ink, .weight = 600, .middle = true});
         at += 46;
         if (is->disabled && is->parked && m.elsewhere && base() != Base::None) at += note(ui, x, at, w, tr(S::OnlyOn, {nameOf(otherThan(base())), nameOf(base())}), kSoft) + 12;
+        if (!is->disabled && !fresh && installer::otherWay(m, *is)) {
+            at += note(ui, x, at, w, tr(m.packed ? S::CarToVise : S::CarFromVise), kWarn) + 12;
+            const std::string use = tr(S::CarUse, {m.packed ? "Autoport" : kCarLoader});
+            if (ui.button(id("way"), {x, at, ui.buttonWidth(use), 48}, use)) begin(s, ui, m);
+            at += 60;
+        }
         const std::string sw = tr(is->disabled ? S::Enable : S::Disable);
         const float sww = ui.buttonWidth(sw);
         if (ui.button(fresh ? id("switch") : main, {x, at, sww, tall}, sw, is->disabled && !fresh)) toggle(s, ui, m.id, is->disabled);
@@ -273,8 +282,9 @@ void answer(Screens& s, Ui& ui) {
         const installer::Outline o = installer::outline(*s.mods, *m);
         adopts = installer::isByHand(*m);
         const uint64_t size = o.size + (d.hook ? o.hookSize : 0);
-        title = tr(adopts ? S::AskAdopt : is ? S::AskUpdate : S::AskInstall, {name});
-        yes = adopts ? tr(S::ReplaceWith, {m->newest().name, sizeText(size)}) : is ? tr(S::UpdateTo, {m->newest().name, sizeText(size)}) : tr(S::InstallSize, {sizeText(size)});
+        const bool again = is && installer::otherWay(*m, *is) && !installer::hasUpdate(*m, *is);   // the same version, put in place for the other loader of cars
+        title = tr(adopts ? S::AskAdopt : again ? S::AskUse : is ? S::AskUpdate : S::AskInstall, {name});
+        yes = again ? tr(S::InstallSize, {sizeText(size)}) : adopts ? tr(S::ReplaceWith, {m->newest().name, sizeText(size)}) : is ? tr(S::UpdateTo, {m->newest().name, sizeText(size)}) : tr(S::InstallSize, {sizeText(size)});
         if (m->unreviewed && !is) lines.push_back({tr(S::UnreviewedAsk, {m->author}), kWarn});
         if (adopts) {
             const std::string has = installer::handVersion(*m);
@@ -285,8 +295,13 @@ void answer(Screens& s, Ui& ui) {
         }
         std::vector<std::string> also;
         for (const Mod* one : o.mods)
-            if (one != m) also.push_back(one->name + " " + one->newest().name);
+            if (one != m && std::find(o.moved.begin(), o.moved.end(), one) == o.moved.end()) also.push_back(one->name + " " + one->newest().name);
         if (!also.empty()) lines.push_back({tr(S::AlsoInstalls, {listed(also)}), kSoft});
+        for (const Mod* one : o.mods)
+            if (one != m && one->unreviewed && !have->find(one->id)) lines.push_back({tr(S::UnreviewedAlong, {one->name}), kWarn});
+        if (!o.moved.empty()) lines.push_back({tr(S::CarsMove, {listed(titles(o.moved))}), kSoft});
+        if (!o.rests.empty()) lines.push_back({tr(S::CarsOne) + (o.stops.empty() ? "" : " " + tr(S::CarsStop, {listed(o.stops)})), o.stops.empty() ? kSoft : kWarn});
+        if (!o.moved.empty() || (is && !is->disabled && installer::otherWay(*m, *is))) lines.push_back({tr(S::CarSave), kWarn});
         std::vector<const Mod*> come = o.mods;
         if (d.hook && !o.hookNew.empty()) come.push_back(s.find("vicehook"));
         if (const std::string straight = direct(come); !straight.empty()) lines.push_back({straight, kSoft});
@@ -371,7 +386,7 @@ void answer(Screens& s, Ui& ui) {
                     if (n.id == what) users.push_back(other.name);
         if (!users.empty()) lines.push_back({tr(S::NeededBy, {listed(users)}), kWarn});
         if (off && !is) lines.push_back({tr(S::DisableByHand, {d.id}), kSoft});
-        if (is && !is->disabled && addsCars(*is)) lines.push_back({tr(S::CarSave), kWarn});
+        if (is && !is->disabled && cars::adds(*is)) lines.push_back({tr(S::CarSave), kWarn});
         if (!off) lines.push_back({tr(S::RemoveBody), kSoft});
         if (d.keeps) lines.push_back({tr(S::KeepsSettings), kSoft});
     }

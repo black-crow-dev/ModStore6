@@ -25,6 +25,7 @@ State g_state;
 void (*g_changed)();
 ULONGLONG g_checkedAt;   // when the newest was last fetched, in this run of the game
 bool g_open;
+bool g_again;            // it is being read again for another VISE
 std::string g_newer;     // the versions straight from their authors that the list was read with
 
 std::filesystem::path file(const wchar_t* name) { return paths::data() / L"cache" / name; }
@@ -164,9 +165,18 @@ void begin(bool withCopy) {
 }
 }  // namespace
 
-State now() {   // the side changes with what the player uses
+State now() {   // the side changes with what the player uses, and what adds cars with the version of VISE
     const bool vise = vise::reachable();
+    const vise::TakesCars cars = vise::takesCars();
     std::lock_guard lock(g_lock);
+    if (g_state.mods && g_state.mods->carsOnVise != cars && !g_again) {
+        g_again = true;
+        jobs::post([] {
+            std::string problem;
+            const auto mods = copy(problem);
+            change([&](State& s) { if (mods && g_open && s.mods) { s.mods = mods; g_again = false; } });   // without a copy it isn't tried again
+        });
+    }
     if (g_state.mods && g_state.mods->vise != vise) g_state.mods = side(*g_state.mods, vise);
     return g_state;
 }
@@ -181,7 +191,7 @@ void open(void (*changed)()) {
 void refresh() { begin(false); }
 void close() {
     std::lock_guard lock(g_lock);
-    g_open = false;
+    g_open = g_again = false;
     g_state.mods = nullptr;
 }
 }  // namespace ms::store::list

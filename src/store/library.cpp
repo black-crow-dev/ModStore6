@@ -12,6 +12,7 @@
 #include "core/strings.h"
 #include "core/text.h"
 #include "nlohmann/json.hpp"
+#include "store/cars.h"
 #include "store/catalogue.h"
 #include "store/plan.h"
 #include "store/vise_home.h"
@@ -175,7 +176,7 @@ public:
             for (fs::path p = m.to.parent_path(); !p.empty() && p != p.parent_path() && !there(p); p = p.parent_path()) missing.push_back(p);
             made.insert(made.end(), missing.rbegin(), missing.rend());
             fs::create_directories(m.to.parent_path(), e);
-            if (moved(m.from, m.to, 4)) continue;
+            if (moved(m.from, m.to, m.mayFail && stuck.size() > 2 ? 1 : 4)) continue;   // waiting for every one of many would take minutes
             log("library: %s can't be moved (error %lu)", narrow(m.from.filename().wstring()).c_str(), GetLastError());
             if (m.mayFail) { stuck.push_back(m.from); continue; }
             blocked = m.from;
@@ -311,6 +312,9 @@ void addFolders(Installed& m, const std::string& place) {   // those that have t
         if (!there(at(name)) && std::find(m.folders.begin(), m.folders.end(), name) == m.folders.end()) m.folders.push_back(name);
     }
 }
+void spareMade() {   // it makes those again, so the next start must not delete them
+    std::erase_if(g_later, [](const std::string& f) { return placeKey(f).starts_with("@vise/packages/autoport") || placeKey(f).starts_with("@vise/autoport/"); });
+}
 // What loads the mods of one author can be one file that they all bring. With models and pictures each has its own.
 bool share(const Installed& a, const Installed& b, std::string_view place) {
     if (placeKey(place).ends_with(".disabled")) place.remove_suffix(9);
@@ -319,7 +323,10 @@ bool share(const Installed& a, const Installed& b, std::string_view place) {
 }  // namespace
 
 fs::path where(std::string_view place) { return at(place); }
-std::string fileNow(const Installed& mod, const PlacedFile& file) { return mod.disabled && (mod.all || isPlugin(file.path)) ? file.path + ".disabled" : file.path; }
+std::string fileNow(const Installed& mod, const PlacedFile& file) {
+    if (!mod.disabled || (!mod.all && !isPlugin(file.path))) return file.path;
+    return placeKey(file.path).starts_with(cars::kFolder) ? cars::asleep(file.path) : file.path + ".disabled";
+}
 
 bool whole(const Installed& mod) {
     const auto l = now();
@@ -465,6 +472,7 @@ Result place(Installed mod, const Placing& how) {
         mod.folders = had->folders;
         for (const PlacedFile& f : had->files) old.emplace(placeKey(f.path), &f);
     }
+    if (cars::autoport(mod)) spareMade();
     Result r;
     Change change;
     const Owners owners(*before);
@@ -590,6 +598,13 @@ void giveBack(Scene& scene, const Installed& m) {
         if (scene.has(f.path + kAside) && !scene.has(f.path)) scene.move(f.path + kAside, f.path);
 }
 
+// What was made from the cars goes too, each file as far as nothing uses it: the rest at the next start.
+void clear(Change& change, const cars::Made& made, const Owners& owners, std::vector<std::string>& folders) {
+    for (const std::string& f : made.files)
+        if (allowed(f) && !owners.of(f)) change.move(at(f), at(change.trash(f)), true);
+    folders.insert(folders.end(), made.folders.begin(), made.folders.end());
+}
+
 // Folders of a mod may hold more than came with it: what it wrote itself while it ran. That goes along.
 bool shared(std::string_view folder) {
     const std::string s = placeKey(vise::isHome(folder) ? folder.substr(6) : folder);
@@ -636,7 +651,7 @@ Result turn(const std::vector<Turn>& turns) {
     Change change;
     Scene scene(change);
     const Owners owners(*before);
-    std::vector<std::string> old;
+    std::vector<std::string> old, names;
     std::set<std::string> spare;
     // A file changes places by its name only. When it is already there under the new name, that one stays if it is the same.
     const auto carry = [&](const std::string& from, const std::string& to, const Installed* mod, bool moved, std::string_view untouched = {}) {
@@ -702,6 +717,10 @@ Result turn(const std::vector<Turn>& turns) {
         if (next.disabled && (!m->disabled || moves)) next.all = std::any_of(next.files.begin(), next.files.end(), [](const PlacedFile& f) { return isScript(f.path) || (vise::isHome(f.path) && !isPlugin(f.path) && !isSettings(f.path)); }) ||
                             std::none_of(next.files.begin(), next.files.end(), [](const PlacedFile& f) { return isPlugin(f.path); });
         const bool goes = !m->disabled && next.disabled;
+        if (cars::autoport(*m)) {
+            if (goes) { names = cars::named(); clear(change, cars::made(*m), owners, old); }
+            else if (!next.disabled) spareMade();
+        }
         for (size_t i = 0; i < m->files.size(); i++) {
             const PlacedFile &was = m->files[i], &is = next.files[i];
             if (fileNow(*m, was) == fileNow(next, is)) continue;
@@ -727,6 +746,7 @@ Result turn(const std::vector<Turn>& turns) {
     fs::path blocked;
     if (!change.make(*after, blocked)) { r.error = change.why(blocked); return r; }
     dropFolders(old);
+    cars::unname(names);
     for (const Turn& t : turns) log("library: %s is %s%s", t.id.c_str(), t.on ? "on" : "off", t.places.empty() ? "" : t.base == Base::Vise ? ", for VISE" : ", for ViceHook");
     show(after);
     r.ok = true;
@@ -811,13 +831,16 @@ Result remove(std::string_view id) {
         scene.move(place, change.trash(place), !isPlugin(f.path));
     }
     giveBack(scene, *m);
+    std::vector<std::string> folders = m->folders;
+    const std::vector<std::string> names = cars::autoport(*m) ? cars::named() : std::vector<std::string>{};
+    clear(change, cars::made(*m), owners, folders);
     auto after = std::make_shared<Library>(*before);
-    const std::vector<std::string> folders = m->folders;
     const std::string name = m->id;
     std::erase_if(after->mods, [&](const Installed& x) { return x.id == id; });
     fs::path blocked;
     if (!change.make(*after, blocked)) { r.error = change.why(blocked); return r; }
     dropFolders(folders);
+    cars::unname(names);
     log("library: %s removed (%zu files in use go at the next start)", name.c_str(), change.stuck.size());
     show(after);
     r.ok = true;

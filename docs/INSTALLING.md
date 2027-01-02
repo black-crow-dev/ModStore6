@@ -17,7 +17,8 @@ isn't installed. (Only VISE and ViceHook can be [newer than the list](VISE.md#ne
   The mod's page names it, also when it belongs to a mod that comes along, and asks for extra care.
   Mods for playing together with a program of their own stay out, since they are started from aVIary.
 - `s21carloader` gets a small `s21carloader.ini` with the folder of the game, unless the player has written one.
-  Add-on cars are marked as experimental, because that mod doesn't work on every port yet.
+  Add-on cars are marked as experimental, because that mod doesn't work on every port yet. With VISE 1.3 the store uses
+  [Autoport](CARS.md) for them.
 - Mods of one author can share a file that loads them (`.dll`, `.asi`). The one from the latest release is used for all, and it stays
   until the last of them is removed.
 - Of two mods that change the same models (files of one name under `stream`) or pictures, only one shows. The store asks, and turns the
