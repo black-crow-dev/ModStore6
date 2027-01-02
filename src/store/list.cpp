@@ -166,7 +166,8 @@ void begin(bool withCopy) {
 }  // namespace
 
 State now() {   // the side changes with what the player uses, and what adds cars with the version of VISE
-    const bool vise = vise::reachable(), cars = vise::takesCars();
+    const bool vise = vise::reachable();
+    const vise::TakesCars cars = vise::takesCars();
     std::lock_guard lock(g_lock);
     if (g_state.mods && g_state.mods->carsOnVise != cars && !g_again) {
         g_again = true;

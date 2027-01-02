@@ -182,20 +182,23 @@ TEST("cars: those of s21carloader go along when VISE can take them") {
     CHECK(r.install("one") && r.has("mods/gol/x.s21reg") && !r.has("autoport/cars/one.zip") && !is(kCarLoader)->disabled && r.has("mods/s21carloader.dll"));
 }
 
-TEST("cars: a loader put in by hand is turned off, and a question comes before replacing an Autoport") {
+TEST("cars: a loader put in by hand is turned off, and an Autoport put in by hand is used as it is") {
     Road r("1.3.0");
     r.put("mods/s21carloader.dll", "theirs");
     Sleep(1100);   // the folder is read once a second
     CHECK(installer::outline(*r.list(), *r.list()->find("one")).rests == std::vector<std::string>{"s21carloader.dll"});
     CHECK(r.install("one") && r.get("mods/s21carloader.dll.disabled") == "theirs" && !r.has("mods/s21carloader.dll"));
-    Road own("1.3.0");
-    own.put("plugins/autoport.asi", "built by the player");
-    CHECK(!own.install("one") && installer::of("one").phase == installer::Phase::Asks && installer::of("one").files == std::vector<std::string>{"plugins/autoport.asi"} && !own.has("autoport/cars/one.zip"));
-    installer::cancel("one");
-    own.fill();
-    const auto l = own.list();
-    installer::install(*l, *l->find("one"), {.replace = installer::Replace::All});
-    CHECK(installer::finish(20000) && own.get("plugins/autoport.asi") == "autoport" && own.has("autoport/cars/one.zip"));
+    for (const char* listed : {"0.0.2", "0.0.3"}) {
+        Road own("1.3.0", listed);
+        CHECK(own.list()->find("one")->packed == (listed == std::string("0.0.3")));
+        own.put("plugins/autoport.asi", "built by the player");
+        vise::look();
+        const auto l = own.list();
+        CHECK(l->carsOnVise == vise::TakesCars::ByHand && l->find("one")->packed && installer::outline(*l, *l->find("one")).mods.size() == 1);
+        CHECK(own.install("one") && own.install("two") && own.has("autoport/cars/one.zip") && own.get("plugins/autoport.asi") == "built by the player" && !is(kAutoport) && !is(kCarLoader));
+        own.start();
+        CHECK(library::remove("one").ok && !own.has("autoport/cache/one.zip-1a-2b") && own.has("packages/autoport/vise.mod.json"));
+    }
 }
 
 TEST("cars: they sleep with ViceHook and wake with VISE") {

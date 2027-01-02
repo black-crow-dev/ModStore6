@@ -114,6 +114,7 @@ void details(Screens& s, Ui& ui, const Area& a) {
     for (const Need& n : m.needs)
         if (stands && n.id == (s.mods->vise ? "vise" : "vicehook")) needs.push_back(tr(S::InPlaceOf, {nameOf(m.vise ? Base::Vise : Base::ViceHook), names(n.id)}));
         else if (!isPart(n.id) || runs) needs.push_back(names(n.id));
+    if (m.packed && m.needs.size() == 1) needs.push_back("Autoport");   // the player's own
     for (const std::string& n : m.conflicts) against.push_back(names(n));
     fact(ui, rx, ry, side, tr(S::Needs), join(needs));
     fact(ui, rx, ry, side, tr(S::Conflicts), join(against), kWarn);

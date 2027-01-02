@@ -12,6 +12,7 @@ The player doesn't choose. The store looks at the VISE that is there, and brings
 
 - Autoport has to be 0.0.3 or newer. Older ones turn off the game's check of its own files. While the lists have no newer one,
   every car goes through s21carloader.
+- An Autoport that the player put in by hand is used as it is, whatever its version, and never replaced.
 - Autoport comes from the [second list](MORE-MODS.md), so the question before installing says that nobody has reviewed it.
 - Only one of the two is on, since both write the game's table of vehicles. When the first car goes to Autoport, the cars that
   s21carloader had are downloaded again for Autoport, and s21carloader is turned off. The question says so first.

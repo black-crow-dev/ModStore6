@@ -209,10 +209,8 @@ float actions(Screens& s, Ui& ui, const Mod& m, float x, float y, float w) {
         at += 46;
         if (is->disabled && is->parked && m.elsewhere && base() != Base::None) at += note(ui, x, at, w, tr(S::OnlyOn, {nameOf(otherThan(base())), nameOf(base())}), kSoft) + 12;
         if (!is->disabled && !fresh && installer::otherWay(m, *is)) {
-            const Need* by = m.packed ? &m.needs.back() : nullptr;
-            const Mod* loader = s.find(by ? by->id : kCarLoader);
             at += note(ui, x, at, w, tr(m.packed ? S::CarToVise : S::CarFromVise), kWarn) + 12;
-            const std::string use = tr(S::CarUse, {loader ? loader->name : kCarLoader});
+            const std::string use = tr(S::CarUse, {m.packed ? "Autoport" : kCarLoader});
             if (ui.button(id("way"), {x, at, ui.buttonWidth(use), 48}, use)) begin(s, ui, m);
             at += 60;
         }

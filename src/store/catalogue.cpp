@@ -395,7 +395,7 @@ std::unordered_set<std::string> onHook(const json& mods, std::unordered_map<std:
 }
 
 // With this VISE Autoport adds the cars, out of their downloads. Those that need more than the loader stay as they are.
-bool pack(Mod& m, const std::string& autoport) {
+bool pack(Mod& m, const std::string& autoport) {   // "": the player has put it in, and it is used as it is
     const std::string file = m.newest().url.substr(m.newest().url.rfind('/') + 1);
     if (m.leans() || m.needs.size() != 1 || m.needs[0].id != kCarLoader || !lower(file).ends_with(".zip")) return false;
     std::erase_if(m.versions, [](const Version& v) { return !lower(v.url).ends_with(".zip"); });
@@ -405,7 +405,8 @@ bool pack(Mod& m, const std::string& autoport) {
         v.rules = {whole};
         v.keep.clear();
     }
-    m.needs = {{"vise", cars::kViseLeast}, {autoport, cars::kLeast}};
+    m.needs = {{"vise", cars::kViseLeast}};
+    if (!autoport.empty()) m.needs.push_back({autoport, cars::kLeast});
     return m.packed = true;
 }
 
@@ -450,8 +451,11 @@ void fill(Catalogue& list, const json& mods, const std::unordered_set<std::strin
         known[id] = ok ? 2 : 3;
         return ok;
     };
-    if (const auto i = std::find_if(all.begin(), all.end(), isAutoport); list.vise && list.carsOnVise && i != all.end() && compareVersions(i->newest().name, cars::kLeast) >= 0 && fine(i->id)) {
-        for (Mod& m : all) pack(m, i->id);
+    if (list.vise && list.carsOnVise != vise::TakesCars::No) {
+        const bool byHand = list.carsOnVise == vise::TakesCars::ByHand;
+        const auto i = std::find_if(all.begin(), all.end(), isAutoport);
+        if (byHand || (i != all.end() && compareVersions(i->newest().name, cars::kLeast) >= 0 && fine(i->id)))
+            for (Mod& m : all) pack(m, byHand ? "" : i->id);
         known.clear();
     }
     for (Mod& m : all)

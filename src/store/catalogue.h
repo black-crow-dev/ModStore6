@@ -9,6 +9,7 @@
 #include <unordered_set>
 #include <vector>
 #include "store/official.h"
+#include "store/vise_home.h"
 
 namespace ms::store {
 struct Rule {
@@ -58,7 +59,7 @@ struct Catalogue {
     const Catalogue* other = nullptr;            // the other side; the two live and go together
     std::weak_ptr<const void> both;
     std::string bridge;                          // the ViceHook that VISE does the work of
-    bool carsOnVise = false;                     // it was read with a VISE there that can take cars
+    vise::TakesCars carsOnVise = vise::TakesCars::No;      // whether the VISE that was there when it was read can take cars
     std::string generated;                       // when the list was made: 2026-12-23T18:29:33Z
     std::vector<Mod> mods;                       // only those the store can install
     std::unordered_map<std::string, size_t> index;
